@@ -46,10 +46,137 @@
     ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
   </style>
 </head>
-<body class="bg-[#f8fafc] text-slate-800 min-h-screen flex flex-col md:flex-row font-sans antialiased selection:bg-brand-500 selection:text-white">
+<body class="bg-[#f8fafc] text-slate-800 min-h-screen font-sans antialiased selection:bg-brand-500 selection:text-white">
 
-  <!-- Main Full-Width Responsive Container (Proporcional à Extensão da Tela) -->
-  <div class="w-full min-h-screen flex flex-col md:flex-row bg-[#f8fafc] flex-1">
+  <!-- ======================================================== -->
+  <!-- TELA DE LOGIN SEGURA DEDICADA (OWASP ASVS / NIST 800-63B) -->
+  <!-- ======================================================== -->
+  <div id="view-login" class="min-h-screen w-full flex items-center justify-center p-4 bg-gradient-to-br from-slate-50 via-slate-100 to-blue-50/30">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200/80 p-7 sm:p-9 space-y-6">
+      
+      <!-- Cabeçalho do Card: Logo & Identificação -->
+      <div class="text-center space-y-2">
+        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-brand-500 text-white shadow-lg shadow-brand-500/25 mb-1">
+          <i class="fa-solid fa-fingerprint text-2xl"></i>
+        </div>
+        <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Tangerino Core</h1>
+        <p class="text-xs text-slate-500 font-medium">Controle e Gestão de Ponto &bull; Portaria 671 REP-P</p>
+      </div>
+
+      <!-- Alerta de Erro / Rate Limiting (Cronômetro Regressivo) -->
+      <div id="login-alerta" class="hidden p-3.5 rounded-2xl text-xs font-semibold border transition-all">
+        <div class="flex items-center space-x-2.5">
+          <i id="login-alerta-icone" class="fa-solid fa-triangle-exclamation text-sm shrink-0"></i>
+          <span id="login-alerta-msg" class="flex-1">Mensagem de status</span>
+        </div>
+      </div>
+
+      <!-- Formulário de Autenticação -->
+      <form id="form-login" onsubmit="submeterLogin(event)" class="space-y-4">
+        <div>
+          <label for="login-email" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">E-mail Corporativo</label>
+          <div class="relative">
+            <i class="fa-regular fa-envelope absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+            <input 
+              type="email" 
+              id="login-email" 
+              required 
+              autofocus 
+              placeholder="seu.email@empresa.com.br" 
+              class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition"
+            >
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="login-senha" class="block text-xs font-bold text-slate-700 uppercase tracking-wider">Senha de Acesso</label>
+            <span class="text-[10px] text-slate-400">PBKDF2-SHA256</span>
+          </div>
+          <div class="relative">
+            <i class="fa-solid fa-lock absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+            <input 
+              type="password" 
+              id="login-senha" 
+              required 
+              placeholder="••••••••" 
+              class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-10 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition"
+            >
+            <button 
+              type="button" 
+              onclick="alternarVisibilidadeSenha()" 
+              id="btn-ver-senha"
+              class="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none transition"
+              title="Exibir ou ocultar senha"
+            >
+              <i class="fa-regular fa-eye text-sm"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Botão Primário de Login -->
+        <button 
+          type="submit" 
+          id="login-btn-submit" 
+          class="w-full py-3 bg-brand-500 hover:bg-brand-600 text-white font-bold text-xs rounded-xl shadow-md shadow-brand-500/25 transition flex items-center justify-center space-x-2"
+        >
+          <span id="login-btn-texto">Acessar Sistema</span>
+          <i id="login-btn-icone" class="fa-solid fa-arrow-right text-xs"></i>
+        </button>
+      </form>
+
+      <!-- Divisor: Modo Demonstração Executiva (Pitch / Showcase) -->
+      <div class="space-y-3 pt-2 border-t border-slate-100">
+        <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block text-center">
+          Acesso Rápido para Demonstração
+        </span>
+        <div class="grid grid-cols-3 gap-2">
+          <button 
+            type="button" 
+            onclick="preencherCredenciaisDemo('gestor')" 
+            class="py-2 px-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-[11px] font-semibold text-slate-700 transition text-center"
+            title="Gestora Mariana (gestor@tangerino.com.br)"
+          >
+            <span class="block text-brand-600 font-bold">Gestora</span>
+            <span class="text-[10px] text-slate-400">Mariana</span>
+          </button>
+          <button 
+            type="button" 
+            onclick="preencherCredenciaisDemo('colaborador')" 
+            class="py-2 px-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-[11px] font-semibold text-slate-700 transition text-center"
+            title="Colaborador Victor (colaborador@tangerino.com.br)"
+          >
+            <span class="block text-emerald-600 font-bold">Colaborador</span>
+            <span class="text-[10px] text-slate-400">Victor</span>
+          </button>
+          <button 
+            type="button" 
+            onclick="preencherCredenciaisDemo('admin')" 
+            class="py-2 px-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-[11px] font-semibold text-slate-700 transition text-center"
+            title="Administrador (admin@tangerino.com.br)"
+          >
+            <span class="block text-indigo-600 font-bold">Admin</span>
+            <span class="text-[10px] text-slate-400">Auditoria</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Selos de Segurança no Rodapé -->
+      <div class="text-center text-[10px] text-slate-400 space-x-1.5 pt-1">
+        <span>Portaria MTP 671/2021</span>
+        <span>&bull;</span>
+        <span>LGPD Lei 13.709</span>
+        <span>&bull;</span>
+        <span class="font-mono">SHA-256</span>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ======================================================== -->
+  <!-- APLICAÇÃO PRINCIPAL AUTENTICADA (CANVAS COMPLETO) -->
+  <!-- ======================================================== -->
+  <div id="app-workspace" class="hidden w-full min-h-screen flex flex-col md:flex-row bg-[#f8fafc] flex-1">
 
     <!-- ======================================================== -->
     <!-- SIDEBAR DE NAVEGAÇÃO ESQUERDA -->
@@ -150,9 +277,11 @@
               <div id="user-display-role" class="text-[10px] text-brand-600 font-semibold uppercase tracking-wider">ADMIN</div>
             </div>
           </div>
-          <button onclick="alternarDropdownPerfil()" title="Trocar Perfil RBAC" class="text-slate-400 hover:text-slate-700 p-1">
-            <i class="fa-solid fa-ellipsis-vertical"></i>
-          </button>
+          <div class="flex items-center space-x-1">
+            <button onclick="efetuarLogout()" title="Encerrar Sessão (Logout Seguro)" class="text-slate-400 hover:text-rose-600 transition p-1.5 rounded-lg hover:bg-rose-50">
+              <i class="fa-solid fa-right-from-bracket text-xs"></i>
+            </button>
+          </div>
         </div>
       </div>
     </aside>

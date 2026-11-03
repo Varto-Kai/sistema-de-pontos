@@ -21,11 +21,225 @@ let estado = {
 // ==========================================
 // Inicialização e Ciclo de Vida
 // ==========================================
+let rateLimitInterval = null;
+
 document.addEventListener('DOMContentLoaded', async () => {
   iniciarRelogio();
-  // Login padrão como Gestora Mariana para demonstração da visão utilitária
-  await efetuarLogin("gestor@tangerino.com.br", "gestor123");
+  // Inicialmente exibe a tela de login segura
+  exibirTelaLogin();
 });
+
+function exibirTelaLogin() {
+  const viewLogin = document.getElementById('view-login');
+  const appWorkspace = document.getElementById('app-workspace');
+  if (viewLogin) viewLogin.classList.remove('hidden');
+  if (appWorkspace) appWorkspace.classList.add('hidden');
+  const emailInput = document.getElementById('login-email');
+  if (emailInput) emailInput.focus();
+}
+
+function exibirWorkspace() {
+  const viewLogin = document.getElementById('view-login');
+  const appWorkspace = document.getElementById('app-workspace');
+  if (viewLogin) viewLogin.classList.add('hidden');
+  if (appWorkspace) appWorkspace.classList.remove('hidden');
+}
+
+// Alternar visibilidade de senha (ícone de olho)
+function alternarVisibilidadeSenha() {
+  const senhaInput = document.getElementById('login-senha');
+  const btnIcone = document.querySelector('#btn-ver-senha i');
+  if (!senhaInput) return;
+
+  if (senhaInput.type === 'password') {
+    senhaInput.type = 'text';
+    if (btnIcone) btnIcone.className = 'fa-regular fa-eye-slash text-sm text-brand-500';
+  } else {
+    senhaInput.type = 'password';
+    if (btnIcone) btnIcone.className = 'fa-regular fa-eye text-sm text-slate-400';
+  }
+}
+
+// Preenchimento Rápido para Apresentação do MVP (Showcase Pitch)
+function preencherCredenciaisDemo(perfil) {
+  const creds = {
+    'gestor': { email: 'gestor@tangerino.com.br', pass: 'gestor123' },
+    'colaborador': { email: 'colaborador@tangerino.com.br', pass: 'colab123' },
+    'admin': { email: 'admin@tangerino.com.br', pass: 'admin123' }
+  };
+  const c = creds[perfil];
+  if (!c) return;
+
+  const emailEl = document.getElementById('login-email');
+  const senhaEl = document.getElementById('login-senha');
+  if (emailEl) emailEl.value = c.email;
+  if (senhaEl) senhaEl.value = c.pass;
+
+  // Destaque visual suave no botão de login
+  const btn = document.getElementById('login-btn-submit');
+  if (btn) btn.focus();
+}
+
+// Submissão do Formulário de Login Seguro
+async function submeterLogin(event) {
+  if (event) event.preventDefault();
+
+  const email = document.getElementById('login-email').value.trim();
+  const senha = document.getElementById('login-senha').value;
+  const alertaEl = document.getElementById('login-alerta');
+  const alertaMsg = document.getElementById('login-alerta-msg');
+  const alertaIcone = document.getElementById('login-alerta-icone');
+  const btnSubmit = document.getElementById('login-btn-submit');
+  const btnTexto = document.getElementById('login-btn-texto');
+  const btnIcone = document.getElementById('login-btn-icone');
+
+  if (!email || !senha) return;
+
+  // Limpar alerta anterior
+  if (alertaEl) alertaEl.classList.add('hidden');
+
+  // Estado de carregamento
+  btnSubmit.disabled = true;
+  btnTexto.textContent = "Autenticando...";
+  btnIcone.className = "fa-solid fa-circle-notch fa-spin text-xs";
+
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, senha })
+    });
+
+    const data = await res.json();
+
+    if (res.status === 429) {
+      // Rate Limit excedido (OWASP ASVS anti-brute-force)
+      const retryAfterHeader = res.headers.get('Retry-After');
+      let segundos = retryAfterHeader ? parseInt(retryAfterHeader) : 60;
+      iniciarCronometroRateLimit(segundos);
+      return;
+    }
+
+    if (!res.ok) {
+      // Falha 401: Mensagem genérica anti-enumeração
+      if (alertaEl && alertaMsg) {
+        alertaEl.className = "p-3.5 rounded-2xl text-xs font-semibold border bg-rose-50 text-rose-800 border-rose-200/80 flex items-center space-x-2.5";
+        alertaIcone.className = "fa-solid fa-triangle-exclamation text-rose-500 text-sm shrink-0";
+        alertaMsg.textContent = data.detail || "Credenciais inválidas: e-mail ou senha incorretos.";
+        alertaEl.classList.remove('hidden');
+      }
+      return;
+    }
+
+    // Sucesso: Grava token em memória e inicializa sessão
+    estado.token = data.access_token;
+    estado.usuarioLogado = data.usuario;
+
+    exibirWorkspace();
+    atualizarInterfaceUsuario();
+    await carregarColaboradores();
+    await carregarHistoricoMarcacoes();
+
+    // Redirecionamento por papel RBAC
+    if (estado.usuarioLogado.role === 'gestor') {
+      trocarAba('dashboard');
+    } else if (estado.usuarioLogado.role === 'colaborador') {
+      trocarAba('registro');
+    } else {
+      trocarAba('dashboard');
+    }
+
+    // Verificação de Consentimento LGPD
+    const modalLgpd = document.getElementById('modal-lgpd');
+    const badgeLgpd = document.getElementById('badge-lgpd-sidebar');
+    if (!estado.usuarioLogado.termo_lgpd_aceito) {
+      if (modalLgpd) modalLgpd.classList.remove('hidden');
+      if (badgeLgpd) {
+        badgeLgpd.className = "bg-rose-50 text-rose-600 font-bold px-2 py-0.5 rounded-md text-[10px] border border-rose-200";
+        badgeLgpd.textContent = "Pendente";
+      }
+    } else {
+      if (modalLgpd) modalLgpd.classList.add('hidden');
+      if (badgeLgpd) {
+        badgeLgpd.className = "bg-emerald-50 text-emerald-600 font-bold px-2 py-0.5 rounded-md text-[10px] border border-emerald-200";
+        badgeLgpd.textContent = "OK";
+      }
+    }
+
+  } catch (err) {
+    if (alertaEl && alertaMsg) {
+      alertaEl.className = "p-3.5 rounded-2xl text-xs font-semibold border bg-rose-50 text-rose-800 border-rose-200/80 flex items-center space-x-2.5";
+      alertaMsg.textContent = "Falha de conexão com o servidor. Tente novamente.";
+      alertaEl.classList.remove('hidden');
+    }
+  } finally {
+    if (!rateLimitInterval) {
+      btnSubmit.disabled = false;
+      btnTexto.textContent = "Acessar Sistema";
+      btnIcone.className = "fa-solid fa-arrow-right text-xs";
+    }
+  }
+}
+
+// Cronômetro Regressivo de Rate Limiting
+function iniciarCronometroRateLimit(segundos) {
+  const alertaEl = document.getElementById('login-alerta');
+  const alertaMsg = document.getElementById('login-alerta-msg');
+  const alertaIcone = document.getElementById('login-alerta-icone');
+  const btnSubmit = document.getElementById('login-btn-submit');
+  const btnTexto = document.getElementById('login-btn-texto');
+
+  if (rateLimitInterval) clearInterval(rateLimitInterval);
+
+  btnSubmit.disabled = true;
+  btnTexto.textContent = "Acesso Bloqueado";
+
+  alertaEl.className = "p-3.5 rounded-2xl text-xs font-semibold border bg-amber-50 text-amber-900 border-amber-200/80 flex items-center space-x-2.5 animate-pulse";
+  alertaIcone.className = "fa-solid fa-clock-rotate-left text-amber-600 text-sm shrink-0";
+  alertaEl.classList.remove('hidden');
+
+  let restante = segundos;
+  function updateText() {
+    alertaMsg.innerHTML = `Muitas tentativas incorretas. Tente novamente em <strong class="font-mono text-amber-950 font-extrabold">${restante}s</strong>.`;
+  }
+  updateText();
+
+  rateLimitInterval = setInterval(() => {
+    restante--;
+    if (restante <= 0) {
+      clearInterval(rateLimitInterval);
+      rateLimitInterval = null;
+      alertaEl.classList.add('hidden');
+      btnSubmit.disabled = false;
+      btnTexto.textContent = "Acessar Sistema";
+    } else {
+      updateText();
+    }
+  }, 1000);
+}
+
+// Logout Seguro (Limpeza de Sessão e Cookies HttpOnly)
+async function efetuarLogout() {
+  try {
+    await fetch('/api/auth/logout', { method: 'POST' });
+  } catch (e) {
+    console.warn('Erro ao notificar logout no servidor:', e);
+  }
+
+  // Limpar estado em memória
+  estado.token = null;
+  estado.usuarioLogado = null;
+  estado.colaboradorAtual = null;
+
+  // Limpar campos de login
+  const senhaEl = document.getElementById('login-senha');
+  if (senhaEl) senhaEl.value = '';
+
+  const alertaEl = document.getElementById('login-alerta');
+  if (alertaEl) alertaEl.classList.add('hidden');
+
+  exibirTelaLogin();
+}
 
 // Helper de Fetch autenticado com Bearer Token
 async function fetchAutenticado(url, options = {}) {
@@ -36,6 +250,9 @@ async function fetchAutenticado(url, options = {}) {
   const res = await fetch(url, options);
   if (res.status === 401) {
     console.warn('Sessão expirada ou não autenticada.');
+    if (estado.token) {
+      efetuarLogout();
+    }
   }
   return res;
 }
@@ -73,6 +290,7 @@ async function efetuarLogin(email, senha) {
     estado.token = data.access_token;
     estado.usuarioLogado = data.usuario;
 
+    exibirWorkspace();
     atualizarInterfaceUsuario();
     await carregarColaboradores();
     await carregarHistoricoMarcacoes();
