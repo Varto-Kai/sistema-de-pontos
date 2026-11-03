@@ -1,0 +1,14 @@
+{
+  "active_feature": "001-seguranca-lgpd-roles",
+  "feature_path": "specs/001-seguranca-lgpd-roles",
+  "current_stage": "7_converged",
+  "status": "CONCLUIDA",
+  "gates": {
+    "gate_1_clarify": "APROVADO",
+    "gate_2_analyze": "APROVADO"
+  },
+  "created_at": "2026-11-03T11:48:00-03:00",
+  "gate_1_approved_at": "2026-11-03T11:53:43-03:00",
+  "gate_2_approved_at": "2026-11-03T11:56:45-03:00",
+  "converged_at": "2026-11-03T12:05:15-03:00"
+}

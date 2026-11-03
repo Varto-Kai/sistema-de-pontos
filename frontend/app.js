@@ -1,0 +1,1021 @@
+// Tangerino Core - Client Script (Refatoração UI/UX: Mondays & Taste-Skill Inspired)
+
+let estado = {
+  token: null,
+  usuarioLogado: null,
+  colaboradores: [],
+  colaboradorAtual: null,
+  coletorSelecionado: '02',
+  gps: {
+    lat: -23.561414,
+    lng: -46.655881,
+    precisao: 10.0,
+    dentroSede: true
+  },
+  fotoBase64: null,
+  modoOffline: false,
+  webcamStream: null,
+  mesCompetencia: '2026-11'
+};
+
+// ==========================================
+// Inicialização e Ciclo de Vida
+// ==========================================
+document.addEventListener('DOMContentLoaded', async () => {
+  iniciarRelogio();
+  // Login padrão como Gestora Mariana para demonstração da visão utilitária
+  await efetuarLogin("gestor@tangerino.com.br", "gestor123");
+});
+
+// Helper de Fetch autenticado com Bearer Token
+async function fetchAutenticado(url, options = {}) {
+  options.headers = options.headers || {};
+  if (estado.token) {
+    options.headers['Authorization'] = `Bearer ${estado.token}`;
+  }
+  const res = await fetch(url, options);
+  if (res.status === 401) {
+    console.warn('Sessão expirada ou não autenticada.');
+  }
+  return res;
+}
+
+// Relógio em tempo real
+function iniciarRelogio() {
+  const elHora = document.getElementById('relogio-ao-vivo');
+  const elData = document.getElementById('data-ao-vivo');
+
+  function tick() {
+    const agora = new Date();
+    if (elHora) elHora.textContent = agora.toLocaleTimeString('pt-BR', { hour12: false });
+    if (elData) elData.textContent = agora.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+  }
+  tick();
+  setInterval(tick, 1000);
+}
+
+// ==========================================
+// Autenticação & Troca Rápida de Perfil (RBAC)
+// ==========================================
+async function efetuarLogin(email, senha) {
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, senha })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      alert('Falha na autenticação: ' + (data.detail || 'Credenciais inválidas'));
+      return false;
+    }
+
+    estado.token = data.access_token;
+    estado.usuarioLogado = data.usuario;
+
+    atualizarInterfaceUsuario();
+    await carregarColaboradores();
+    await carregarHistoricoMarcacoes();
+    await carregarDashboard();
+
+    // Verificação LGPD
+    const modalLgpd = document.getElementById('modal-lgpd');
+    const badgeLgpd = document.getElementById('badge-lgpd-sidebar');
+    if (!estado.usuarioLogado.termo_lgpd_aceito) {
+      if (modalLgpd) modalLgpd.classList.remove('hidden');
+      if (badgeLgpd) {
+        badgeLgpd.className = "bg-rose-50 text-rose-600 font-bold px-2 py-0.5 rounded-md text-[10px] border border-rose-200";
+        badgeLgpd.textContent = "Pendente";
+      }
+    } else {
+      if (modalLgpd) modalLgpd.classList.add('hidden');
+      if (badgeLgpd) {
+        badgeLgpd.className = "bg-emerald-50 text-emerald-600 font-bold px-2 py-0.5 rounded-md text-[10px] border border-emerald-200";
+        badgeLgpd.textContent = "OK";
+      }
+    }
+
+    return true;
+  } catch (err) {
+    console.error('Erro ao efetuar login:', err);
+    return false;
+  }
+}
+
+async function trocarPerfilDemonstracao(perfil) {
+  const creds = {
+    'admin': { email: 'admin@tangerino.com.br', pass: 'admin123' },
+    'gestor': { email: 'gestor@tangerino.com.br', pass: 'gestor123' },
+    'colaborador': { email: 'colaborador@tangerino.com.br', pass: 'colab123' },
+    'carlos': { email: 'carlos@tangerino.com.br', pass: 'carlos123' }
+  };
+
+  const c = creds[perfil];
+  if (c) {
+    await efetuarLogin(c.email, c.pass);
+  }
+}
+
+function atualizarInterfaceUsuario() {
+  const u = estado.usuarioLogado;
+  if (!u) return;
+
+  const nome = u.colaborador_nome || (u.role === 'admin' ? 'Administrador' : u.email.split('@')[0]);
+  const saudacaoEl = document.getElementById('titulo-saudacao');
+  if (saudacaoEl) {
+    saudacaoEl.innerHTML = `Olá, <span class="text-brand-500">${nome.split(' ')[0]}!</span>`;
+  }
+
+  // Alternância entre Visão de Gestor e Colaborador
+  const headerGestor = document.getElementById('header-gestor');
+  const headerColab = document.getElementById('header-colaborador');
+  const viewGestor = document.getElementById('view-dashboard-gestor');
+  const viewColab = document.getElementById('view-dashboard-colaborador');
+
+  if (u.role === 'gestor' || u.role === 'admin') {
+    if (headerGestor) headerGestor.classList.remove('hidden');
+    if (headerColab) headerColab.classList.add('hidden');
+    if (viewGestor) viewGestor.classList.remove('hidden');
+    if (viewColab) viewColab.classList.add('hidden');
+    carregarDashboardGestor();
+  } else {
+    if (headerGestor) headerGestor.classList.add('hidden');
+    if (headerColab) headerColab.classList.remove('hidden');
+    if (viewGestor) viewGestor.classList.add('hidden');
+    if (viewColab) viewColab.classList.remove('hidden');
+    carregarDashboard();
+  }
+
+  // Sidebar profile card
+  const nameEl = document.getElementById('user-display-name');
+  const roleEl = document.getElementById('user-display-role');
+  const initialsEl = document.getElementById('user-avatar-initials');
+
+  if (nameEl) nameEl.textContent = nome;
+  if (roleEl) roleEl.textContent = u.role.toUpperCase();
+  if (initialsEl) {
+    const parts = nome.split(' ');
+    initialsEl.textContent = parts.length > 1 ? `${parts[0][0]}${parts[1][0]}` : parts[0].slice(0, 2).toUpperCase();
+  }
+
+  // Permissões de tela
+  const btnExportAfd = document.getElementById('card-afd-fiscal');
+  if (btnExportAfd) {
+    if (u.role === 'admin') {
+      btnExportAfd.classList.remove('hidden');
+    } else {
+      btnExportAfd.classList.add('hidden');
+    }
+  }
+}
+
+// Aceite LGPD
+async function aceitarTermoLGPD() {
+  try {
+    const res = await fetchAutenticado('/api/lgpd/consentimento', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ versao_termo: '1.0-2026' })
+    });
+    if (res.ok) {
+      document.getElementById('modal-lgpd').classList.add('hidden');
+      estado.usuarioLogado.termo_lgpd_aceito = true;
+      const badgeLgpd = document.getElementById('badge-lgpd-sidebar');
+      if (badgeLgpd) {
+        badgeLgpd.className = "bg-emerald-50 text-emerald-600 font-bold px-2 py-0.5 rounded-md text-[10px] border border-emerald-200";
+        badgeLgpd.textContent = "OK";
+      }
+      alert('Termo de Consentimento LGPD aceito e auditado!');
+    }
+  } catch (err) {
+    alert('Erro ao registrar consentimento: ' + err.message);
+  }
+}
+
+// Troca de Abas
+function trocarAba(abaId) {
+  // Esconder todas as abas
+  document.querySelectorAll('.tab-pane').forEach(el => el.classList.add('hidden'));
+  
+  // Resetar classes do menu
+  document.querySelectorAll('.nav-item').forEach(btn => {
+    btn.className = 'nav-item w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-slate-500 hover:text-slate-900 hover:bg-slate-50 transition';
+  });
+
+  // Ativar aba solicitada
+  const elAba = document.getElementById(`aba-${abaId}`);
+  if (elAba) elAba.classList.remove('hidden');
+
+  const btnAtivo = document.getElementById(`nav-${abaId}`);
+  if (btnAtivo) {
+    btnAtivo.className = 'nav-item w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-white bg-brand-500 shadow-md shadow-brand-500/25 transition';
+  }
+
+  if (abaId === 'dashboard') {
+    if (estado.usuarioLogado && (estado.usuarioLogado.role === 'gestor' || estado.usuarioLogado.role === 'admin')) {
+      carregarDashboardGestor();
+    } else {
+      carregarDashboard();
+    }
+  } else if (abaId === 'tratamento') {
+    carregarTratamento();
+    carregarAjustes();
+  } else if (abaId === 'fechamento') {
+    carregarEspelhoFechamento();
+    if (estado.usuarioLogado && estado.usuarioLogado.role === 'admin') {
+      carregarPreviaAFD();
+    }
+  }
+}
+
+// ==========================================
+// Carregar Dados e Colaboradores
+// ==========================================
+async function carregarColaboradores() {
+  try {
+    const res = await fetchAutenticado('/api/colaboradores');
+    estado.colaboradores = await res.json();
+
+    const selRegistro = document.getElementById('sel-colaborador');
+    const selTrat = document.getElementById('sel-trat-colaborador');
+
+    if (selRegistro) selRegistro.innerHTML = '';
+    if (selTrat) selTrat.innerHTML = '';
+
+    estado.colaboradores.forEach(c => {
+      const opt1 = new Option(`${c.nome} (${c.matricula})`, c.id);
+      const opt2 = new Option(`${c.nome} (${c.matricula})`, c.id);
+      if (selRegistro) selRegistro.add(opt1);
+      if (selTrat) selTrat.add(opt2);
+    });
+
+    if (estado.colaboradores.length > 0) {
+      // Se for colaborador comum, seleciona ele mesmo
+      if (estado.usuarioLogado && estado.usuarioLogado.role === 'colaborador') {
+        const meu = estado.colaboradores.find(c => c.id === estado.usuarioLogado.colaborador_id);
+        estado.colaboradorAtual = meu || estado.colaboradores[0];
+      } else {
+        estado.colaboradorAtual = estado.colaboradores[0];
+      }
+      atualizarPerfilColaborador();
+    }
+  } catch (err) {
+    console.error('Erro ao carregar colaboradores:', err);
+  }
+}
+
+function atualizarPerfilColaborador() {
+  const sel = document.getElementById('sel-colaborador');
+  if (sel && sel.value) {
+    const id = parseInt(sel.value);
+    estado.colaboradorAtual = estado.colaboradores.find(c => c.id === id) || estado.colaboradores[0];
+  }
+
+  if (!estado.colaboradorAtual) return;
+
+  const cargoEl = document.getElementById('colab-cargo');
+  const matEl = document.getElementById('colab-matricula');
+  const cpfEl = document.getElementById('colab-cpf-mascarado');
+  const escalaEl = document.getElementById('colab-escala');
+
+  if (cargoEl) cargoEl.textContent = estado.colaboradorAtual.cargo;
+  if (matEl) matEl.textContent = estado.colaboradorAtual.matricula;
+  if (cpfEl) cpfEl.textContent = estado.colaboradorAtual.cpf_mascarado || '***.***.***-**';
+  if (escalaEl) escalaEl.textContent = `${estado.colaboradorAtual.escala_tipo} (${estado.colaboradorAtual.jornada_diaria_minutos / 60}h)`;
+}
+
+// ==========================================
+// Dashboard do Gestor (Estritamente 3 Blocos Obrigatórios)
+// 1. Pendências para Aprovação
+// 2. Resumo de Banco de Horas (Positivo, Negativo, Normal/Zerado)
+// 3. Escala do Colaborador (Status estritamente 'Ok' ou 'Pendente')
+// ==========================================
+async function carregarDashboardGestor() {
+  try {
+    const res = await fetchAutenticado('/api/gestor/dashboard-summary');
+    if (!res.ok) {
+      console.warn('Não foi possível obter resumo do gestor:', res.status);
+      return;
+    }
+    const data = await res.json();
+
+    // 1. Bloco 1: Pendências para Aprovação
+    const qtdEl = document.getElementById('gestor-qtd-pendencias');
+    const tbodyPend = document.getElementById('gestor-pendencias-tbody');
+    if (qtdEl) {
+      const total = data.pendencias.length;
+      qtdEl.textContent = `${total} ${total === 1 ? 'pendente' : 'pendentes'}`;
+      qtdEl.className = total > 0 
+        ? "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200/60"
+        : "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200";
+    }
+
+    if (tbodyPend) {
+      tbodyPend.innerHTML = '';
+      if (data.pendencias.length === 0) {
+        tbodyPend.innerHTML = `
+          <tr>
+            <td colspan="5" class="py-8 text-center text-slate-400">
+              <i class="fa-solid fa-circle-check text-emerald-500 text-lg mb-1 block"></i>
+              <span class="font-medium text-xs">Nenhuma pendência para aprovação no momento.</span>
+            </td>
+          </tr>
+        `;
+      } else {
+        data.pendencias.forEach(p => {
+          const tr = document.createElement('tr');
+          tr.id = `linha-pendencia-${p.id}`;
+          tr.className = 'hover:bg-slate-50/70 transition';
+          tr.innerHTML = `
+            <td class="py-3 px-6">
+              <span class="font-bold text-slate-900 block">${p.colaborador_nome}</span>
+              <span class="text-[11px] text-slate-400">${p.cargo || 'Equipe Direta'}</span>
+            </td>
+            <td class="py-3 px-4 font-mono text-slate-700">
+              ${p.data_ajuste}
+            </td>
+            <td class="py-3 px-4">
+              <span class="font-mono font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded text-[11px] mr-1.5">${p.hora_ajuste}</span>
+              <span class="text-[11px] font-medium text-slate-600">${p.tipo_label}</span>
+            </td>
+            <td class="py-3 px-6 text-slate-600 text-xs font-sans max-w-xs truncate" title="${p.justificativa}">
+              ${p.justificativa}
+            </td>
+            <td class="py-3 px-6 text-right">
+              <div class="inline-flex items-center space-x-2">
+                <button onclick="decidirAjusteRapido(${p.id}, 'APROVADO')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-2xs transition flex items-center space-x-1">
+                  <i class="fa-solid fa-check text-[11px]"></i>
+                  <span>Aprovar</span>
+                </button>
+                <button onclick="decidirAjusteRapido(${p.id}, 'REJEITADO')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 font-bold text-xs border border-slate-200 transition flex items-center space-x-1">
+                  <i class="fa-solid fa-xmark text-[11px]"></i>
+                  <span>Rejeitar</span>
+                </button>
+              </div>
+            </td>
+          `;
+          tbodyPend.appendChild(tr);
+        });
+      }
+    }
+
+    // 2. Bloco 2: Resumo de Banco de Horas (Positivo, Negativo, Normal/Zerado)
+    const banco = data.banco_horas;
+    
+    // Positivo
+    const posList = document.getElementById('banco-positivo-lista');
+    const posCount = document.getElementById('banco-positivo-count');
+    if (posCount) posCount.textContent = `${banco.positivo.length} colaboradores`;
+    if (posList) {
+      posList.innerHTML = banco.positivo.length > 0 
+        ? banco.positivo.map(c => `
+          <div class="flex items-center justify-between py-1 px-2 rounded-lg bg-white/70 border border-emerald-100">
+            <span class="font-medium text-slate-800">${c.nome}</span>
+            <span class="font-mono font-bold text-emerald-700">${c.saldo_formatado}</span>
+          </div>
+        `).join('')
+        : `<span class="text-[11px] text-slate-400 italic block py-1">Nenhum colaborador com saldo positivo</span>`;
+    }
+
+    // Negativo
+    const negList = document.getElementById('banco-negativo-lista');
+    const negCount = document.getElementById('banco-negativo-count');
+    if (negCount) negCount.textContent = `${banco.negativo.length} colaboradores`;
+    if (negList) {
+      negList.innerHTML = banco.negativo.length > 0 
+        ? banco.negativo.map(c => `
+          <div class="flex items-center justify-between py-1 px-2 rounded-lg bg-white/70 border border-rose-100">
+            <span class="font-medium text-slate-800">${c.nome}</span>
+            <span class="font-mono font-bold text-rose-600">${c.saldo_formatado}</span>
+          </div>
+        `).join('')
+        : `<span class="text-[11px] text-slate-400 italic block py-1">Nenhum colaborador com saldo devedor</span>`;
+    }
+
+    // Normal / Zerado
+    const normList = document.getElementById('banco-normal-lista');
+    const normCount = document.getElementById('banco-normal-count');
+    if (normCount) normCount.textContent = `${banco.normal.length} colaboradores`;
+    if (normList) {
+      normList.innerHTML = banco.normal.length > 0 
+        ? banco.normal.map(c => `
+          <div class="flex items-center justify-between py-1 px-2 rounded-lg bg-white/70 border border-slate-200/60">
+            <span class="font-medium text-slate-800">${c.nome}</span>
+            <span class="font-mono font-bold text-slate-600">${c.saldo_formatado}</span>
+          </div>
+        `).join('')
+        : `<span class="text-[11px] text-slate-400 italic block py-1">Nenhum colaborador com saldo zerado</span>`;
+    }
+
+    // 3. Bloco 3: Escala do Colaborador (Status estritamente 'Ok' ou 'Pendente')
+    const tbodyEscala = document.getElementById('gestor-escala-tbody');
+    if (tbodyEscala) {
+      tbodyEscala.innerHTML = '';
+      data.escala_equipe.forEach(e => {
+        const badge = e.status === 'Ok'
+          ? `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">Ok</span>`
+          : `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">Pendente</span>`;
+
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50/70 transition';
+        tr.innerHTML = `
+          <td class="py-3 px-4">
+            <span class="font-bold text-slate-900 block">${e.nome}</span>
+            <span class="text-[11px] text-slate-400">${e.cargo}</span>
+          </td>
+          <td class="py-3 px-3 text-slate-600 font-medium">${e.escala}</td>
+          <td class="py-3 px-3 font-mono text-slate-700">${e.horario_previsto}</td>
+          <td class="py-3 px-4 text-center">${badge}</td>
+        `;
+        tbodyEscala.appendChild(tr);
+      });
+    }
+
+  } catch (err) {
+    console.error('Erro ao carregar dashboard do gestor:', err);
+  }
+}
+
+async function decidirAjusteRapido(ajusteId, acao) {
+  try {
+    const res = await fetchAutenticado(`/api/ajustes/${ajusteId}/acao`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ acao: acao })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      alert('Não foi possível processar a ação: ' + (data.detail || 'Erro desconhecido'));
+      return;
+    }
+
+    // Feedback visual imediato na linha com animação suave
+    const linha = document.getElementById(`linha-pendencia-${ajusteId}`);
+    if (linha) {
+      linha.style.opacity = '0';
+      linha.style.transform = 'translateX(20px)';
+      linha.style.transition = 'all 0.3s ease';
+      setTimeout(async () => {
+        await carregarDashboardGestor();
+      }, 300);
+    } else {
+      await carregarDashboardGestor();
+    }
+  } catch (err) {
+    console.error('Erro ao responder ajuste:', err);
+  }
+}
+
+// Dashboard: Apuração resumida da semana
+async function carregarDashboard() {
+  const colabId = estado.colaboradorAtual ? estado.colaboradorAtual.id : 1;
+  const mes = estado.mesCompetencia;
+
+  try {
+    const res = await fetchAutenticado(`/api/tratamento/${colabId}/${mes}`);
+    const data = await res.json();
+    if (!res.ok) return;
+
+    // Atualizar metric chips
+    const chipHoras = document.getElementById('chip-horas-trabalhadas');
+    const chipBanco = document.getElementById('chip-saldo-banco');
+
+    if (chipHoras) chipHoras.textContent = `${data.totais.trabalhado_formatado} apuradas`;
+    if (chipBanco) chipBanco.textContent = `${data.totais.saldo_banco_formatado} Banco`;
+
+    // Atualizar tabela da semana no dashboard
+    const tbody = document.getElementById('tabela-dashboard-body');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
+    const ultimosDias = data.dias.slice(-4); // Últimos 4 dias
+    ultimosDias.forEach(d => {
+      const batidasHtml = d.batidas.length > 0
+        ? d.batidas.map(b => `<span class="bg-slate-100 px-2 py-0.5 rounded font-mono font-bold mr-1 text-slate-800">${b}</span>`).join('')
+        : `<span class="text-slate-400 italic">Sem registros</span>`;
+
+      let badgeStatus = `<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">Folga / Intervalo</span>`;
+      if (d.eh_falta) {
+        badgeStatus = `<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">Falta</span>`;
+      } else if (d.tem_atestado) {
+        badgeStatus = `<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800">Atestado Médico</span>`;
+      } else if (d.horas_extras_50_minutos > 0) {
+        badgeStatus = `<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800">Hora Extra 50%</span>`;
+      } else if (d.total_trabalhado_minutos > 0) {
+        badgeStatus = `<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Regular (Art. 58)</span>`;
+      }
+
+      const tr = document.createElement('tr');
+      tr.className = 'hover:bg-slate-50/70 transition';
+      tr.innerHTML = `
+        <td class="py-3.5 px-6 font-bold text-slate-800 flex items-center space-x-2.5">
+          <i class="fa-regular fa-clock text-slate-400"></i>
+          <span>${d.data}</span>
+        </td>
+        <td class="py-3.5 px-4 text-slate-600">${batidasHtml}</td>
+        <td class="py-3.5 px-4 font-medium text-slate-700">${data.colaborador.nome}</td>
+        <td class="py-3.5 px-4 text-center">${badgeStatus}</td>
+        <td class="py-3.5 px-6 text-right font-bold ${d.saldo_banco_minutos >= 0 ? 'text-brand-500' : 'text-rose-600'} font-mono">
+          ${formatarMinutos(d.saldo_banco_minutos)}
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+  } catch (err) {
+    console.error('Erro ao carregar dashboard:', err);
+  }
+}
+
+// ==========================================
+// BATER PONTO (COLETA PORTARIA 671)
+// ==========================================
+function selecionarColetor(tipo, btn) {
+  estado.coletorSelecionado = tipo;
+  document.querySelectorAll('.btn-coletor').forEach(b => {
+    b.className = 'btn-coletor border-2 border-slate-200 rounded-xl p-2.5 text-center hover:border-brand-500 transition flex flex-col items-center';
+    b.querySelector('i').className = b.querySelector('i').className.replace('text-brand-500', 'text-slate-600');
+    b.querySelector('span').className = 'text-xs font-medium';
+  });
+
+  btn.className = 'btn-coletor border-2 border-brand-500 bg-brand-50 rounded-xl p-2.5 text-center text-brand-500 transition flex flex-col items-center';
+  btn.querySelector('i').className = btn.querySelector('i').className.replace('text-slate-600', 'text-brand-500');
+  btn.querySelector('span').className = 'text-xs font-bold';
+}
+
+function obterLocalizacaoReal() {
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        estado.gps.lat = pos.coords.latitude;
+        estado.gps.lng = pos.coords.longitude;
+        estado.gps.precisao = pos.coords.accuracy;
+        document.getElementById('gps-lat').textContent = pos.coords.latitude.toFixed(6);
+        document.getElementById('gps-lng').textContent = pos.coords.longitude.toFixed(6);
+        
+        const badge = document.getElementById('gps-status-badge');
+        badge.className = 'flex items-center text-xs text-blue-700 bg-blue-50 border border-blue-200 rounded-lg p-2';
+        badge.innerHTML = `<i class="fa-solid fa-satellite-dish mr-2"></i><span>GPS Real Detectado (±${Math.round(pos.coords.accuracy)}m)</span>`;
+      },
+      (err) => {
+        alert('Geolocalização não disponível: ' + err.message);
+      }
+    );
+  }
+}
+
+function alterarLocalSimulado(valor) {
+  const badge = document.getElementById('gps-status-badge');
+  if (valor === 'sede') {
+    estado.gps.lat = -23.561414;
+    estado.gps.lng = -46.655881;
+    estado.gps.dentroSede = true;
+    badge.className = 'flex items-center text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg p-2';
+    badge.innerHTML = `<i class="fa-solid fa-circle-check mr-2"></i><span>Dentro da sede (Sede Av. Paulista - Raio 200m)</span>`;
+  } else {
+    estado.gps.lat = -23.600000;
+    estado.gps.lng = -46.700000;
+    estado.gps.dentroSede = false;
+    badge.className = 'flex items-center text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2';
+    badge.innerHTML = `<i class="fa-solid fa-house-laptop mr-2"></i><span>Home Office / Ponto Externo (~6.5km da sede)</span>`;
+  }
+  document.getElementById('gps-lat').textContent = estado.gps.lat.toFixed(6);
+  document.getElementById('gps-lng').textContent = estado.gps.lng.toFixed(6);
+}
+
+function capturarFotoSimulada() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 150;
+  canvas.height = 150;
+  const ctx = canvas.getContext('2d');
+  
+  const grad = ctx.createLinearGradient(0, 0, 150, 150);
+  grad.addColorStop(0, '#2563eb');
+  grad.addColorStop(1, '#1e293b');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 150, 150);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(75, 55, 30, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(75, 125, 45, 35, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#93c5fd';
+  ctx.font = 'bold 12px sans-serif';
+  ctx.fillText('FACIAL 98.4%', 35, 140);
+
+  estado.fotoBase64 = canvas.toDataURL('image/jpeg', 0.8);
+  document.getElementById('foto-placeholder-icon').classList.add('hidden');
+  const img = document.getElementById('foto-preview-img');
+  img.src = estado.fotoBase64;
+  img.classList.remove('hidden');
+}
+
+async function ativarCameraReal() {
+  const video = document.getElementById('webcam-video');
+  const canvas = document.getElementById('webcam-canvas');
+  try {
+    estado.webcamStream = await navigator.mediaDevices.getUserMedia({ video: true });
+    video.srcObject = estado.webcamStream;
+    video.classList.remove('hidden');
+
+    setTimeout(() => {
+      canvas.width = video.videoWidth || 300;
+      canvas.height = video.videoHeight || 200;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, 0, 0);
+      estado.fotoBase64 = canvas.toDataURL('image/jpeg', 0.8);
+
+      document.getElementById('foto-placeholder-icon').classList.add('hidden');
+      const img = document.getElementById('foto-preview-img');
+      img.src = estado.fotoBase64;
+      img.classList.remove('hidden');
+
+      if (estado.webcamStream) {
+        estado.webcamStream.getTracks().forEach(t => t.stop());
+      }
+      video.classList.add('hidden');
+    }, 1500);
+  } catch (e) {
+    alert('Acesso à câmera não disponível: ' + e.message + '. Ativando simulação biométrica.');
+    capturarFotoSimulada();
+  }
+}
+
+// BATER PONTO (POST /api/ponto/registrar)
+async function executarBatidaPonto() {
+  const btn = document.getElementById('btn-registrar-ponto');
+  btn.disabled = true;
+  btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin text-lg mr-2"></i><span>ASSINANDO CRIPTOGRAFICAMENTE...</span>`;
+
+  try {
+    const payload = {
+      colaborador_id: estado.colaboradorAtual ? estado.colaboradorAtual.id : null,
+      tipo_coletor: estado.coletorSelecionado,
+      indicador_conexao: estado.modoOffline ? '1' : '0',
+      latitude: estado.gps.lat,
+      longitude: estado.gps.lng,
+      precisao_gps: estado.gps.precisao,
+      foto_base64: estado.fotoBase64
+    };
+
+    const res = await fetchAutenticado('/api/ponto/registrar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    const data = await res.json();
+    if (res.ok) {
+      exibirComprovante(data.comprovante);
+      await carregarHistoricoMarcacoes();
+      await carregarDashboard();
+    } else {
+      alert('Erro ao registrar ponto: ' + (data.detail || 'Falha de validação ou permissão'));
+    }
+  } catch (err) {
+    alert('Erro de conexão ao registrar ponto: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = `<i class="fa-solid fa-fingerprint text-lg mr-2"></i><span>BATER PONTO AGORA</span>`;
+  }
+}
+
+function exibirComprovante(comp) {
+  document.getElementById('comp-nsr').textContent = `#${String(comp.nsr).padStart(9, '0')}`;
+  document.getElementById('comp-horario').textContent = comp.data_hora_marcacao.replace('T', ' ').slice(0, 19);
+  document.getElementById('comp-colab').textContent = `${comp.colaborador} (${comp.cpf_mascarado})`;
+  document.getElementById('comp-coletor').textContent = `${comp.coletor} (${comp.modo})`;
+  document.getElementById('comp-hash').textContent = comp.hash_sha256;
+
+  const card = document.getElementById('card-comprovante');
+  card.classList.add('ring-4', 'ring-emerald-400');
+  setTimeout(() => card.classList.remove('ring-4', 'ring-emerald-400'), 2000);
+}
+
+function copiarHash() {
+  const hash = document.getElementById('comp-hash').textContent;
+  navigator.clipboard.writeText(hash);
+  alert('Hash SHA-256 copiado para a área de transferência!');
+}
+
+async function carregarHistoricoMarcacoes() {
+  try {
+    const res = await fetchAutenticado('/api/marcacoes?limite=8');
+    const marcacoes = await res.json();
+    const tbody = document.getElementById('tabela-marcacoes-body');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
+    if (!Array.isArray(marcacoes) || marcacoes.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-slate-400">Nenhum registro encontrado.</td></tr>`;
+      return;
+    }
+
+    const coletores = { '01': 'Mobile', '02': 'Web', '03': 'Desktop', '04': 'REP Físico', '05': 'Totem' };
+
+    marcacoes.forEach(m => {
+      const horaFormat = m.data_hora_marcacao.replace('T', ' ').slice(0, 19);
+      const coletorTxt = coletores[m.tipo_coletor] || 'Outro';
+      const modoBadge = m.alerta_auditoria
+        ? `<span class="px-2 py-0.5 bg-rose-100 text-rose-800 rounded font-bold text-[10px]">${m.alerta_auditoria}</span>`
+        : (m.indicador_conexao === '0'
+          ? `<span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded font-semibold text-[10px]">Online</span>`
+          : `<span class="px-2 py-0.5 bg-amber-100 text-amber-800 rounded font-semibold text-[10px]">Offline</span>`);
+
+      const tr = document.createElement('tr');
+      tr.className = 'hover:bg-slate-50 transition text-xs';
+      tr.innerHTML = `
+        <td class="py-2.5 font-bold text-slate-700">#${String(m.nsr).padStart(6, '0')}</td>
+        <td class="py-2.5 font-medium text-slate-800">${m.colaborador_nome} <span class="text-slate-400 text-[10px]">(${m.cpf_mascarado})</span></td>
+        <td class="py-2.5 text-slate-600">${horaFormat}</td>
+        <td class="py-2.5 text-slate-600">${coletorTxt}</td>
+        <td class="py-2.5">${modoBadge}</td>
+        <td class="py-2.5 font-mono text-[10px] text-slate-500" title="${m.hash_sha256}">
+          <span class="inline-flex items-center text-emerald-600 font-semibold">
+            <i class="fa-solid fa-shield-check mr-1"></i>${m.hash_sha256.slice(0, 10)}...
+          </span>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+  } catch (e) {
+    console.error('Erro ao carregar histórico:', e);
+  }
+}
+
+// ==========================================
+// ABA 2: TRATAMENTO DE PONTO (PTRP)
+// ==========================================
+async function carregarTratamento() {
+  const colabId = document.getElementById('sel-trat-colaborador').value;
+  const mes = document.getElementById('input-mes-competencia').value;
+
+  try {
+    const res = await fetchAutenticado(`/api/tratamento/${colabId}/${mes}`);
+    const data = await res.json();
+
+    if (!res.ok) {
+      alert('Acesso negado ou erro ao apurar: ' + (data.detail || 'Falha na requisição'));
+      return;
+    }
+
+    const tot = data.totais;
+    document.getElementById('tot-trabalhado').textContent = tot.trabalhado_formatado;
+    document.getElementById('tot-previsto').textContent = `Meta: ${tot.previsto_formatado}`;
+    document.getElementById('tot-he-50').textContent = tot.he_50_formatado;
+    document.getElementById('tot-he-100').textContent = tot.he_100_formatado;
+    document.getElementById('tot-noturno').textContent = tot.noturno_formatado;
+    document.getElementById('tot-atrasos').textContent = tot.atraso_formatado;
+    document.getElementById('tot-faltas').textContent = `${tot.faltas_dias} falta(s)`;
+    document.getElementById('tot-banco').textContent = tot.saldo_banco_formatado;
+
+    const tbody = document.getElementById('tabela-tratamento-body');
+    tbody.innerHTML = '';
+
+    data.dias.forEach(d => {
+      const batidasStr = d.batidas.length > 0
+        ? d.batidas.map(b => `<span class="px-2 py-0.5 bg-slate-100 border border-slate-200 rounded text-slate-800 font-bold mr-1">${b}</span>`).join('')
+        : `<span class="text-slate-400 italic">Sem registros</span>`;
+
+      let badges = [];
+      if (d.eh_falta) {
+        badges.push(`<span class="px-2 py-0.5 bg-rose-100 text-rose-800 rounded font-bold text-[10px]">Falta Integral</span>`);
+      }
+      if (d.tem_atestado) {
+        badges.push(`<span class="px-2 py-0.5 bg-purple-100 text-purple-800 rounded font-bold text-[10px]">Atestado Médico</span>`);
+      }
+      if (d.inconsistencias.length > 0 && !d.eh_falta && !d.tem_atestado) {
+        d.inconsistencias.forEach(inc => {
+          badges.push(`<span class="px-2 py-0.5 bg-amber-100 text-amber-800 rounded font-bold text-[10px]">${inc}</span>`);
+        });
+      }
+      if (badges.length === 0 && d.total_trabalhado_minutos > 0) {
+        badges.push(`<span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded font-medium text-[10px]">Regular (Art. 58 CLT)</span>`);
+      }
+
+      const trabalhadoFmt = formatarMinutos(d.total_trabalhado_minutos);
+      const previstoFmt = formatarMinutos(d.total_previsto_minutos);
+      const he50Fmt = formatarMinutos(d.horas_extras_50_minutos);
+      const noturnoFmt = formatarMinutos(d.adicional_noturno_minutos);
+      const bancoFmt = formatarMinutos(d.saldo_banco_minutos);
+
+      const podeAjustar = estado.usuarioLogado && (estado.usuarioLogado.role === 'admin' || estado.usuarioLogado.role === 'gestor');
+
+      const tr = document.createElement('tr');
+      tr.className = 'hover:bg-slate-50 transition text-xs';
+      tr.innerHTML = `
+        <td class="py-2.5 font-bold text-slate-800">${d.data}</td>
+        <td class="py-2.5">${batidasStr}</td>
+        <td class="py-2.5 font-bold text-slate-800">${trabalhadoFmt}</td>
+        <td class="py-2.5 text-slate-500">${previstoFmt}</td>
+        <td class="py-2.5 text-emerald-600 font-semibold">${he50Fmt}</td>
+        <td class="py-2.5 text-indigo-600 font-semibold">${noturnoFmt}</td>
+        <td class="py-2.5 font-bold ${d.saldo_banco_minutos >= 0 ? 'text-brand-500' : 'text-rose-600'}">${bancoFmt}</td>
+        <td class="py-2.5 flex flex-wrap gap-1">${badges.join(' ')}</td>
+        <td class="py-2.5 text-right">
+          ${podeAjustar ? `<button onclick="abrirModalAjusteParaData('${d.data}')" class="text-xs text-brand-500 hover:text-brand-600 font-bold">Ajustar</button>` : `<span class="text-slate-300">-</span>`}
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+  } catch (err) {
+    console.error('Erro ao carregar tratamento:', err);
+  }
+}
+
+function formatarMinutos(minutos) {
+  const sinal = minutos < 0 ? '-' : '';
+  const abs = Math.abs(minutos);
+  const h = Math.floor(abs / 60);
+  const m = abs % 60;
+  return `${sinal}${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+// Modal de Ajuste com Bloqueio de Auto-Aprovação (EC-002)
+function abrirModalAjuste() {
+  const selTrat = document.getElementById('sel-trat-colaborador');
+  const colabId = selTrat && selTrat.value ? parseInt(selTrat.value) : (estado.colaboradorAtual ? estado.colaboradorAtual.id : 1);
+  const alertaAuto = document.getElementById('modal-alerta-autoaprovacao');
+
+  if (estado.usuarioLogado && estado.usuarioLogado.role === 'gestor' && estado.usuarioLogado.colaborador_id === colabId) {
+    alertaAuto.classList.remove('hidden');
+  } else {
+    alertaAuto.classList.add('hidden');
+  }
+
+  document.getElementById('modal-ajuste').classList.remove('hidden');
+}
+
+function abrirModalAjusteParaData(dataStr) {
+  document.getElementById('modal-data').value = dataStr;
+  abrirModalAjuste();
+}
+
+function fecharModalAjuste() {
+  document.getElementById('modal-ajuste').classList.add('hidden');
+}
+
+async function salvarAjuste() {
+  const selTrat = document.getElementById('sel-trat-colaborador');
+  const colabId = selTrat && selTrat.value ? parseInt(selTrat.value) : (estado.colaboradorAtual ? estado.colaboradorAtual.id : 1);
+  const tipo = document.getElementById('modal-tipo-ajuste').value;
+  const data = document.getElementById('modal-data').value;
+  const hora = document.getElementById('modal-hora').value;
+  const just = document.getElementById('modal-justificativa').value;
+  const motivo = document.getElementById('modal-motivo-legal').value;
+
+  if (!just) {
+    alert('Por favor informe a justificativa obrigatória conforme Portaria 671.');
+    return;
+  }
+
+  try {
+    const res = await fetchAutenticado('/api/ajustes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        colaborador_id: colabId,
+        data_ajuste: data,
+        hora_ajuste: hora,
+        tipo_ajuste: tipo,
+        justificativa: just,
+        motivo_legal: motivo
+      })
+    });
+
+    const dataRes = await res.json();
+    if (res.ok) {
+      fecharModalAjuste();
+      await carregarTratamento();
+      await carregarDashboard();
+      alert('Ajuste registrado e auditado com sucesso!');
+    } else {
+      alert('Bloqueio de Governança: ' + (dataRes.detail || 'Operação não permitida.'));
+    }
+  } catch (e) {
+    alert('Erro ao gravar ajuste: ' + e.message);
+  }
+}
+
+// ==========================================
+// ABA 3: FECHAMENTO & PORTARIA 671
+// ==========================================
+async function carregarEspelhoFechamento() {
+  const selTrat = document.getElementById('sel-trat-colaborador');
+  const colabId = selTrat && selTrat.value ? parseInt(selTrat.value) : 1;
+  const mes = document.getElementById('input-mes-competencia').value;
+
+  try {
+    const res = await fetchAutenticado(`/api/tratamento/${colabId}/${mes}`);
+    const data = await res.json();
+    if (!res.ok) return;
+
+    const colab = data.colaborador;
+
+    document.getElementById('espelho-colab-nome').textContent = colab.nome;
+    document.getElementById('espelho-colab-cpf').textContent = colab.cpf_mascarado;
+    document.getElementById('espelho-colab-mat').textContent = colab.matricula;
+    document.getElementById('espelho-colab-cargo').textContent = colab.cargo;
+    document.getElementById('espelho-competencia').textContent = mes;
+
+    const badge = document.getElementById('espelho-status-badge');
+    const btnAssinar = document.getElementById('btn-assinar-espelho');
+    const labelAssinatura = document.getElementById('label-assinatura-info');
+
+    if (data.assinado) {
+      badge.className = 'px-3 py-1 bg-emerald-100 text-emerald-800 text-xs font-bold rounded-full border border-emerald-300';
+      badge.innerHTML = `<i class="fa-solid fa-certificate mr-1"></i>Assinado Digitalmente (${data.data_assinatura})`;
+      btnAssinar.disabled = true;
+      btnAssinar.className = 'bg-slate-200 text-slate-400 font-bold py-2.5 px-6 rounded-xl cursor-not-allowed text-xs';
+      btnAssinar.innerHTML = `<i class="fa-solid fa-check-double mr-1"></i><span>ESPELHO ASSINADO</span>`;
+      labelAssinatura.textContent = `Assinatura confirmada em ${data.data_assinatura}`;
+    } else {
+      badge.className = 'px-3 py-1 bg-amber-100 text-amber-800 text-xs font-bold rounded-full border border-amber-300';
+      badge.innerHTML = `Pendente de Assinatura`;
+      btnAssinar.disabled = false;
+      btnAssinar.className = 'bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-6 rounded-xl shadow-md transition flex items-center gap-2 text-xs';
+      btnAssinar.innerHTML = `<i class="fa-solid fa-pen-nib mr-1"></i><span>ASSINAR DIGITALMENTE ESPELHO</span>`;
+      labelAssinatura.textContent = 'Assinatura eletrônica com carimbo de tempo';
+    }
+
+    const tbody = document.getElementById('espelho-tabela-body');
+    tbody.innerHTML = '';
+
+    data.dias.forEach(d => {
+      const e1 = d.batidas[0] || '-';
+      const s1 = d.batidas[1] || '-';
+      const e2 = d.batidas[2] || '-';
+      const s2 = d.batidas[3] || '-';
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="p-2 border font-bold text-slate-800">${d.data.slice(8, 10)}</td>
+        <td class="p-2 border text-center">${e1}</td>
+        <td class="p-2 border text-center">${s1}</td>
+        <td class="p-2 border text-center">${e2}</td>
+        <td class="p-2 border text-center">${s2}</td>
+        <td class="p-2 border text-center font-bold">${formatarMinutos(d.total_trabalhado_minutos)}</td>
+        <td class="p-2 border text-center text-emerald-600">${formatarMinutos(d.horas_extras_50_minutos)}</td>
+        <td class="p-2 border text-center text-indigo-600">${formatarMinutos(d.adicional_noturno_minutos)}</td>
+        <td class="p-2 border text-center text-rose-600">${formatarMinutos(d.atrasos_minutos)}</td>
+        <td class="p-2 border text-[11px] text-slate-600">${d.inconsistencias.join(', ') || 'Normal'}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+  } catch (e) {
+    console.error('Erro ao carregar espelho:', e);
+  }
+}
+
+async function executarAssinaturaEspelho() {
+  const selTrat = document.getElementById('sel-trat-colaborador');
+  const colabId = selTrat && selTrat.value ? parseInt(selTrat.value) : 1;
+  const mes = document.getElementById('input-mes-competencia').value;
+
+  try {
+    const res = await fetchAutenticado('/api/espelho/assinar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ colaborador_id: colabId, mes_ano: mes })
+    });
+
+    const data = await res.json();
+    if (res.ok) {
+      alert('Espelho de ponto assinado com sucesso!');
+      await carregarEspelhoFechamento();
+    } else {
+      alert('Erro ao assinar espelho: ' + (data.detail || 'Permissão negada'));
+    }
+  } catch (e) {
+    alert('Erro ao assinar espelho: ' + e.message);
+  }
+}
+
+async function baixarAFDOficial() {
+  if (estado.usuarioLogado && estado.usuarioLogado.role !== 'admin') {
+    alert('Acesso Restrito: O download do Arquivo Fonte de Dados (AFD) oficial para fiscalização é restrito ao perfil Administrador.');
+    return;
+  }
+  window.open('/api/export/afd', '_blank');
+}
+
+async function carregarPreviaAFD() {
+  const el = document.getElementById('afd-preview-container');
+  try {
+    const res = await fetchAutenticado('/api/export/afd');
+    if (!res.ok) {
+      el.textContent = "Visualização restrita a usuários com permissão de Administrador.";
+      return;
+    }
+    const text = await res.text();
+    el.textContent = text;
+  } catch (e) {
+    el.textContent = 'Erro ao carregar prévia do AFD: ' + e.message;
+  }
+}
