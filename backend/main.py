@@ -48,6 +48,7 @@ class LoginRequest(BaseModel):
 
 class RegistroPontoRequest(BaseModel):
     colaborador_id: Optional[int] = None # Se omitido, usa o do usuário autenticado
+    senha: Optional[str] = None # Confirmação de senha para registro de ponto
     tipo_coletor: str = "02" # 01: Mobile, 02: Web, 03: Desktop, 04: REP Físico, 05: Totem
     indicador_conexao: str = "0" # 0: Online, 1: Offline
     latitude: Optional[float] = None
@@ -320,15 +321,32 @@ def get_colaboradores(user: dict = Depends(get_current_user)):
 @app.post("/api/ponto/registrar")
 def registrar_ponto(req: RegistroPontoRequest, user: dict = Depends(get_current_user)):
     """
-    Registra a batida de ponto com Servidor Autoritativo e detecção de clock tampering.
+    Registra a batida de ponto com Servidor Autoritativo, validação de senha e bloqueio de acesso cruzado.
     """
-    colaborador_id = req.colaborador_id if req.colaborador_id else user.get("colaborador_id")
-    if not colaborador_id:
-        raise HTTPException(status_code=400, detail="Colaborador não especificado para o registro.")
+    # 1. Bloqueio Universal de Acesso Cruzado:
+    # O registro deve estar estritamente vinculado à identidade do usuário autenticado no momento.
+    # É terminantemente proibido que qualquer usuário (mesmo Gestor/Admin) bata ponto por outrem.
+    if not user.get("colaborador_id"):
+        raise HTTPException(
+            status_code=400,
+            detail="Usuário sem perfil de colaborador ativo para registro de jornada."
+        )
 
-    # RBAC: Colaborador comum só pode bater ponto para si mesmo
-    if user["role"] == "colaborador" and user["colaborador_id"] != colaborador_id:
-        raise HTTPException(status_code=403, detail="Acesso negado: Você só pode registrar o ponto em seu próprio nome.")
+    if req.colaborador_id is not None and req.colaborador_id != user["colaborador_id"]:
+        raise HTTPException(
+            status_code=403,
+            detail="Bloqueio de Acesso Cruzado: É terminantemente proibido registrar ponto por terceiros. O colaborador logado só pode registrar o próprio ponto."
+        )
+
+    colaborador_id = user["colaborador_id"]
+
+    # 2. Validação de Senha para Confirmação de Presença e Não-Repúdio
+    if req.senha is not None:
+        if not SecurityEngine.verify_password(req.senha, user.get("senha_hash", "")):
+            raise HTTPException(
+                status_code=401,
+                detail="Senha incorreta. Confirme suas credenciais para registrar o ponto."
+            )
 
     conn = get_connection()
     c = conn.cursor()

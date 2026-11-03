@@ -28,10 +28,10 @@ def do_request(endpoint, method="GET", data=None, token=None):
 def run_tests():
     print("=== TESTES DE LIMITE DE 4 BATIDAS & TOLERÂNCIA DE 5 MINUTOS (FEATURE 004) ===")
 
-    # 1. Login como Admin para obter token de controle
-    status, res = do_request("/api/auth/login", method="POST", data={"email": "admin@tangerino.com.br", "senha": "admin123"})
-    assert status == 200, f"Falha login admin: {res}"
-    admin_token = res["access_token"]
+    # 1. Login como Colaborador 1 para registrar sua própria jornada
+    status, res = do_request("/api/auth/login", method="POST", data={"email": "colaborador@tangerino.com.br", "senha": "colab123"})
+    assert status == 200, f"Falha login colaborador: {res}"
+    colab_token = res["access_token"]
 
     # Usaremos uma data de teste específica no passado para não poluir o dia de hoje
     data_teste = "2026-10-15"
@@ -51,7 +51,7 @@ def run_tests():
         "indicador_conexao": "1",
         "data_hora_custom": f"{data_teste}T08:02:00-03:00"
     }
-    s1, r1 = do_request("/api/ponto/registrar", method="POST", data=payload_1, token=admin_token)
+    s1, r1 = do_request("/api/ponto/registrar", method="POST", data=payload_1, token=colab_token)
     assert s1 == 200, f"Falha na 1ª batida pontual: {r1}"
     print("[PASS] Teste 1: 1ª Batida dentro da tolerância (08:02 vs 08:00) aceita sem justificativa.")
 
@@ -61,7 +61,7 @@ def run_tests():
         "indicador_conexao": "1",
         "data_hora_custom": f"{data_teste}T12:20:00-03:00"
     }
-    s2_err, r2_err = do_request("/api/ponto/registrar", method="POST", data=payload_2_sem_just, token=admin_token)
+    s2_err, r2_err = do_request("/api/ponto/registrar", method="POST", data=payload_2_sem_just, token=colab_token)
     assert s2_err == 422, f"Deveria ter rejeitado por falta de justificativa: {s2_err} {r2_err}"
     print(f"[PASS] Teste 2: Batida com desvio > 5 min sem justificativa bloqueada (HTTP 422: '{r2_err['detail']}').")
 
@@ -72,7 +72,7 @@ def run_tests():
         "data_hora_custom": f"{data_teste}T12:20:00-03:00",
         "justificativa": "Atendimento emergencial a cliente estendido"
     }
-    s2, r2 = do_request("/api/ponto/registrar", method="POST", data=payload_2_com_just, token=admin_token)
+    s2, r2 = do_request("/api/ponto/registrar", method="POST", data=payload_2_com_just, token=colab_token)
     assert s2 == 200, f"Falha na 2ª batida com justificativa: {r2}"
 
     # Validar se a pendência foi criada para o gestor
@@ -90,7 +90,7 @@ def run_tests():
         "indicador_conexao": "1",
         "data_hora_custom": f"{data_teste}T13:02:00-03:00"
     }
-    s3, r3 = do_request("/api/ponto/registrar", method="POST", data=payload_3, token=admin_token)
+    s3, r3 = do_request("/api/ponto/registrar", method="POST", data=payload_3, token=colab_token)
     assert s3 == 200, f"Falha na 3ª batida: {r3}"
     print("[PASS] Teste 4: 3ª Batida (Retorno Intervalo às 13:02 vs 13:00) registrada com sucesso (3/4 concluídas).")
 
@@ -100,7 +100,7 @@ def run_tests():
         "indicador_conexao": "1",
         "data_hora_custom": f"{data_teste}T17:01:00-03:00"
     }
-    s4, r4 = do_request("/api/ponto/registrar", method="POST", data=payload_4, token=admin_token)
+    s4, r4 = do_request("/api/ponto/registrar", method="POST", data=payload_4, token=colab_token)
     assert s4 == 200, f"Falha na 4ª batida: {r4}"
     print("[PASS] Teste 5: 4ª Batida (Saída Final às 17:01 vs 17:00) registrada com sucesso (4/4 concluídas).")
 
@@ -110,12 +110,12 @@ def run_tests():
         "indicador_conexao": "1",
         "data_hora_custom": f"{data_teste}T19:00:00-03:00"
     }
-    s5, r5 = do_request("/api/ponto/registrar", method="POST", data=payload_5, token=admin_token)
+    s5, r5 = do_request("/api/ponto/registrar", method="POST", data=payload_5, token=colab_token)
     assert s5 == 400, f"Deveria ter bloqueado a 5ª batida: status={s5}, resp={r5}"
     print(f"[PASS] Teste 6: 5ª Batida bloqueada com sucesso pelo backend (HTTP 400: '{r5['detail']}').")
 
     # Teste 6: Endpoint /api/ponto/status-dia/1
-    status_st, res_st = do_request(f"/api/ponto/status-dia/{colab_id}", method="GET", token=admin_token)
+    status_st, res_st = do_request(f"/api/ponto/status-dia/{colab_id}", method="GET", token=colab_token)
     assert status_st == 200, f"Falha no status-dia: {res_st}"
     assert "batidas_realizadas" in res_st
     print(f"[PASS] Teste 7: Endpoint de status-dia retornou metadados da jornada ({res_st['batidas_realizadas']} batidas hoje).")

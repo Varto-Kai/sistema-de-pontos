@@ -261,14 +261,33 @@ async function fetchAutenticado(url, options = {}) {
 function iniciarRelogio() {
   const elHora = document.getElementById('relogio-ao-vivo');
   const elData = document.getElementById('data-ao-vivo');
+  const elRegHora = document.getElementById('registro-relogio-digital');
+  const elRegData = document.getElementById('registro-data-atual');
 
   function tick() {
     const agora = new Date();
-    if (elHora) elHora.textContent = agora.toLocaleTimeString('pt-BR', { hour12: false });
-    if (elData) elData.textContent = agora.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+    const horaStr = agora.toLocaleTimeString('pt-BR', { hour12: false });
+    const dataStr = agora.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+    if (elHora) elHora.textContent = horaStr;
+    if (elData) elData.textContent = dataStr;
+    if (elRegHora) elRegHora.textContent = horaStr;
+    if (elRegData) elRegData.textContent = dataStr.charAt(0).toUpperCase() + dataStr.slice(1);
   }
   tick();
   setInterval(tick, 1000);
+}
+
+function toggleSenhaPonto() {
+  const input = document.getElementById('registro-senha-usuario');
+  const icon = document.getElementById('toggle-senha-ponto-icon');
+  if (!input) return;
+  if (input.type === 'password') {
+    input.type = 'text';
+    if (icon) icon.className = 'fa-solid fa-eye-slash';
+  } else {
+    input.type = 'password';
+    if (icon) icon.className = 'fa-solid fa-eye';
+  }
 }
 
 // ==========================================
@@ -384,6 +403,12 @@ function atualizarInterfaceUsuario() {
     } else {
       btnExportAfd.classList.add('hidden');
     }
+  }
+
+  // Preencher campo de login e vincular colaborador atual na tela minimalista
+  const regLoginEl = document.getElementById('registro-login-usuario');
+  if (regLoginEl) {
+    regLoginEl.value = u.email || '';
   }
 }
 
@@ -974,30 +999,50 @@ async function executarBatidaPonto() {
   const btn = document.getElementById('btn-registrar-ponto');
   const cardJust = document.getElementById('card-justificativa-divergencia');
   const inputJust = document.getElementById('ponto-justificativa-input');
+  const inputSenha = document.getElementById('registro-senha-usuario');
+  const feedbackEl = document.getElementById('registro-feedback');
 
+  if (feedbackEl) {
+    feedbackEl.className = 'hidden';
+    feedbackEl.innerHTML = '';
+  }
+
+  // 1. Validação de Senha Obrigatória para Confirmação de Presença
+  const senhaDigitada = inputSenha ? inputSenha.value : "";
+  if (!senhaDigitada) {
+    if (feedbackEl) {
+      feedbackEl.className = 'text-xs rounded-xl p-3 font-semibold text-rose-700 bg-rose-50 border border-rose-200 text-center block';
+      feedbackEl.innerHTML = '<i class="fa-solid fa-circle-exclamation mr-1.5"></i>Informe sua senha para confirmar a presença.';
+    }
+    if (inputSenha) inputSenha.focus();
+    return;
+  }
+
+  // 2. Validação de Justificativa se divergência > 5 min
   let justificativaTexto = null;
-  // Se o card de justificativa estiver visível, valida o preenchimento obrigatório
   if (cardJust && !cardJust.classList.contains('hidden')) {
     justificativaTexto = inputJust ? inputJust.value.trim() : "";
     if (!justificativaTexto || justificativaTexto.length < 3) {
-      alert("Atenção: Para registrar um ponto com divergência de horário (> 5 min), você deve informar uma justificativa detalhada.");
+      if (feedbackEl) {
+        feedbackEl.className = 'text-xs rounded-xl p-3 font-semibold text-amber-800 bg-amber-50 border border-amber-300 text-center block';
+        feedbackEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation mr-1.5"></i>Justificativa obrigatória para batidas fora da tolerância (> 5 min).';
+      }
       if (inputJust) inputJust.focus();
       return;
     }
   }
 
-  btn.disabled = true;
-  btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin text-lg mr-2"></i><span>ASSINANDO CRIPTOGRAFICAMENTE...</span>`;
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin text-base mr-2"></i><span>Registrando...</span>`;
+  }
 
   try {
     const payload = {
-      colaborador_id: estado.colaboradorAtual ? estado.colaboradorAtual.id : null,
-      tipo_coletor: estado.coletorSelecionado,
-      indicador_conexao: estado.modoOffline ? '1' : '0',
-      latitude: estado.gps.lat,
-      longitude: estado.gps.lng,
-      precisao_gps: estado.gps.precisao,
-      foto_base64: estado.fotoBase64,
+      colaborador_id: estado.usuarioLogado ? estado.usuarioLogado.colaborador_id : null,
+      senha: senhaDigitada,
+      tipo_coletor: '02',
+      indicador_conexao: '0',
       justificativa: justificativaTexto
     };
 
@@ -1009,36 +1054,57 @@ async function executarBatidaPonto() {
 
     const data = await res.json();
     if (res.ok) {
-      exibirComprovante(data.comprovante);
+      if (inputSenha) inputSenha.value = "";
       if (inputJust) inputJust.value = "";
-      await carregarHistoricoMarcacoes();
+
+      const horaGravada = (data.comprovante && data.comprovante.data_hora_marcacao) ? data.comprovante.data_hora_marcacao.slice(11, 19) : new Date().toLocaleTimeString();
+
+      if (feedbackEl) {
+        feedbackEl.className = 'text-xs rounded-xl p-3 font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 text-center block animate-in fade-in';
+        feedbackEl.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-600 mr-1.5"></i>Ponto registrado com sucesso às <strong>${horaGravada}</strong>!`;
+      }
+
       await carregarDashboard();
       await atualizarStatusJornadaColaborador();
-
-      if (justificativaTexto) {
-        alert("Ponto registrado com sucesso! Sua justificativa foi encaminhada para aprovação do Gestor no Bloco 1.");
-      }
     } else {
-      alert('Aviso do Sistema de Ponto: ' + (data.detail || 'Falha de validação ou permissão'));
-      await atualizarStatusJornadaColaborador();
+      if (feedbackEl) {
+        feedbackEl.className = 'text-xs rounded-xl p-3 font-semibold text-rose-700 bg-rose-50 border border-rose-200 text-center block';
+        feedbackEl.innerHTML = `<i class="fa-solid fa-circle-xmark text-rose-600 mr-1.5"></i>${data.detail || 'Falha ao registrar ponto'}`;
+      }
+      if (inputSenha) inputSenha.focus();
     }
   } catch (err) {
-    alert('Erro de conexão ao registrar ponto: ' + err.message);
+    if (feedbackEl) {
+      feedbackEl.className = 'text-xs rounded-xl p-3 font-semibold text-rose-700 bg-rose-50 border border-rose-200 text-center block';
+      feedbackEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1.5"></i>Erro de conexão: ${err.message}`;
+    }
   } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = `<i class="fa-solid fa-fingerprint text-base"></i><span>Registrar</span>`;
+    }
     await atualizarStatusJornadaColaborador();
   }
 }
 
 function exibirComprovante(comp) {
-  document.getElementById('comp-nsr').textContent = `#${String(comp.nsr).padStart(9, '0')}`;
-  document.getElementById('comp-horario').textContent = comp.data_hora_marcacao.replace('T', ' ').slice(0, 19);
-  document.getElementById('comp-colab').textContent = `${comp.colaborador} (${comp.cpf_mascarado})`;
-  document.getElementById('comp-coletor').textContent = `${comp.coletor} (${comp.modo})`;
-  document.getElementById('comp-hash').textContent = comp.hash_sha256;
-
+  const elNsr = document.getElementById('comp-nsr');
+  const elHora = document.getElementById('comp-horario');
+  const elColab = document.getElementById('comp-colab');
+  const elColetor = document.getElementById('comp-coletor');
+  const elHash = document.getElementById('comp-hash');
   const card = document.getElementById('card-comprovante');
-  card.classList.add('ring-4', 'ring-emerald-400');
-  setTimeout(() => card.classList.remove('ring-4', 'ring-emerald-400'), 2000);
+
+  if (elNsr) elNsr.textContent = `#${String(comp.nsr).padStart(9, '0')}`;
+  if (elHora) elHora.textContent = comp.data_hora_marcacao.replace('T', ' ').slice(0, 19);
+  if (elColab) elColab.textContent = `${comp.colaborador} (${comp.cpf_mascarado})`;
+  if (elColetor) elColetor.textContent = `${comp.coletor} (${comp.modo})`;
+  if (elHash) elHash.textContent = comp.hash_sha256;
+
+  if (card) {
+    card.classList.add('ring-4', 'ring-emerald-400');
+    setTimeout(() => card.classList.remove('ring-4', 'ring-emerald-400'), 2000);
+  }
 }
 
 function copiarHash() {
