@@ -435,6 +435,8 @@ function trocarAba(abaId) {
     } else {
       carregarDashboard();
     }
+  } else if (abaId === 'registro') {
+    atualizarStatusJornadaColaborador();
   } else if (abaId === 'tratamento') {
     carregarTratamento();
     carregarAjustes();
@@ -500,6 +502,8 @@ function atualizarPerfilColaborador() {
   if (matEl) matEl.textContent = estado.colaboradorAtual.matricula;
   if (cpfEl) cpfEl.textContent = estado.colaboradorAtual.cpf_mascarado || '***.***.***-**';
   if (escalaEl) escalaEl.textContent = `${estado.colaboradorAtual.escala_tipo} (${estado.colaboradorAtual.jornada_diaria_minutos / 60}h)`;
+
+  atualizarStatusJornadaColaborador();
 }
 
 // ==========================================
@@ -863,9 +867,125 @@ async function ativarCameraReal() {
   }
 }
 
+// ==========================================
+// MONITOR DE JORNADA: 4 BATIDAS E TOLERÂNCIA DE 5 MINUTOS (FEATURE 004)
+// ==========================================
+async function atualizarStatusJornadaColaborador() {
+  if (!estado.colaboradorAtual) return;
+  const colabId = estado.colaboradorAtual.id;
+
+  try {
+    const res = await fetchAutenticado(`/api/ponto/status-dia/${colabId}`);
+    if (!res.ok) return;
+    const data = await res.json();
+
+    // 1. Atualizar Badge de Progresso (X/4 batidas)
+    const progressoBadge = document.getElementById('ponto-progresso-badge');
+    if (progressoBadge) {
+      progressoBadge.textContent = `${data.batidas_realizadas}/4 batidas`;
+      if (data.limite_atingido) {
+        progressoBadge.className = "font-mono font-bold text-[11px] bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full border border-emerald-200";
+      } else {
+        progressoBadge.className = "font-mono font-bold text-[11px] bg-blue-100 text-brand-700 px-2.5 py-0.5 rounded-full border border-blue-200";
+      }
+    }
+
+    // 2. Atualizar Chips Visuais das 4 Etapas
+    const etapas = [
+      { id: 1, nome: "Entrada", padrao: "08:00" },
+      { id: 2, nome: "Intervalo", padrao: "12:00" },
+      { id: 3, nome: "Retorno", padrao: "13:00" },
+      { id: 4, nome: "Saída", padrao: "17:00" }
+    ];
+
+    etapas.forEach(et => {
+      const chip = document.getElementById(`etapa-chip-${et.id}`);
+      const horaEl = document.getElementById(`etapa-hora-${et.id}`);
+      const statusEl = document.getElementById(`etapa-status-${et.id}`);
+      if (!chip || !horaEl || !statusEl) return;
+
+      const realizada = data.historico && data.historico[et.id - 1];
+      if (realizada) {
+        // Etapa Concluída
+        chip.className = "p-2 rounded-xl border border-emerald-200 bg-emerald-50/70 text-emerald-900 transition";
+        horaEl.textContent = realizada.hora;
+        horaEl.className = "font-mono font-extrabold text-xs text-emerald-700";
+        statusEl.textContent = "✓ Feito";
+        statusEl.className = "text-[9px] block text-emerald-600 font-bold mt-0.5";
+      } else if (data.proxima_etapa && data.proxima_etapa.ordem === et.id) {
+        // Próxima Etapa em Espera
+        chip.className = "p-2 rounded-xl border-2 border-brand-500 bg-brand-50/50 shadow-xs transition";
+        horaEl.textContent = data.proxima_etapa.horario_previsto;
+        horaEl.className = "font-mono font-extrabold text-xs text-brand-600";
+        statusEl.textContent = "● Próxima";
+        statusEl.className = "text-[9px] block text-brand-600 font-bold mt-0.5";
+      } else {
+        // Etapa Futura / Pendente
+        chip.className = "p-2 rounded-xl border border-slate-200 bg-white text-slate-400 transition";
+        statusEl.textContent = "Pendente";
+        statusEl.className = "text-[9px] block text-slate-400 mt-0.5";
+      }
+    });
+
+    // 3. Controle do Card de Justificativa e do Botão de Registro
+    const cardJust = document.getElementById('card-justificativa-divergencia');
+    const inputJust = document.getElementById('ponto-justificativa-input');
+    const btnRegistro = document.getElementById('btn-registrar-ponto');
+    const descJust = document.getElementById('justificativa-alerta-desc');
+
+    if (data.limite_atingido) {
+      // Limite atingido: Bloqueio estrito da 5ª batida
+      if (cardJust) cardJust.classList.add('hidden');
+      if (btnRegistro) {
+        btnRegistro.disabled = true;
+        btnRegistro.className = "w-full bg-slate-200 text-slate-500 font-extrabold py-3.5 px-4 rounded-xl cursor-not-allowed flex items-center justify-center space-x-2 text-sm";
+        btnRegistro.innerHTML = `<i class="fa-solid fa-circle-check text-lg"></i><span>JORNADA DIÁRIA CONCLUÍDA (4/4)</span>`;
+      }
+    } else {
+      // Menos de 4 batidas: verificar se a próxima exige justificativa (> 5 min de desvio)
+      const exigeJust = data.proxima_etapa && data.proxima_etapa.exige_justificativa;
+      if (exigeJust) {
+        if (cardJust) cardJust.classList.remove('hidden');
+        if (descJust) {
+          descJust.innerHTML = `Horário atual diverge do contratual previsto (<strong>${data.proxima_etapa.horario_previsto}</strong> para <em>${data.proxima_etapa.nome}</em>). Desvio de <strong>${data.proxima_etapa.desvio_minutos} min</strong>. Justificativa obrigatória.`;
+        }
+        if (btnRegistro) {
+          btnRegistro.disabled = false;
+          btnRegistro.className = "w-full bg-amber-500 hover:bg-amber-600 text-white font-extrabold py-3.5 px-4 rounded-xl shadow-md shadow-amber-500/25 transition transform active:scale-[0.99] flex items-center justify-center space-x-2 text-sm";
+          btnRegistro.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-lg"></i><span>REGISTRAR COM JUSTIFICATIVA</span>`;
+        }
+      } else {
+        if (cardJust) cardJust.classList.add('hidden');
+        if (btnRegistro) {
+          btnRegistro.disabled = false;
+          btnRegistro.className = "w-full bg-brand-500 hover:bg-brand-600 text-white font-extrabold py-3.5 px-4 rounded-xl shadow-md shadow-brand-500/25 transition transform active:scale-[0.99] flex items-center justify-center space-x-2 text-sm";
+          btnRegistro.innerHTML = `<i class="fa-solid fa-fingerprint text-lg"></i><span>BATER PONTO AGORA</span>`;
+        }
+      }
+    }
+
+  } catch (err) {
+    console.warn('Erro ao atualizar status de jornada:', err);
+  }
+}
+
 // BATER PONTO (POST /api/ponto/registrar)
 async function executarBatidaPonto() {
   const btn = document.getElementById('btn-registrar-ponto');
+  const cardJust = document.getElementById('card-justificativa-divergencia');
+  const inputJust = document.getElementById('ponto-justificativa-input');
+
+  let justificativaTexto = null;
+  // Se o card de justificativa estiver visível, valida o preenchimento obrigatório
+  if (cardJust && !cardJust.classList.contains('hidden')) {
+    justificativaTexto = inputJust ? inputJust.value.trim() : "";
+    if (!justificativaTexto || justificativaTexto.length < 3) {
+      alert("Atenção: Para registrar um ponto com divergência de horário (> 5 min), você deve informar uma justificativa detalhada.");
+      if (inputJust) inputJust.focus();
+      return;
+    }
+  }
+
   btn.disabled = true;
   btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin text-lg mr-2"></i><span>ASSINANDO CRIPTOGRAFICAMENTE...</span>`;
 
@@ -877,7 +997,8 @@ async function executarBatidaPonto() {
       latitude: estado.gps.lat,
       longitude: estado.gps.lng,
       precisao_gps: estado.gps.precisao,
-      foto_base64: estado.fotoBase64
+      foto_base64: estado.fotoBase64,
+      justificativa: justificativaTexto
     };
 
     const res = await fetchAutenticado('/api/ponto/registrar', {
@@ -889,16 +1010,22 @@ async function executarBatidaPonto() {
     const data = await res.json();
     if (res.ok) {
       exibirComprovante(data.comprovante);
+      if (inputJust) inputJust.value = "";
       await carregarHistoricoMarcacoes();
       await carregarDashboard();
+      await atualizarStatusJornadaColaborador();
+
+      if (justificativaTexto) {
+        alert("Ponto registrado com sucesso! Sua justificativa foi encaminhada para aprovação do Gestor no Bloco 1.");
+      }
     } else {
-      alert('Erro ao registrar ponto: ' + (data.detail || 'Falha de validação ou permissão'));
+      alert('Aviso do Sistema de Ponto: ' + (data.detail || 'Falha de validação ou permissão'));
+      await atualizarStatusJornadaColaborador();
     }
   } catch (err) {
     alert('Erro de conexão ao registrar ponto: ' + err.message);
   } finally {
-    btn.disabled = false;
-    btn.innerHTML = `<i class="fa-solid fa-fingerprint text-lg mr-2"></i><span>BATER PONTO AGORA</span>`;
+    await atualizarStatusJornadaColaborador();
   }
 }
 

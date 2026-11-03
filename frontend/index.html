@@ -60,7 +60,7 @@
           <i class="fa-solid fa-fingerprint text-2xl"></i>
         </div>
         <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Tangerino Core</h1>
-        <p class="text-xs text-slate-500 font-medium">Controle e Gestão de Ponto &bull; Portaria 671 REP-P</p>
+        <p class="text-xs text-slate-500 font-medium">Controle e Gestão de Ponto</p>
       </div>
 
       <!-- Alerta de Erro / Rate Limiting (Cronômetro Regressivo) -->
@@ -161,15 +161,7 @@
         </div>
       </div>
 
-      <!-- Selos de Segurança no Rodapé -->
-      <div class="text-center text-[10px] text-slate-400 space-x-1.5 pt-1">
-        <span>Portaria MTP 671/2021</span>
-        <span>&bull;</span>
-        <span>LGPD Lei 13.709</span>
-        <span>&bull;</span>
-        <span class="font-mono">SHA-256</span>
-      </div>
-
+      <!-- Rodapé limpo -->
     </div>
   </div>
 
@@ -689,6 +681,67 @@
                 </div>
                 <video id="webcam-video" class="w-full h-32 bg-black rounded-lg hidden object-cover" autoplay playsinline></video>
                 <canvas id="webcam-canvas" class="hidden"></canvas>
+              </div>
+
+              <!-- =================================================== -->
+              <!-- MONITOR DE JORNADA: 4 BATIDAS DIÁRIAS (FEATURE 004) -->
+              <!-- =================================================== -->
+              <div class="p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-3 text-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-slate-800 flex items-center gap-1.5">
+                    <i class="fa-solid fa-list-check text-brand-500"></i> Etapas da Jornada de Hoje
+                  </span>
+                  <span id="ponto-progresso-badge" class="font-mono font-bold text-[11px] bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full">
+                    0/4 batidas
+                  </span>
+                </div>
+
+                <!-- Grid com as 4 Etapas Sequenciais -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center" id="grid-etapas-jornada">
+                  <div id="etapa-chip-1" class="p-2 rounded-xl border border-slate-200 bg-white transition">
+                    <span class="text-[10px] text-slate-400 block font-semibold">1. Entrada</span>
+                    <span id="etapa-hora-1" class="font-mono font-bold text-xs text-slate-700">08:00</span>
+                    <span id="etapa-status-1" class="text-[9px] block text-slate-400 mt-0.5">Pendente</span>
+                  </div>
+                  <div id="etapa-chip-2" class="p-2 rounded-xl border border-slate-200 bg-white transition">
+                    <span class="text-[10px] text-slate-400 block font-semibold">2. Intervalo</span>
+                    <span id="etapa-hora-2" class="font-mono font-bold text-xs text-slate-700">12:00</span>
+                    <span id="etapa-status-2" class="text-[9px] block text-slate-400 mt-0.5">Pendente</span>
+                  </div>
+                  <div id="etapa-chip-3" class="p-2 rounded-xl border border-slate-200 bg-white transition">
+                    <span class="text-[10px] text-slate-400 block font-semibold">3. Retorno</span>
+                    <span id="etapa-hora-3" class="font-mono font-bold text-xs text-slate-700">13:00</span>
+                    <span id="etapa-status-3" class="text-[9px] block text-slate-400 mt-0.5">Pendente</span>
+                  </div>
+                  <div id="etapa-chip-4" class="p-2 rounded-xl border border-slate-200 bg-white transition">
+                    <span class="text-[10px] text-slate-400 block font-semibold">4. Saída</span>
+                    <span id="etapa-hora-4" class="font-mono font-bold text-xs text-slate-700">17:00</span>
+                    <span id="etapa-status-4" class="text-[9px] block text-slate-400 mt-0.5">Pendente</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- =================================================== -->
+              <!-- CARD CONDICIONAL DE JUSTIFICATIVA (> 5 MIN DESVIO) -->
+              <!-- =================================================== -->
+              <div id="card-justificativa-divergencia" class="hidden p-4 bg-amber-50/80 border border-amber-300 rounded-xl space-y-2.5 text-xs animate-pulse">
+                <div class="flex items-start space-x-2 text-amber-900 font-bold">
+                  <i class="fa-solid fa-triangle-exclamation text-amber-600 text-sm mt-0.5 shrink-0"></i>
+                  <div>
+                    <span id="justificativa-alerta-titulo" class="block">Divergência de Horário Detectada (> 5 min)</span>
+                    <p id="justificativa-alerta-desc" class="text-[11px] text-amber-800 font-normal mt-0.5">
+                      Seu registro difere do horário contratual previsto. O envio de uma justificativa é obrigatório e será encaminhado para aprovação do gestor.
+                    </p>
+                  </div>
+                </div>
+                <div>
+                  <textarea 
+                    id="ponto-justificativa-input" 
+                    rows="2" 
+                    placeholder="Informe o motivo da divergência (ex: atendimento a cliente estendido, imprevisto no trânsito)..." 
+                    class="w-full bg-white border border-amber-200 rounded-xl p-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition"
+                  ></textarea>
+                </div>
               </div>
 
               <!-- Botão Principal Bater Ponto -->

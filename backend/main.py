@@ -55,6 +55,7 @@ class RegistroPontoRequest(BaseModel):
     precisao_gps: Optional[float] = 10.0
     foto_base64: Optional[str] = None
     data_hora_custom: Optional[str] = None # Apenas para simulação/offline
+    justificativa: Optional[str] = None # Justificativa obrigatória quando desvio > 5 min (Feature 004)
 
 class AjusteRequest(BaseModel):
     colaborador_id: int
@@ -334,10 +335,11 @@ def registrar_ponto(req: RegistroPontoRequest, user: dict = Depends(get_current_
 
     # Buscar colaborador
     c.execute("SELECT * FROM colaboradores WHERE id = ?", (colaborador_id,))
-    colab = c.fetchone()
-    if not colab:
+    colab_row = c.fetchone()
+    if not colab_row:
         conn.close()
         raise HTTPException(status_code=404, detail="Colaborador não encontrado")
+    colab = dict(colab_row)
 
     # Geofencing
     c.execute("SELECT * FROM empresas WHERE id = ?", (colab["empresa_id"],))
@@ -387,6 +389,47 @@ def registrar_ponto(req: RegistroPontoRequest, user: dict = Depends(get_current_
         novo_nsr = 1
         hash_anterior = Portaria671AFD.GENESIS_HASH
 
+    # 1. Validação de Limite de 4 batidas por dia (Feature 004)
+    data_hoje = dt_marcacao[:10]
+    c.execute("""
+    SELECT COUNT(*) as total FROM marcacoes 
+    WHERE colaborador_id = ? AND data_hora_marcacao LIKE ? AND desconsiderada = 0
+    """, (colab["id"], f"{data_hoje}%"))
+    qtd_hoje = c.fetchone()["total"]
+
+    if qtd_hoje >= 4:
+        conn.close()
+        raise HTTPException(
+            status_code=400,
+            detail="Limite diário de 4 batidas atingido para esta jornada. Para registros adicionais, solicite um ajuste formal ao gestor."
+        )
+
+    # 2. Mapeamento sequencial determinístico e tolerância de 5 minutos
+    etapas_escala = [
+        {"etapa": "Entrada", "campo": "horario_entrada", "padrao": "08:00"},
+        {"etapa": "Saída para Intervalo", "campo": "horario_saida_intervalo", "padrao": "12:00"},
+        {"etapa": "Retorno do Intervalo", "campo": "horario_retorno_intervalo", "padrao": "14:00"},
+        {"etapa": "Saída Final", "campo": "horario_saida", "padrao": "18:00"}
+    ]
+    etapa_atual = etapas_escala[qtd_hoje]
+    horario_previsto = colab.get(etapa_atual["campo"]) or etapa_atual["padrao"]
+
+    # Calcular desvio em minutos
+    hora_batida_str = dt_marcacao[11:16]
+    h_b, m_b = map(int, hora_batida_str.split(":"))
+    h_p, m_p = map(int, horario_previsto.split(":"))
+    min_batida = h_b * 60 + m_b
+    min_previsto = h_p * 60 + m_p
+    desvio_minutos = abs(min_batida - min_previsto)
+
+    exige_justificativa = desvio_minutos > 5
+    if exige_justificativa and not (req.justificativa and req.justificativa.strip()):
+        conn.close()
+        raise HTTPException(
+            status_code=422,
+            detail=f"Divergência de horário detectada ({desvio_minutos} min de desvio para a etapa '{etapa_atual['etapa']}'). Justificativa obrigatória (previsto: {horario_previsto})."
+        )
+
     # Hash SHA-256 encadeado oficial Portaria 671
     hash_registro = Portaria671AFD.calcular_hash_registro_tipo_7(
         nsr=novo_nsr,
@@ -414,6 +457,19 @@ def registrar_ponto(req: RegistroPontoRequest, user: dict = Depends(get_current_
         req.precisao_gps, distancia, req.foto_base64, score_facial,
         hash_registro, hash_anterior, alerta_auditoria
     ))
+
+    # Se houve justificativa por divergência de horário, encaminha para o Bloco 1 do Gestor
+    if exige_justificativa and req.justificativa:
+        c.execute("""
+        INSERT INTO ajustes (
+            colaborador_id, data_ajuste, hora_ajuste, tipo_ajuste,
+            marcacao_id, justificativa, motivo_legal, status
+        ) VALUES (?, ?, ?, 'INCLUSAO_PONTO', ?, ?, ?, 'PENDENTE')
+        """, (
+            colab["id"], data_hoje, hora_batida_str, novo_nsr,
+            f"[{etapa_atual['etapa']} - Desvio {desvio_minutos}min]: {req.justificativa.strip()}",
+            f"Divergência de Horário ({horario_previsto})"
+        ))
 
     conn.commit()
     conn.close()
@@ -489,6 +545,83 @@ def get_marcacoes(colaborador_id: Optional[int] = None, limite: int = 50, user: 
 
     conn.close()
     return rows
+
+@app.get("/api/ponto/status-dia/{colaborador_id}")
+def get_status_dia(colaborador_id: int, user: dict = Depends(get_current_user)):
+    """
+    Retorna o status em tempo real da jornada diária do colaborador:
+    - Quantidade de batidas já realizadas hoje (limite de 4)
+    - Próxima etapa contratual sequencial esperada
+    - Horário previsto vs Horário atual (cálculo de desvio e necessidade de justificativa)
+    """
+    if user["role"] == "colaborador" and user["colaborador_id"] != colaborador_id:
+        raise HTTPException(status_code=403, detail="Acesso negado: Visualização restrita aos seus próprios registros.")
+
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT * FROM colaboradores WHERE id = ?", (colaborador_id,))
+    colab_row = c.fetchone()
+    if not colab_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Colaborador não encontrado.")
+    colab = dict(colab_row)
+
+    data_hoje = datetime.now().strftime("%Y-%m-%d")
+    c.execute("""
+    SELECT id, nsr, data_hora_marcacao, data_hora_gravacao, tipo_coletor 
+    FROM marcacoes 
+    WHERE colaborador_id = ? AND data_hora_marcacao LIKE ? AND desconsiderada = 0
+    ORDER BY data_hora_marcacao ASC
+    """, (colaborador_id, f"{data_hoje}%"))
+    marcacoes_hoje = [dict(r) for r in c.fetchall()]
+    conn.close()
+
+    qtd = len(marcacoes_hoje)
+    etapas = [
+        {"ordem": 1, "nome": "Entrada", "campo": "horario_entrada", "padrao": "08:00"},
+        {"ordem": 2, "nome": "Saída Intervalo", "campo": "horario_saida_intervalo", "padrao": "12:00"},
+        {"ordem": 3, "nome": "Retorno Intervalo", "campo": "horario_retorno_intervalo", "padrao": "14:00"},
+        {"ordem": 4, "nome": "Saída Final", "campo": "horario_saida", "padrao": "18:00"}
+    ]
+
+    historico = []
+    for idx, m in enumerate(marcacoes_hoje):
+        etapa_info = etapas[idx] if idx < len(etapas) else {"nome": f"Batida #{idx+1}"}
+        historico.append({
+            "nsr": m["nsr"],
+            "etapa": etapa_info["nome"],
+            "hora": m["data_hora_marcacao"][11:16]
+        })
+
+    limite_atingido = qtd >= 4
+    proxima_etapa = None
+
+    if not limite_atingido:
+        proxima = etapas[qtd]
+        horario_previsto = colab.get(proxima["campo"]) or proxima["padrao"]
+        hora_agora = datetime.now().strftime("%H:%M")
+        h_a, m_a = map(int, hora_agora.split(":"))
+        h_p, m_p = map(int, horario_previsto.split(":"))
+        desvio_atual = abs((h_a * 60 + m_a) - (h_p * 60 + m_p))
+        exige_justificativa = desvio_atual > 5
+
+        proxima_etapa = {
+            "ordem": proxima["ordem"],
+            "nome": proxima["nome"],
+            "horario_previsto": horario_previsto,
+            "hora_atual": hora_agora,
+            "desvio_minutos": desvio_atual,
+            "exige_justificativa": exige_justificativa
+        }
+
+    return {
+        "colaborador_id": colaborador_id,
+        "data": data_hoje,
+        "batidas_realizadas": qtd,
+        "limite_atingido": limite_atingido,
+        "proxima_etapa": proxima_etapa,
+        "historico": historico
+    }
 
 @app.get("/api/tratamento/{colaborador_id}/{mes_ano}")
 def get_tratamento_mes(colaborador_id: int, mes_ano: str, user: dict = Depends(get_current_user)):
