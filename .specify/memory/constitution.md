@@ -1,26 +1,57 @@
 # Constituição do Sistema de Ponto Eletrônico (Tangerino Core)
-<!-- Diretriz Canônica de Governança do Ciclo SDD -->
+<!-- Diretriz Canônica de Governança do Ciclo SDD & Engenharia de Software -->
+
+---
 
 ## 1. Princípios Invioláveis de Arquitetura & Governança
 
-### I. Primazia da Especificação e Rigor do Ciclo SDD
-Nenhum código de produção ou teste é gerado sem que a respectiva especificação tenha passado pelos dois Portões de Qualidade (Portão 1: Clarificação; Portão 2: Análise Cruzada). A especificação (`spec.md`) e o plano (`plan.md`) são os artefatos de verdade.
+### I. Primazia da Especificação e Rigor do Ciclo SDD (Regra de Ouro Irredutível)
+Todo desenvolvimento no projeto obedece rigorosamente às 7 etapas do ciclo Spec-Driven Development (SDD):
+1. **Constituição (`constitution.md`):** Leis pétreas de arquitetura, stack e segurança.
+2. **Especificação (`spec.md`):** Definição clara do que e por que construir, requisitos numerados e casos de borda.
+3. **Clarificação (🔒 Portão de Qualidade 1):** Resolução de ambiguidades via `/grill-me` gravadas no documento.
+4. **Plano Técnico (`plan.md`):** Arquitetura, contratos e estratégia de implementação.
+5. **Tarefas (`tasks.md`):** Decomposição em tarefas atômicas e rastreáveis.
+6. **Análise Cruzada (🔒 Portão de Qualidade 2):** Verificação de zero contradições antes do código.
+7. **Implementação & Convergência (`implement` / `converge`):** Execução do código e validação por testes automatizados.
+
+> **Circuit Breaker:** É proibido criar código de produção ou testes de novas features sem aprovação prévia nos Portões 1 e 2. Qualquer desvio ativa o alerta de governança e é imediatamente revertido.
 
 ### II. Conformidade Regulatória Rigorosa (Portaria MTP nº 671/2021)
-1. **Imutabilidade e Não-Repúdio:** Marcações brutas não sofrem `UPDATE` ou `DELETE`. Correções são registradas exclusivamente na tabela de `ajustes`.
-2. **Encadeamento Criptográfico SHA-256:** Registro Tipo 7 deve sempre calcular o hash com encadeamento estrito do hash anterior.
-3. **Auditoria Total:** Toda ação administrativa (gestor/RH/admin) deve ter autor, timestamp, motivo legal (Art. 473 CLT) e trilha de auditoria indelével.
+1. **Imutabilidade e Não-Repúdio:** Marcações brutas são imutáveis (proibido `UPDATE` ou `DELETE` no registro de batida). Correções são tratadas exclusivamente via `ajustes` auditados.
+2. **Encadeamento Criptográfico SHA-256:** Registro Tipo 7 calcula o hash com encadeamento estrito do hash da batida anterior (`hash_anterior` -> `hash_atual`).
+3. **NSR Ininterrupto:** O Número Seqüencial de Registro é estritamente crescente e sem gaps por empregador, protegido por transação ACID local com lock pessimista.
+4. **Auditoria Total:** Toda ação administrativa (gestor/RH/admin) registra autor, timestamp, motivo legal (ex: Art. 473 CLT) e trilha de auditoria indelével.
 
 ### III. Proteção de Dados e Privacidade (LGPD - Lei nº 13.709/2018)
-1. **Minimização de Dados Sensíveis:** Fotos e dados biométricos faciais devem ter tratamento segregado, com retenção restrita ao propósito de autenticação de ponto.
-2. **Mascaramento e Anonimização:** Exibição pública e em relatórios operacionais com dados mascarados (ex: CPF `***.456.789-**`).
-3. **Direito do Titular:** O colaborador deve ter visibilidade completa sobre o tratamento de seus dados, comprovantes emitidos e registros biométricos.
+1. **Minimização de Dados Sensíveis:** Fotos e biometria facial são tratadas com sigilo restrito para autenticação.
+2. **Mascaramento de Dados:** Relatórios operacionais e dashboards exibem dados mascarados (ex: CPF `***.456.789-**`).
+3. **Sigilo Médico Restrito (LGPD Art. 11):** Diagnósticos e códigos CID anexados a atestados são restritos à Medicina do Trabalho/RH; gestores imediatos visualizam apenas a condição de homologação/abono de horas.
+4. **Direito do Titular:** Registro formal e auditável de aceite do Termo de Consentimento antes do uso da biometria e geolocalização.
 
 ### IV. Segregação de Funções e Controle de Acesso (RBAC)
-O sistema deve implementar estrita separação entre perfis:
 - **Colaborador (Usuário Comum):** Bater ponto próprio, visualizar comprovantes pessoais, assinar espelho de ponto próprio e solicitar ajustes com justificativa.
-- **Gestor:** Visualizar equipe sob sua supervisão, auditar inconsistências (batidas ímpares, atrasos), aprovar/rejeitar solicitações de ajustes e lançar atestados médicos.
-- **Administrador (RH / DP):** Gestão corporativa, parametrização de escalas e geofencing, exportação de arquivos fiscais (AFD/AEJ), integração com folha e auditoria de segurança.
+- **Gestor:** Visualizar liderados diretos, auditar pendências em 1 clique, acompanhar banco de horas da equipe e escala diária. **EC-002: Bloqueio estrito de auto-aprovação de ponto.**
+- **Administrador (RH / DP):** Gestão corporativa de empresas e escalas, exportação oficial do AFD Portaria 671 (auditoria fiscal), integração de folha e auditoria geral.
 
-### V. Design de Testes e Seams Desacoplados (Matt Pocock Pattern)
-Regras de cálculo, autorização de papéis e integridade criptográfica devem ser testáveis em seus *highest seams*, isoladas de efeitos colaterais de rede ou banco de dados.
+---
+
+## 2. Stack Tecnológica Homologada (ADR 001)
+
+| Camada | Tecnologia | Justificativa de Engenharia |
+| :--- | :--- | :--- |
+| **Backend & Runtime** | **Python 3.12 + FastAPI** | Suporte matemático e nativo para cálculos CLT complexos, strings/bytes posicionais do AFD 671 e validação estrita com Pydantic. |
+| **Persistência & DB** | **PostgreSQL (com SQLAlchemy / SQLite dev)** | Transações ACID estritas para NSR sequencial, suporte JSONB e particionamento mensal, com facilidade de testes locais via SQLite. |
+| **Frontend** | **Vanilla JS (ES6+) + Tailwind CSS** | Zero build step / node_modules, carregamento instantâneo (<100ms) servido diretamente pelo FastAPI e layout fluido full-width. |
+| **Segurança & Auth** | **JWT (HS256) + PBKDF2-HMAC-SHA256** | Autenticação stateless com separação estrita de claims e expiração curta de tokens. |
+
+---
+
+## 3. Arquitetura: Monólito Modular (ADR 002)
+
+O sistema adota o padrão de **Monólito Modular com Clean Architecture**, dividido nos seguintes domínios independentes:
+1. `core/coleta`: Servidor autoritativo NTP, validação Geofence Haversine, simulação facial e geração de NSR com hash SHA-256 encadeado.
+2. `core/motor_trabalhista`: Motor CLT puro e determinístico (Art. 58 tolerância 10 min, Art. 73 hora ficta noturna, horas extras 50%/100%, banco de horas).
+3. `core/ptrp_tratamento`: Gestão de ocorrências, abonos, atestados, sigilo CID e anti-auto-aprovação (EC-002).
+4. `core/fiscal_fechamento`: Espelho de ponto, assinatura digital do colaborador, AFD oficial Portaria 671 e integração de folha.
+5. `core/seguranca_lgpd`: Autenticação, RBAC, mascaramento de CPF e consentimento LGPD.
