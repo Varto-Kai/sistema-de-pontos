@@ -78,3 +78,59 @@ class SecurityEngine:
         """Mascaramento de identificador pessoal para conformidade com a LGPD."""
         clean = "".join([c for c in cpf if c.isdigit()]).zfill(11)
         return f"***.{clean[3:6]}.{clean[6:9]}-**"
+
+class RateLimiter:
+    """
+    Controle em memória de taxa de requisições de autenticação por IP/Conta.
+    Protege contra ataques de força bruta e credential stuffing (OWASP ASVS).
+    """
+    MAX_ATTEMPTS: int = 5
+    LOCKOUT_SECONDS: int = 60
+    _attempts: Dict[str, list] = {}
+    _lockouts: Dict[str, datetime] = {}
+
+    @classmethod
+    def check_rate_limit(cls, identifier: str) -> tuple[bool, int]:
+        """
+        Verifica se o identificador (IP ou e-mail) está bloqueado.
+        Retorna (permitido: bool, segundos_restantes: int).
+        """
+        now = datetime.now()
+        # Verificar se está em período de bloqueio
+        if identifier in cls._lockouts:
+            unlock_time = cls._lockouts[identifier]
+            if now < unlock_time:
+                remaining = int((unlock_time - now).total_seconds()) + 1
+                return False, remaining
+            else:
+                # Período de bloqueio expirou: limpa histórico
+                del cls._lockouts[identifier]
+                cls._attempts.pop(identifier, None)
+
+        return True, 0
+
+    @classmethod
+    def record_failure(cls, identifier: str) -> tuple[bool, int]:
+        """
+        Registra tentativa falha. Se atingir o limite, ativa bloqueio temporário.
+        """
+        now = datetime.now()
+        attempts = cls._attempts.setdefault(identifier, [])
+        # Filtrar tentativas ocorridas na última janela
+        attempts = [t for t in attempts if (now - t).total_seconds() < cls.LOCKOUT_SECONDS]
+        attempts.append(now)
+        cls._attempts[identifier] = attempts
+
+        if len(attempts) >= cls.MAX_ATTEMPTS:
+            unlock_time = now + timedelta(seconds=cls.LOCKOUT_SECONDS)
+            cls._lockouts[identifier] = unlock_time
+            cls._attempts.pop(identifier, None)
+            return False, cls.LOCKOUT_SECONDS
+
+        return True, 0
+
+    @classmethod
+    def reset(cls, identifier: str):
+        """Reseta contadores em caso de autenticação bem-sucedida."""
+        cls._attempts.pop(identifier, None)
+        cls._lockouts.pop(identifier, None)

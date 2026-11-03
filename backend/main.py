@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from .database import get_connection, init_db
 from .portaria671 import Portaria671AFD
 from .calculation_engine import CalculationEngine
-from .security import SecurityEngine, ACCESS_TOKEN_EXPIRE_MINUTES
+from .security import SecurityEngine, RateLimiter, ACCESS_TOKEN_EXPIRE_MINUTES
 
 app = FastAPI(title="Tangerino Core - Sistema de Registro e Gestão de Ponto (Portaria 671 & LGPD RBAC)")
 
@@ -135,7 +135,19 @@ def require_role(allowed_roles: List[str]):
 # Endpoints de Autenticação e LGPD
 # ==========================================
 @app.post("/api/auth/login")
-def login(req: LoginRequest, response: Response):
+def login(req: LoginRequest, request: Request, response: Response):
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    identificador = f"{client_ip}:{req.email.lower().strip()}"
+
+    # 1. Checagem de Rate Limit (OWASP ASVS anti-brute-force)
+    permitido, restantes = RateLimiter.check_rate_limit(identificador)
+    if not permitido:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Muitas tentativas incorretas. Tente novamente em {restantes} segundos.",
+            headers={"Retry-After": str(restantes)}
+        )
+
     conn = get_connection()
     c = conn.cursor()
     c.execute("""
@@ -143,12 +155,27 @@ def login(req: LoginRequest, response: Response):
     FROM usuarios u
     LEFT JOIN colaboradores c ON u.colaborador_id = c.id
     WHERE u.email = ? AND u.ativo = 1
-    """, (req.email,))
+    """, (req.email.lower().strip(),))
     user = c.fetchone()
     conn.close()
 
-    if not user or not SecurityEngine.verify_password(req.senha, user["senha_hash"]):
+    # Validação com dummy hash para tempo constante (anti-timing attacks / anti-enumeração)
+    dummy_hash = "c2FsdF90ZXN0$479c8d5d548325983794b620b72a0f8bfb291d9230ee492ff32822a16d5fb92e"
+    target_hash = user["senha_hash"] if user else dummy_hash
+    senha_valida = SecurityEngine.verify_password(req.senha, target_hash)
+
+    if not user or not senha_valida:
+        bloqueado, segs = RateLimiter.record_failure(identificador)
+        if not bloqueado:
+            raise HTTPException(
+                status_code=429,
+                detail=f"Limite de 5 tentativas excedido. Acesso temporariamente bloqueado por {segs} segundos.",
+                headers={"Retry-After": str(segs)}
+            )
         raise HTTPException(status_code=401, detail="Credenciais inválidas: e-mail ou senha incorretos.")
+
+    # Sucesso: limpa tentativas acumuladas
+    RateLimiter.reset(identificador)
 
     user_dict = dict(user)
     token_data = {
