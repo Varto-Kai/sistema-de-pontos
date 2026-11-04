@@ -12,9 +12,12 @@ ENV/
 *.db
 *.sqlite3
 
-# Logs & Temporários
+# Logs, Scratch & Skills de Agentes
 *.log
 scratch/
+.scratch/
+.skills/
+.taste-skill/
 .system_generated/
 
 # Sistema Operacional
