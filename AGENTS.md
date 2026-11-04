@@ -31,12 +31,20 @@
 
 ## 2. Identidade Visual de Kairós (Sistema de Ponto & Compliance Fiscal)
 
-- **Conceito:** *Precision Horology & Cryptographic Ledger* (Instrumento de precisão temporal e fé pública).
+- **Conceito:** *Modern HR SaaS (TeamHub Layout) & Cryptographic Ledger* — cartões arredondados (`rounded-2xl`), anéis de progresso (Donut SVG), gráficos executivos e suporte nativo a **Modo Claro e Modo Escuro**.
 - **Display / Marca / Acentos:** `Syne` (Google Fonts: 600, 700, 800)
-- **Interface / Textos / Navegação:** `Chivo` (Google Fonts: 300, 400, 500, 600)
-- **Registros Fiscais / NSR / NTP / Hashes SHA-256:** `DM Mono` (Google Fonts: 300, 400, 500)
-- **Paleta Dominante:** Obsidian Slate (`#0b0f19`), Precision Cobalt (`#2563eb`), Tangerine Spark (`#ea580c`), Laser Emerald (`#059669`).
-- **Textura de Fundo:** Micro-grid arquitetural com iluminação radial suave em degradê.
+- **Interface / Textos / Navegação:** `Plus Jakarta Sans` & `Chivo` (Google Fonts: 300, 400, 500, 600, 700)
+- **Registros Fiscais / NSR / NTP / Hashes SHA-256:** `DM Mono` (Google Fonts: 400, 500)
+- **Paleta Dominante (Referência GBSN):** GBSN Orange (`#FF4800` / `#FF671C`), Royal Blue (`#141CC9`), Deep Indigo (`#5646CE`), Mint Emerald (`#46C655`), Rose Accent (`#E95095`).
+
+---
+
+## 3. Regra Obrigatória de Governança Git & GitHub Issues
+
+> **REGRA INVIOLÁVEL PARA TODA IMPLEMENTAÇÃO:**
+> 1. **Criação de Issue no GitHub:** Toda implementação de feature, ticket, redesign ou correção de bug **DEVE** ter uma Issue correspondente criada no repositório GitHub (`Varto-Kai/sistema-de-pontos`, ex: `TASK-0XX: <Título>`).
+> 2. **Commit & Push Vinculado:** Todo commit e push de entrega deve referenciar explicitamente a(s) issue(s) no corpo ou título da mensagem (ex: `closes #XX`).
+> 3. **Resolução no GitHub:** Ao concluir o push e validar os testes automatizados (mantendo o `pontos.db` limpo via `python reset_ambiente.py`), a Issue no GitHub **DEVE** ser marcada como `closed` / resolvida.
 
 ---
 
@@ -44,7 +52,7 @@
 
 ### Issue tracker
 
-Local markdown files in `.scratch/`. See `docs/agents/issue-tracker.md`.
+Hybrid GitHub Issues (`Varto-Kai/sistema-de-pontos`) + Local markdown files in `.scratch/`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

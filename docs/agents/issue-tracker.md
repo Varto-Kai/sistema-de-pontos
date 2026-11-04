@@ -1,8 +1,16 @@
-# Issue tracker: Local Markdown
+# Issue tracker: GitHub Issues + Local Markdown
 
-Issues and specs for this repo live as markdown files in `.scratch/`.
+Issues and specs for this repo are tracked in **both** local markdown files (`.scratch/`) during planning/breakdown and **GitHub Issues** (`Varto-Kai/sistema-de-pontos`) for official repository governance.
 
-## Conventions
+## Mandatory Rule for Every Implementation
+
+For every implementation, feature, or bugfix executed in this repository:
+1. **Create the GitHub Issue(s)** on `https://api.github.com/repos/Varto-Kai/sistema-de-pontos/issues` following the sequential `TASK-0XX: <Title>` pattern.
+2. **Commit & Push** referencing the issue number(s) (`closes #XX`).
+3. **Close/Resolve the Issue(s)** on GitHub once tests pass and the push succeeds.
+4. **Reset Demo Database:** If `pytest` was executed, always run `python reset_ambiente.py` afterward so `pontos.db` stays clean for external testers.
+
+## Local Markdown Conventions (`.scratch/`)
 
 - One feature per directory: `.scratch/<feature-slug>/`
 - The spec is `.scratch/<feature-slug>/spec.md`
