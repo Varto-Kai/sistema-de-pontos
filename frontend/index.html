@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tangerino | Sistema Inteligente de Ponto (Portaria 671 & LGPD)</title>
+  <title>Kairós | Sistema Inteligente de Ponto Eletrônico (Portaria 671 & LGPD)</title>
   
   <!-- Inter & Plus Jakarta Sans Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -59,7 +59,7 @@
         <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-brand-500 text-white shadow-lg shadow-brand-500/25 mb-1">
           <i class="fa-solid fa-fingerprint text-2xl"></i>
         </div>
-        <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Tangerino Core</h1>
+        <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Kairós Core</h1>
         <p class="text-xs text-slate-500 font-medium">Controle e Gestão de Ponto</p>
       </div>
 
@@ -182,13 +182,13 @@
             <i class="fa-solid fa-fingerprint text-xl"></i>
           </div>
           <div>
-            <h1 class="text-xl font-extrabold tracking-tight text-slate-900 leading-none">Tangerino</h1>
+            <h1 class="text-xl font-extrabold tracking-tight text-slate-900 leading-none">Kairós</h1>
             <span class="text-[10px] text-slate-400 font-semibold tracking-wider uppercase mt-1 block">REP-P &bull; Portaria 671</span>
           </div>
         </div>
 
-        <!-- Menu Principal de Navegação -->
-        <nav class="space-y-1.5">
+        <!-- Menu Principal de Navegação (Segregado Dinamicamente por Perfil / Role) -->
+        <nav class="space-y-1.5" id="nav-menu-principal">
           <button onclick="trocarAba('dashboard')" id="nav-dashboard" class="nav-item w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-white bg-brand-500 shadow-md shadow-brand-500/25 transition">
             <i class="fa-solid fa-table-columns text-sm"></i>
             <span>Dashboard</span>
@@ -199,6 +199,13 @@
             <span>Bater Ponto</span>
           </button>
 
+          <!-- Opção exclusiva do Colaborador (Visualização do Espelho Individual / Guia Sólides) -->
+          <button onclick="trocarAba('folha-ponto')" id="nav-folha-ponto" class="nav-item hidden w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-slate-500 hover:text-slate-900 hover:bg-slate-50 transition">
+            <i class="fa-solid fa-file-invoice text-sm"></i>
+            <span>Folha de Ponto</span>
+          </button>
+
+          <!-- Opções executivas exclusivas do Gestor e Administrador -->
           <button onclick="trocarAba('tratamento')" id="nav-tratamento" class="nav-item w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-slate-500 hover:text-slate-900 hover:bg-slate-50 transition">
             <i class="fa-solid fa-calculator text-sm"></i>
             <span>Tratamento (PTRP)</span>
@@ -215,8 +222,8 @@
           </button>
         </nav>
 
-        <!-- Seção Equipes / Setores (Tags coloridas como no Mondays) -->
-        <div class="space-y-3 pt-2 border-t border-slate-100">
+        <!-- Seção Equipes / Setores (Tags coloridas como no Mondays - Apenas Gestores e Admins) -->
+        <div id="secao-setores-escalas" class="space-y-3 pt-2 border-t border-slate-100">
           <div class="flex items-center justify-between px-2">
             <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Setores & Escalas</span>
             <button class="text-slate-400 hover:text-slate-600 text-xs"><i class="fa-solid fa-plus"></i></button>
@@ -303,16 +310,7 @@
             <span class="text-[10px] text-slate-400 font-mono">UTC-03</span>
           </div>
 
-          <!-- Seletor Rápido de Perfil para Demonstração de RBAC -->
-          <div class="flex items-center bg-slate-50 border border-slate-200/80 px-2 py-1 rounded-xl text-xs">
-            <i class="fa-solid fa-user-gear text-slate-400 mr-2 text-[11px]"></i>
-            <select id="sel-role-demo" onchange="trocarPerfilDemonstracao(this.value)" class="bg-transparent font-semibold text-slate-700 focus:outline-none cursor-pointer text-xs">
-              <option value="gestor" selected>Gestora Mariana (gestor@tangerino.com.br)</option>
-              <option value="admin">Administrador (admin@tangerino.com.br)</option>
-              <option value="colaborador">Colaborador Victor (colaborador@tangerino.com.br)</option>
-              <option value="carlos">Colaborador Carlos (Pendente Termo LGPD)</option>
-            </select>
-          </div>
+
 
           <!-- Botão Primário "+ Bater Ponto" (Mondays style) -->
           <button onclick="trocarAba('registro')" class="bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-md shadow-brand-500/20 transition flex items-center space-x-2">
@@ -764,6 +762,35 @@
             </div>
           </div>
 
+          <!-- Card de Marcações Brutas Recentes (Auditoria Fiscal Portaria 671) -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-6 space-y-4">
+            <div class="flex items-center justify-between border-b pb-3 border-slate-100">
+              <div class="flex items-center space-x-2">
+                <i class="fa-solid fa-list-ol text-brand-500"></i>
+                <h4 class="font-bold text-slate-800 text-sm">Histórico de Marcações Brutas & Comprovantes Fiscais</h4>
+              </div>
+              <button onclick="carregarHistoricoMarcacoes()" class="text-xs text-brand-500 font-bold hover:underline">Atualizar</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead>
+                  <tr class="text-slate-400 uppercase text-[10px] border-b border-slate-100">
+                    <th class="py-2">NSR</th>
+                    <th class="py-2">Colaborador</th>
+                    <th class="py-2">Horário (NTP)</th>
+                    <th class="py-2">Coletor</th>
+                    <th class="py-2">Auditoria</th>
+                    <th class="py-2">Hash SHA-256</th>
+                    <th class="py-2 text-right">Comprovante</th>
+                  </tr>
+                </thead>
+                <tbody id="tabela-marcacoes-body" class="divide-y divide-slate-100 font-mono-num">
+                  <!-- Injetado via JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
         </div>
 
         <!-- ======================================================== -->
@@ -951,6 +978,71 @@ Carregando dados oficiais do AFD...
       <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
         <button onclick="fecharModalAjuste()" class="px-4 py-2 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
         <button onclick="salvarAjuste()" class="px-4 py-2 bg-brand-500 hover:bg-brand-600 text-white rounded-xl text-xs font-bold shadow-sm">Gravar Ajuste</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================== -->
+  <!-- MODAL DE COMPROVANTE FISCAL DE PONTO (ART. 79 PORTARIA 671) -->
+  <!-- ======================================================== -->
+  <div id="modal-comprovante-fiscal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl p-6 space-y-4 animate-in fade-in zoom-in-95">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div class="flex items-center space-x-2.5">
+          <span class="w-9 h-9 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-sm font-bold">
+            <i class="fa-solid fa-receipt"></i>
+          </span>
+          <div>
+            <h4 class="font-bold text-slate-900 text-sm">Comprovante de Registro de Ponto</h4>
+            <p class="text-[10px] text-slate-400">Art. 79 Portaria 671 &bull; Documento Fiscal Autêntico</p>
+          </div>
+        </div>
+        <button onclick="fecharModalComprovante()" class="text-slate-400 hover:text-slate-600 text-lg p-1">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 text-xs space-y-3">
+        <div class="grid grid-cols-2 gap-4 border-b border-slate-200/60 pb-2.5">
+          <div>
+            <span class="text-slate-400 text-[10px] font-bold uppercase block">NSR (Número Sequencial)</span>
+            <span id="comp-nsr" class="font-mono font-bold text-slate-800 text-sm">#000000000</span>
+          </div>
+          <div>
+            <span class="text-slate-400 text-[10px] font-bold uppercase block">Data/Hora (Servidor NTP)</span>
+            <span id="comp-horario" class="font-mono font-bold text-slate-800 text-sm">--</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4 border-b border-slate-200/60 pb-2.5">
+          <div>
+            <span class="text-slate-400 text-[10px] font-bold uppercase block">Colaborador</span>
+            <span id="comp-colab" class="font-semibold text-slate-800">--</span>
+          </div>
+          <div>
+            <span class="text-slate-400 text-[10px] font-bold uppercase block">Coletor / Modo</span>
+            <span id="comp-coletor" class="text-slate-700">--</span>
+          </div>
+        </div>
+
+        <div>
+          <span class="text-slate-400 text-[10px] font-bold uppercase block mb-1">Hash Criptográfico Encadeado (SHA-256)</span>
+          <div class="p-2.5 bg-slate-900 text-emerald-400 font-mono text-[10px] rounded-xl break-all select-all flex items-center justify-between">
+            <span id="comp-hash">--</span>
+            <button onclick="copiarHash()" title="Copiar Hash" class="text-slate-400 hover:text-white ml-2 p-1">
+              <i class="fa-regular fa-copy"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between pt-2">
+        <span class="text-[11px] text-emerald-600 font-semibold flex items-center gap-1.5">
+          <i class="fa-solid fa-shield-check"></i> Assinado digitalmente
+        </span>
+        <button onclick="fecharModalComprovante()" class="px-5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition">
+          Fechar
+        </button>
       </div>
     </div>
   </div>

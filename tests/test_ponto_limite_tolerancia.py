@@ -48,6 +48,7 @@ def run_tests():
     # Teste 1: 1ª Batida (Entrada) pontual às 08:02 (desvio = 2 min <= 5 min) -> Sucesso sem justificativa
     payload_1 = {
         "colaborador_id": colab_id,
+        "senha": "colab123",
         "indicador_conexao": "1",
         "data_hora_custom": f"{data_teste}T08:02:00-03:00"
     }
@@ -58,6 +59,7 @@ def run_tests():
     # Teste 2: 2ª Batida (Saída Almoço prevista 12:00) batida às 12:20 (desvio = 20 min > 5 min) SEM justificativa -> Rejeita 422
     payload_2_sem_just = {
         "colaborador_id": colab_id,
+        "senha": "colab123",
         "indicador_conexao": "1",
         "data_hora_custom": f"{data_teste}T12:20:00-03:00"
     }
@@ -68,6 +70,7 @@ def run_tests():
     # Teste 3: 2ª Batida com justificativa informada -> Aceita 200 e cria pendência na tabela ajustes
     payload_2_com_just = {
         "colaborador_id": colab_id,
+        "senha": "colab123",
         "indicador_conexao": "1",
         "data_hora_custom": f"{data_teste}T12:20:00-03:00",
         "justificativa": "Atendimento emergencial a cliente estendido"
@@ -87,6 +90,7 @@ def run_tests():
     # Registrar 3ª Batida (Retorno Almoço previsto 13:00) às 13:02 (dentro da tolerância)
     payload_3 = {
         "colaborador_id": colab_id,
+        "senha": "colab123",
         "indicador_conexao": "1",
         "data_hora_custom": f"{data_teste}T13:02:00-03:00"
     }
@@ -97,6 +101,7 @@ def run_tests():
     # Registrar 4ª Batida (Saída Final prevista 17:00) às 17:01 (dentro da tolerância)
     payload_4 = {
         "colaborador_id": colab_id,
+        "senha": "colab123",
         "indicador_conexao": "1",
         "data_hora_custom": f"{data_teste}T17:01:00-03:00"
     }
@@ -107,6 +112,7 @@ def run_tests():
     # Teste 5: 5ª Batida no mesmo dia -> Deve ser REJEITADA com HTTP 400
     payload_5 = {
         "colaborador_id": colab_id,
+        "senha": "colab123",
         "indicador_conexao": "1",
         "data_hora_custom": f"{data_teste}T19:00:00-03:00"
     }

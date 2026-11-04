@@ -5,14 +5,14 @@ from typing import Optional, List
 from fastapi import FastAPI, HTTPException, Query, Response, Depends, Request, Header
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .database import get_connection, init_db
 from .portaria671 import Portaria671AFD
 from .calculation_engine import CalculationEngine
 from .security import SecurityEngine, RateLimiter, ACCESS_TOKEN_EXPIRE_MINUTES
 
-app = FastAPI(title="Tangerino Core - Sistema de Registro e Gestão de Ponto (Portaria 671 & LGPD RBAC)")
+app = FastAPI(title="Kairós - Sistema de Registro e Gestão de Ponto (Portaria 671 & LGPD RBAC)")
 
 app.add_middleware(
     CORSMiddleware,
@@ -48,7 +48,7 @@ class LoginRequest(BaseModel):
 
 class RegistroPontoRequest(BaseModel):
     colaborador_id: Optional[int] = None # Se omitido, usa o do usuário autenticado
-    senha: Optional[str] = None # Confirmação de senha para registro de ponto
+    senha: str = Field(..., min_length=1, description="Senha do colaborador para confirmação de presença (não-repúdio)")
     tipo_coletor: str = "02" # 01: Mobile, 02: Web, 03: Desktop, 04: REP Físico, 05: Totem
     indicador_conexao: str = "0" # 0: Online, 1: Offline
     latitude: Optional[float] = None
@@ -340,13 +340,12 @@ def registrar_ponto(req: RegistroPontoRequest, user: dict = Depends(get_current_
 
     colaborador_id = user["colaborador_id"]
 
-    # 2. Validação de Senha para Confirmação de Presença e Não-Repúdio
-    if req.senha is not None:
-        if not SecurityEngine.verify_password(req.senha, user.get("senha_hash", "")):
-            raise HTTPException(
-                status_code=401,
-                detail="Senha incorreta. Confirme suas credenciais para registrar o ponto."
-            )
+    # 2. Validação Compulsória de Senha para Confirmação de Presença e Não-Repúdio (RF-001)
+    if not SecurityEngine.verify_password(req.senha, user.get("senha_hash", "")):
+        raise HTTPException(
+            status_code=401,
+            detail="Senha incorreta. Confirme suas credenciais para registrar o ponto."
+        )
 
     conn = get_connection()
     c = conn.cursor()

@@ -339,20 +339,6 @@ async function efetuarLogin(email, senha) {
   }
 }
 
-async function trocarPerfilDemonstracao(perfil) {
-  const creds = {
-    'admin': { email: 'admin@tangerino.com.br', pass: 'admin123' },
-    'gestor': { email: 'gestor@tangerino.com.br', pass: 'gestor123' },
-    'colaborador': { email: 'colaborador@tangerino.com.br', pass: 'colab123' },
-    'carlos': { email: 'carlos@tangerino.com.br', pass: 'carlos123' }
-  };
-
-  const c = creds[perfil];
-  if (c) {
-    await efetuarLogin(c.email, c.pass);
-  }
-}
-
 function atualizarInterfaceUsuario() {
   const u = estado.usuarioLogado;
   if (!u) return;
@@ -363,7 +349,30 @@ function atualizarInterfaceUsuario() {
     saudacaoEl.innerHTML = `Olá, <span class="text-brand-500">${nome.split(' ')[0]}!</span>`;
   }
 
-  // Alternância entre Visão de Gestor e Colaborador
+  // 1. Controle Dinâmico do Menu Lateral por Role (Feature 007 - RBAC / Sólides)
+  const navFolhaPonto = document.getElementById('nav-folha-ponto');
+  const navTratamento = document.getElementById('nav-tratamento');
+  const navFechamento = document.getElementById('nav-fechamento');
+  const navAjustes = document.getElementById('nav-ajustes');
+  const secaoSetores = document.getElementById('secao-setores-escalas');
+
+  if (u.role === 'colaborador') {
+    // Menu exclusivo do Colaborador: Dashboard, Bater Ponto e Folha de Ponto
+    if (navFolhaPonto) navFolhaPonto.classList.remove('hidden');
+    if (navTratamento) navTratamento.classList.add('hidden');
+    if (navFechamento) navFechamento.classList.add('hidden');
+    if (navAjustes) navAjustes.classList.add('hidden');
+    if (secaoSetores) secaoSetores.classList.add('hidden');
+  } else {
+    // Menu executivo do Gestor e Administrador: Completo
+    if (navFolhaPonto) navFolhaPonto.classList.add('hidden');
+    if (navTratamento) navTratamento.classList.remove('hidden');
+    if (navFechamento) navFechamento.classList.remove('hidden');
+    if (navAjustes) navAjustes.classList.remove('hidden');
+    if (secaoSetores) secaoSetores.classList.remove('hidden');
+  }
+
+  // Alternância entre Visão de Gestor e Colaborador no Dashboard
   const headerGestor = document.getElementById('header-gestor');
   const headerColab = document.getElementById('header-colaborador');
   const viewGestor = document.getElementById('view-dashboard-gestor');
@@ -435,8 +444,20 @@ async function aceitarTermoLGPD() {
   }
 }
 
-// Troca de Abas
+// Troca de Abas com Proteção de Role (RBAC)
 function trocarAba(abaId) {
+  const u = estado.usuarioLogado;
+
+  // Proteção de Navegação: Colaborador não pode acessar Tratamento ou Ajustes de terceiros
+  if (u && u.role === 'colaborador' && (abaId === 'tratamento' || abaId === 'ajustes' || abaId === 'fechamento')) {
+    if (abaId !== 'folha-ponto') {
+      abaId = 'dashboard';
+    }
+  }
+
+  // Mapeamento: 'folha-ponto' ativa a tela de fechamento/espelho individual
+  const idAbaReal = (abaId === 'folha-ponto') ? 'fechamento' : abaId;
+
   // Esconder todas as abas
   document.querySelectorAll('.tab-pane').forEach(el => el.classList.add('hidden'));
   
@@ -445,29 +466,31 @@ function trocarAba(abaId) {
     btn.className = 'nav-item w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-slate-500 hover:text-slate-900 hover:bg-slate-50 transition';
   });
 
-  // Ativar aba solicitada
-  const elAba = document.getElementById(`aba-${abaId}`);
+  // Ativar aba solicitada no canvas
+  const elAba = document.getElementById(`aba-${idAbaReal}`);
   if (elAba) elAba.classList.remove('hidden');
 
+  // Destacar o botão de navegação ativo
   const btnAtivo = document.getElementById(`nav-${abaId}`);
   if (btnAtivo) {
     btnAtivo.className = 'nav-item w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-white bg-brand-500 shadow-md shadow-brand-500/25 transition';
   }
 
-  if (abaId === 'dashboard') {
-    if (estado.usuarioLogado && (estado.usuarioLogado.role === 'gestor' || estado.usuarioLogado.role === 'admin')) {
+  if (idAbaReal === 'dashboard') {
+    if (u && (u.role === 'gestor' || u.role === 'admin')) {
       carregarDashboardGestor();
     } else {
       carregarDashboard();
     }
-  } else if (abaId === 'registro') {
+  } else if (idAbaReal === 'registro') {
     atualizarStatusJornadaColaborador();
-  } else if (abaId === 'tratamento') {
+  } else if (idAbaReal === 'tratamento') {
     carregarTratamento();
     carregarAjustes();
-  } else if (abaId === 'fechamento') {
+    carregarHistoricoMarcacoes();
+  } else if (idAbaReal === 'fechamento') {
     carregarEspelhoFechamento();
-    if (estado.usuarioLogado && estado.usuarioLogado.role === 'admin') {
+    if (u && u.role === 'admin') {
       carregarPreviaAFD();
     }
   }
@@ -1041,8 +1064,12 @@ async function executarBatidaPonto() {
     const payload = {
       colaborador_id: estado.usuarioLogado ? estado.usuarioLogado.colaborador_id : null,
       senha: senhaDigitada,
-      tipo_coletor: '02',
-      indicador_conexao: '0',
+      tipo_coletor: estado.coletorSelecionado || '02',
+      indicador_conexao: estado.modoOffline ? '1' : '0',
+      latitude: estado.gps ? estado.gps.lat : null,
+      longitude: estado.gps ? estado.gps.lng : null,
+      precisao_gps: estado.gps ? estado.gps.precisao : 10.0,
+      foto_base64: estado.fotoBase64 || null,
       justificativa: justificativaTexto
     };
 
@@ -1057,14 +1084,16 @@ async function executarBatidaPonto() {
       if (inputSenha) inputSenha.value = "";
       if (inputJust) inputJust.value = "";
 
+      estado.ultimoComprovante = data.comprovante;
       const horaGravada = (data.comprovante && data.comprovante.data_hora_marcacao) ? data.comprovante.data_hora_marcacao.slice(11, 19) : new Date().toLocaleTimeString();
 
       if (feedbackEl) {
         feedbackEl.className = 'text-xs rounded-xl p-3 font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 text-center block animate-in fade-in';
-        feedbackEl.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-600 mr-1.5"></i>Ponto registrado com sucesso às <strong>${horaGravada}</strong>!`;
+        feedbackEl.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-600 mr-1.5"></i>Ponto registrado às <strong>${horaGravada}</strong>! <button type="button" onclick="abrirModalComprovante(estado.ultimoComprovante)" class="underline ml-2 font-bold text-emerald-900 hover:text-emerald-950 inline-flex items-center gap-1"><i class="fa-solid fa-receipt"></i> Ver Comprovante</button>`;
       }
 
       await carregarDashboard();
+      await carregarHistoricoMarcacoes();
       await atualizarStatusJornadaColaborador();
     } else {
       if (feedbackEl) {
@@ -1087,50 +1116,62 @@ async function executarBatidaPonto() {
   }
 }
 
-function exibirComprovante(comp) {
+function abrirModalComprovante(comp) {
+  if (!comp) return;
+  const modal = document.getElementById('modal-comprovante-fiscal');
   const elNsr = document.getElementById('comp-nsr');
   const elHora = document.getElementById('comp-horario');
   const elColab = document.getElementById('comp-colab');
   const elColetor = document.getElementById('comp-coletor');
   const elHash = document.getElementById('comp-hash');
-  const card = document.getElementById('card-comprovante');
 
-  if (elNsr) elNsr.textContent = `#${String(comp.nsr).padStart(9, '0')}`;
-  if (elHora) elHora.textContent = comp.data_hora_marcacao.replace('T', ' ').slice(0, 19);
-  if (elColab) elColab.textContent = `${comp.colaborador} (${comp.cpf_mascarado})`;
-  if (elColetor) elColetor.textContent = `${comp.coletor} (${comp.modo})`;
-  if (elHash) elHash.textContent = comp.hash_sha256;
+  const nsrNum = comp.nsr || comp.marcacao_id || 0;
+  const horaTexto = comp.data_hora_marcacao ? comp.data_hora_marcacao.replace('T', ' ').slice(0, 19) : (comp.hora || '--');
+  const colabTexto = comp.colaborador || comp.colaborador_nome || (estado.usuarioLogado ? estado.usuarioLogado.colaborador_nome : '--');
+  const cpfTexto = comp.cpf_mascarado ? ` (${comp.cpf_mascarado})` : '';
+  const coletorTexto = comp.coletor ? `${comp.coletor} (${comp.modo || 'Online'})` : 'Web Browser (Online)';
+  const hashTexto = comp.hash_sha256 || 'Assinatura Registrada sob Portaria 671';
 
-  if (card) {
-    card.classList.add('ring-4', 'ring-emerald-400');
-    setTimeout(() => card.classList.remove('ring-4', 'ring-emerald-400'), 2000);
-  }
+  if (elNsr) elNsr.textContent = `#${String(nsrNum).padStart(9, '0')}`;
+  if (elHora) elHora.textContent = horaTexto;
+  if (elColab) elColab.textContent = `${colabTexto}${cpfTexto}`;
+  if (elColetor) elColetor.textContent = coletorTexto;
+  if (elHash) elHash.textContent = hashTexto;
+
+  if (modal) modal.classList.remove('hidden');
+}
+
+function fecharModalComprovante() {
+  const modal = document.getElementById('modal-comprovante-fiscal');
+  if (modal) modal.classList.add('hidden');
 }
 
 function copiarHash() {
-  const hash = document.getElementById('comp-hash').textContent;
-  navigator.clipboard.writeText(hash);
-  alert('Hash SHA-256 copiado para a área de transferência!');
+  const hashEl = document.getElementById('comp-hash');
+  if (hashEl && hashEl.textContent) {
+    navigator.clipboard.writeText(hashEl.textContent);
+    alert('Hash SHA-256 oficial copiado para a área de transferência!');
+  }
 }
 
 async function carregarHistoricoMarcacoes() {
   try {
-    const res = await fetchAutenticado('/api/marcacoes?limite=8');
+    const res = await fetchAutenticado('/api/marcacoes?limite=10');
     const marcacoes = await res.json();
     const tbody = document.getElementById('tabela-marcacoes-body');
     if (!tbody) return;
     tbody.innerHTML = '';
 
     if (!Array.isArray(marcacoes) || marcacoes.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-slate-400">Nenhum registro encontrado.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-slate-400">Nenhum registro encontrado.</td></tr>`;
       return;
     }
 
     const coletores = { '01': 'Mobile', '02': 'Web', '03': 'Desktop', '04': 'REP Físico', '05': 'Totem' };
 
-    marcacoes.forEach(m => {
+    marcacoes.forEach((m, idx) => {
       const horaFormat = m.data_hora_marcacao.replace('T', ' ').slice(0, 19);
-      const coletorTxt = coletores[m.tipo_coletor] || 'Outro';
+      const coletorTxt = coletores[m.tipo_coletor] || 'Web';
       const modoBadge = m.alerta_auditoria
         ? `<span class="px-2 py-0.5 bg-rose-100 text-rose-800 rounded font-bold text-[10px]">${m.alerta_auditoria}</span>`
         : (m.indicador_conexao === '0'
@@ -1149,6 +1190,11 @@ async function carregarHistoricoMarcacoes() {
           <span class="inline-flex items-center text-emerald-600 font-semibold">
             <i class="fa-solid fa-shield-check mr-1"></i>${m.hash_sha256.slice(0, 10)}...
           </span>
+        </td>
+        <td class="py-2.5 text-right">
+          <button type="button" onclick='abrirModalComprovante(${JSON.stringify(m).replace(/'/g, "&#39;")})' class="text-xs text-brand-600 hover:text-brand-800 font-bold hover:underline inline-flex items-center gap-1">
+            <i class="fa-solid fa-receipt"></i> Ver
+          </button>
         </td>
       `;
       tbody.appendChild(tr);
@@ -1317,9 +1363,16 @@ async function salvarAjuste() {
 // ABA 3: FECHAMENTO & PORTARIA 671
 // ==========================================
 async function carregarEspelhoFechamento() {
-  const selTrat = document.getElementById('sel-trat-colaborador');
-  const colabId = selTrat && selTrat.value ? parseInt(selTrat.value) : 1;
-  const mes = document.getElementById('input-mes-competencia').value;
+  const u = estado.usuarioLogado;
+  let colabId = 1;
+  if (u && u.role === 'colaborador' && u.colaborador_id) {
+    colabId = u.colaborador_id;
+  } else {
+    const selTrat = document.getElementById('sel-trat-colaborador');
+    colabId = selTrat && selTrat.value ? parseInt(selTrat.value) : (u && u.colaborador_id ? u.colaborador_id : 1);
+  }
+  const mesInput = document.getElementById('input-mes-competencia');
+  const mes = mesInput && mesInput.value ? mesInput.value : '2026-11';
 
   try {
     const res = await fetchAutenticado(`/api/tratamento/${colabId}/${mes}`);

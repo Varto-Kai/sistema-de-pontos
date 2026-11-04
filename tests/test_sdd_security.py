@@ -48,7 +48,7 @@ def run_tests():
     print(f"[PASS] Teste 4: RBAC bloqueou Gestor ao exportar AFD (HTTP {status}).")
 
     # 5. RBAC: Colaborador tentando registrar ponto para outro funcionário (ID 2)
-    status, res = do_request("/api/ponto/registrar", method="POST", data={"colaborador_id": 2, "tipo_coletor": "02"}, token=colab_token)
+    status, res = do_request("/api/ponto/registrar", method="POST", data={"colaborador_id": 2, "senha": "colab123", "tipo_coletor": "02"}, token=colab_token)
     assert status == 403, f"Colaborador não deveria poder registrar ponto de outrem! Status: {status}"
     print(f"[PASS] Teste 5: RBAC bloqueou Colaborador tentando bater ponto de colega (HTTP {status}).")
 

@@ -95,7 +95,16 @@ def run_tests():
     assert r_ok["comprovante"]["colaborador"] == "Victor Lacerda"
     print("[PASS] Teste 4: Batida legítima com confirmação de senha concluída com sucesso (HTTP 200).")
 
-    print("\nTODOS OS TESTES DA FEATURE 005 FORAM CONCLUÍDOS COM SUCESSO!")
+    # Teste 5: Validação Estrita - Tentativa de bater ponto omitindo campo senha -> Deve retornar HTTP 422
+    payload_sem_senha = {
+        "colaborador_id": 1,
+        "tipo_coletor": "02"
+    }
+    s_422, r_422 = do_request("/api/ponto/registrar", method="POST", data=payload_sem_senha, token=token_colab1)
+    assert s_422 == 422, f"Esperado 422 ao omitir senha, recebido {s_422}: {r_422}"
+    print("[PASS] Teste 5: Validação Compulsória de Senha - Omissão de senha rejeitada com HTTP 422.")
+
+    print("\nTODOS OS TESTES DA FEATURE 005 & 006 FORAM CONCLUÍDOS COM SUCESSO!")
 
 if __name__ == "__main__":
     run_tests()
