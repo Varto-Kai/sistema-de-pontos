@@ -1,11 +1,13 @@
 import os
 import math
+import hashlib
+import json
 from datetime import datetime, date, timedelta
-from typing import Optional, List
+from typing import Optional, List, Union
 from fastapi import FastAPI, HTTPException, Query, Response, Depends, Request, Header
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from .database import get_connection, init_db
 from .portaria671 import Portaria671AFD
@@ -56,27 +58,58 @@ class RegistroPontoRequest(BaseModel):
     precisao_gps: Optional[float] = 10.0
     foto_base64: Optional[str] = None
     data_hora_custom: Optional[str] = None # Apenas para simulação/offline
-    justificativa: Optional[str] = None # Justificativa obrigatória quando desvio > 5 min (Feature 004)
+    data_hora_marcacao: Optional[str] = None # ISO-8601 carimbo original capturado pelo dispositivo
+    marcador_monotonico: Optional[str] = None # Marcador de tempo monotônico ou contador local
+    justificativa: Optional[str] = None # Justificativa facultativa encaminhada ao gestor
+    idempotency_key: Optional[str] = None # Chave única para prevenir duplicações de rede (Portaria 671)
+
+class SincronizarPontosRequest(BaseModel):
+    batidas: List[RegistroPontoRequest]
 
 class AjusteRequest(BaseModel):
-    colaborador_id: int
+    colaborador_id: Optional[int] = None
     data_ajuste: str # "AAAA-MM-DD"
-    hora_ajuste: str # "HH:MM"
-    tipo_ajuste: str # "INCLUSAO_PONTO", "ABONO_ATESTADO", "DESCONSIDERAR_PONTO"
+    hora_ajuste: Optional[str] = "00:00" # "HH:MM"
+    tipo_ajuste: str # "INCLUSAO_PONTO", "ABONO_ATESTADO", "DESCONSIDERAR_PONTO", "FALTA_LEGAL"
     marcacao_id: Optional[int] = None
     justificativa: str
     motivo_legal: Optional[str] = "Artigo 473 CLT / Solicitação do Colaborador"
     anexo_nome: Optional[str] = None
 
+    @field_validator("justificativa")
+    @classmethod
+    def validar_justificativa(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("A justificativa é obrigatória para solicitação de ajuste.")
+        return v.strip()
+
+    @field_validator("tipo_ajuste")
+    @classmethod
+    def validar_tipo_ajuste(cls, v: str) -> str:
+        tipos_validos = {"INCLUSAO_PONTO", "DESCONSIDERAR_PONTO", "ABONO_ATESTADO", "FALTA_LEGAL"}
+        if v not in tipos_validos:
+            raise ValueError(f"Tipo de ajuste inválido. Deve ser um de: {', '.join(sorted(tipos_validos))}")
+        return v
+
+class DecisaoAjusteRequest(BaseModel):
+    justificativa: Optional[str] = None
+    motivo: Optional[str] = None
+
+class ReabrirCompetenciaRequest(BaseModel):
+    motivo: Optional[str] = "Reabertura administrativa formal da competência"
+
 class AssinarEspelhoRequest(BaseModel):
-    colaborador_id: int
+    colaborador_id: Optional[int] = None
     mes_ano: str # "2026-11"
+    hash_conteudo: Optional[str] = None
 
 class ConsentimentoLGPDRequest(BaseModel):
     versao_termo: str = "1.0-2026"
 
 class AcaoAjusteRequest(BaseModel):
     acao: str # "APROVADO" ou "REJEITADO"
+    justificativa: Optional[str] = None
+    motivo: Optional[str] = None
 
 # ==========================================
 # Dependências de Autenticação e RBAC
@@ -318,14 +351,208 @@ def get_colaboradores(user: dict = Depends(get_current_user)):
     conn.close()
     return rows
 
+COLETOR_NOMES = {
+    "01": "Aplicativo Mobile Tangerino (Android/iOS)",
+    "02": "Navegador Web / Computador",
+    "03": "Aplicativo Desktop",
+    "04": "Relógio de Ponto Físico (REP)",
+    "05": "Totem Compartilhado"
+}
+
+def _gravar_ponto_core(conn, colab: dict, empresa: dict, req: RegistroPontoRequest, default_indicador_conexao: Optional[str] = None) -> dict:
+    c = conn.cursor()
+
+    indicador_conexao = "1" if default_indicador_conexao == "1" else (req.indicador_conexao or "0")
+
+    # Cenário 1.3: Verificação de Idempotência
+    if req.idempotency_key:
+        c.execute("""
+        SELECT m.*, c.nome as colaborador_nome, c.cpf as colaborador_cpf
+        FROM marcacoes m
+        JOIN colaboradores c ON m.colaborador_id = c.id
+        WHERE m.colaborador_id = ? AND m.idempotency_key = ?
+        LIMIT 1
+        """, (colab["id"], req.idempotency_key))
+        existente = c.fetchone()
+        if existente:
+            return {
+                "sucesso": True,
+                "mensagem": "Ponto já registrado anteriormente (resposta idempotente).",
+                "alerta_auditoria": existente["alerta_auditoria"],
+                "comprovante": {
+                    "nsr": existente["nsr"],
+                    "colaborador": existente["colaborador_nome"],
+                    "cpf_mascarado": SecurityEngine.mask_cpf(existente["colaborador_cpf"]),
+                    "data_hora_marcacao": existente["data_hora_marcacao"],
+                    "data_hora_gravacao": existente["data_hora_gravacao"],
+                    "marcador_monotonico": existente["marcador_monotonico"],
+                    "coletor": COLETOR_NOMES.get(existente["tipo_coletor"], "Outro"),
+                    "indicador_conexao": existente["indicador_conexao"],
+                    "modo": "Online (Servidor Autoritativo)" if existente["indicador_conexao"] == "0" else "Offline (Sincronizado)",
+                    "geolocalizacao": {
+                        "latitude": existente["latitude"],
+                        "longitude": existente["longitude"],
+                        "distancia_sede_metros": existente["distancia_sede_metros"],
+                        "dentro_cerca": (existente["alerta_auditoria"] != "FORA_GEOFENCE")
+                    },
+                    "reconhecimento_facial": "Autenticado (Match 98.4%)" if existente["foto_base64"] else "Dispensado / Não utilizado",
+                    "hash_sha256": existente["hash_sha256"],
+                    "hash_anterior": existente["hash_anterior"],
+                    "conformidade": "Portaria MTP nº 671/2021 - Registro Tipo 7 (REP-P)"
+                }
+            }
+
+    # Geofencing
+    distancia = None
+    dentro_da_cerca = True
+    alerta_auditoria = None
+
+    if req.latitude and req.longitude and empresa.get("lat_sede") and empresa.get("lng_sede"):
+        distancia = calcular_distancia_haversine(
+            req.latitude, req.longitude, empresa["lat_sede"], empresa["lng_sede"]
+        )
+        if distancia > empresa["raio_tolerancia_metros"]:
+            dentro_da_cerca = False
+            alerta_auditoria = "FORA_GEOFENCE"
+
+    fuso = "-03:00"
+    now_servidor = datetime.now()
+    dt_gravacao = now_servidor.strftime(f"%Y-%m-%dT%H:%M:%S{fuso}")
+
+    # Anti-Clock Tampering e Preservação de Carimbo Original
+    if indicador_conexao == "0":
+        # Online: Servidor Autoritativo ignora client clock
+        dt_marcacao = dt_gravacao
+    else:
+        # Offline sincronizado: preserva timestamp original capturado pelo dispositivo
+        data_orig = req.data_hora_marcacao or req.data_hora_custom
+        if data_orig:
+            dt_marcacao = data_orig
+            try:
+                dt_cliente = CalculationEngine.parse_iso_datetime(dt_marcacao)
+                diff_min = abs((now_servidor - dt_cliente).total_seconds() / 60.0)
+                if diff_min > 5.0:
+                    drift_alerta = f"DESVIO_RELOGIO_DETECTADO ({round(diff_min)} min)"
+                    alerta_auditoria = f"{alerta_auditoria}; {drift_alerta}" if alerta_auditoria else drift_alerta
+            except Exception:
+                dt_marcacao = dt_gravacao
+        else:
+            dt_marcacao = dt_gravacao
+
+    # Cenário 1.4: Detecção de batidas sucessivas em curto intervalo (< 60s)
+    c.execute("""
+    SELECT data_hora_marcacao, data_hora_gravacao FROM marcacoes 
+    WHERE colaborador_id = ? ORDER BY nsr DESC LIMIT 1
+    """, (colab["id"],))
+    ult_marcacao = c.fetchone()
+    if ult_marcacao:
+        try:
+            if indicador_conexao == "1":
+                dt_ult = CalculationEngine.parse_iso_datetime(ult_marcacao["data_hora_marcacao"])
+                dt_atual = CalculationEngine.parse_iso_datetime(dt_marcacao)
+            else:
+                dt_ult = CalculationEngine.parse_iso_datetime(ult_marcacao["data_hora_gravacao"])
+                dt_atual = CalculationEngine.parse_iso_datetime(dt_gravacao)
+            if abs((dt_atual - dt_ult).total_seconds()) < 60:
+                dup_alerta = "POSSIVEL_DUPLICIDADE"
+                alerta_auditoria = f"{alerta_auditoria}; {dup_alerta}" if alerta_auditoria else dup_alerta
+        except Exception:
+            pass
+
+    # Início de transação atômica (BEGIN IMMEDIATE) para atribuição segura de NSR
+    c.execute("BEGIN IMMEDIATE")
+
+    # Obter último NSR e Hash Anterior
+    c.execute("SELECT nsr, hash_sha256 FROM marcacoes ORDER BY nsr DESC LIMIT 1")
+    ultimo = c.fetchone()
+    if ultimo:
+        novo_nsr = ultimo["nsr"] + 1
+        hash_anterior = ultimo["hash_sha256"]
+    else:
+        novo_nsr = 1
+        hash_anterior = Portaria671AFD.GENESIS_HASH
+
+    # Hash SHA-256 encadeado oficial Portaria 671
+    hash_registro = Portaria671AFD.calcular_hash_registro_tipo_7(
+        nsr=novo_nsr,
+        data_hora_marcacao_iso=dt_marcacao,
+        cpf=colab["cpf"],
+        data_hora_gravacao_iso=dt_gravacao,
+        tipo_coletor=req.tipo_coletor,
+        indicador_conexao=indicador_conexao,
+        hash_anterior=hash_anterior
+    )
+
+    score_facial = 0.98 if req.foto_base64 else None
+
+    # Inserir marcação
+    c.execute("""
+    INSERT INTO marcacoes (
+        nsr, colaborador_id, cpf, data_hora_marcacao, data_hora_gravacao,
+        tipo_coletor, indicador_conexao, latitude, longitude, precisao_gps,
+        distancia_sede_metros, foto_base64, reconhecimento_facial_score,
+        hash_sha256, hash_anterior, idempotency_key, alerta_auditoria,
+        marcador_monotonico
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        novo_nsr, colab["id"], colab["cpf"], dt_marcacao, dt_gravacao,
+        req.tipo_coletor, indicador_conexao, req.latitude, req.longitude,
+        req.precisao_gps, distancia, req.foto_base64, score_facial,
+        hash_registro, hash_anterior, req.idempotency_key, alerta_auditoria,
+        req.marcador_monotonico
+    ))
+
+    # Se colaborador forneceu justificativa voluntária, registrar em ajustes para ciência do gestor
+    if req.justificativa and req.justificativa.strip():
+        data_hoje = dt_marcacao[:10]
+        hora_batida_str = dt_marcacao[11:16]
+        c.execute("""
+        INSERT INTO ajustes (
+            colaborador_id, data_ajuste, hora_ajuste, tipo_ajuste,
+            marcacao_id, justificativa, motivo_legal, status
+        ) VALUES (?, ?, ?, 'INCLUSAO_PONTO', ?, ?, 'Observação voluntária do colaborador', 'PENDENTE')
+        """, (
+            colab["id"], data_hoje, hora_batida_str, novo_nsr,
+            req.justificativa.strip()
+        ))
+
+    conn.commit()
+
+    comprovante = {
+        "nsr": novo_nsr,
+        "colaborador": colab["nome"],
+        "cpf_mascarado": SecurityEngine.mask_cpf(colab["cpf"]),
+        "data_hora_marcacao": dt_marcacao,
+        "data_hora_gravacao": dt_gravacao,
+        "marcador_monotonico": req.marcador_monotonico,
+        "coletor": COLETOR_NOMES.get(req.tipo_coletor, "Outro"),
+        "indicador_conexao": indicador_conexao,
+        "modo": "Online (Servidor Autoritativo)" if indicador_conexao == "0" else "Offline (Sincronizado)",
+        "geolocalizacao": {
+            "latitude": req.latitude,
+            "longitude": req.longitude,
+            "distancia_sede_metros": distancia,
+            "dentro_cerca": dentro_da_cerca
+        },
+        "reconhecimento_facial": "Autenticado (Match 98.4%)" if req.foto_base64 else "Dispensado / Não utilizado",
+        "hash_sha256": hash_registro,
+        "hash_anterior": hash_anterior,
+        "conformidade": "Portaria MTP nº 671/2021 - Registro Tipo 7 (REP-P)"
+    }
+
+    return {
+        "sucesso": True,
+        "mensagem": "Ponto registrado com sucesso e assinado digitalmente!",
+        "alerta_auditoria": alerta_auditoria,
+        "comprovante": comprovante
+    }
+
 @app.post("/api/ponto/registrar")
 def registrar_ponto(req: RegistroPontoRequest, user: dict = Depends(get_current_user)):
     """
     Registra a batida de ponto com Servidor Autoritativo, validação de senha e bloqueio de acesso cruzado.
     """
     # 1. Bloqueio Universal de Acesso Cruzado:
-    # O registro deve estar estritamente vinculado à identidade do usuário autenticado no momento.
-    # É terminantemente proibido que qualquer usuário (mesmo Gestor/Admin) bata ponto por outrem.
     if not user.get("colaborador_id"):
         raise HTTPException(
             status_code=400,
@@ -340,7 +567,7 @@ def registrar_ponto(req: RegistroPontoRequest, user: dict = Depends(get_current_
 
     colaborador_id = user["colaborador_id"]
 
-    # 2. Validação Compulsória de Senha para Confirmação de Presença e Não-Repúdio (RF-001)
+    # 2. Validação Compulsória de Senha (RF-001)
     if not SecurityEngine.verify_password(req.senha, user.get("senha_hash", "")):
         raise HTTPException(
             status_code=401,
@@ -349,8 +576,6 @@ def registrar_ponto(req: RegistroPontoRequest, user: dict = Depends(get_current_
 
     conn = get_connection()
     c = conn.cursor()
-
-    # Buscar colaborador
     c.execute("SELECT * FROM colaboradores WHERE id = ?", (colaborador_id,))
     colab_row = c.fetchone()
     if not colab_row:
@@ -358,168 +583,105 @@ def registrar_ponto(req: RegistroPontoRequest, user: dict = Depends(get_current_
         raise HTTPException(status_code=404, detail="Colaborador não encontrado")
     colab = dict(colab_row)
 
-    # Geofencing
     c.execute("SELECT * FROM empresas WHERE id = ?", (colab["empresa_id"],))
-    empresa = c.fetchone()
+    empresa_row = c.fetchone()
+    empresa = dict(empresa_row) if empresa_row else {}
 
-    distancia = None
-    dentro_da_cerca = True
-    alerta_auditoria = None
-
-    if req.latitude and req.longitude and empresa["lat_sede"] and empresa["lng_sede"]:
-        distancia = calcular_distancia_haversine(
-            req.latitude, req.longitude, empresa["lat_sede"], empresa["lng_sede"]
-        )
-        if distancia > empresa["raio_tolerancia_metros"]:
-            dentro_da_cerca = False
-            alerta_auditoria = "FORA_GEOFENCE"
-
-    fuso = "-03:00"
-    now_servidor = datetime.now()
-    dt_gravacao = now_servidor.strftime(f"%Y-%m-%dT%H:%M:%S{fuso}")
-
-    # Anti-Clock Tampering: Servidor Autoritativo no modo online
-    if req.indicador_conexao == "0":
-        # Online: ignora client clock
-        dt_marcacao = dt_gravacao
-    else:
-        # Offline sincronizado: se foi passado horário da fila, analisa clock drift
-        if req.data_hora_custom:
-            dt_marcacao = req.data_hora_custom
-            try:
-                dt_cliente = CalculationEngine.parse_iso_datetime(dt_marcacao)
-                diff_min = abs((now_servidor - dt_cliente).total_seconds() / 60.0)
-                if diff_min > 5.0:
-                    alerta_auditoria = f"DESVIO_RELOGIO_DETECTADO ({round(diff_min)} min)"
-            except Exception:
-                dt_marcacao = dt_gravacao
-        else:
-            dt_marcacao = dt_gravacao
-
-    # Obter último NSR e Hash Anterior
-    c.execute("SELECT nsr, hash_sha256 FROM marcacoes ORDER BY nsr DESC LIMIT 1")
-    ultimo = c.fetchone()
-    if ultimo:
-        novo_nsr = ultimo["nsr"] + 1
-        hash_anterior = ultimo["hash_sha256"]
-    else:
-        novo_nsr = 1
-        hash_anterior = Portaria671AFD.GENESIS_HASH
-
-    # 1. Validação de Limite de 4 batidas por dia (Feature 004)
-    data_hoje = dt_marcacao[:10]
-    c.execute("""
-    SELECT COUNT(*) as total FROM marcacoes 
-    WHERE colaborador_id = ? AND data_hora_marcacao LIKE ? AND desconsiderada = 0
-    """, (colab["id"], f"{data_hoje}%"))
-    qtd_hoje = c.fetchone()["total"]
-
-    if qtd_hoje >= 4:
+    try:
+        res = _gravar_ponto_core(conn, colab, empresa, req)
+    finally:
         conn.close()
+
+    return res
+
+@app.post("/api/ponto/sincronizar")
+def sincronizar_ponto(
+    payload: Union[SincronizarPontosRequest, List[RegistroPontoRequest]],
+    user: dict = Depends(get_current_user)
+):
+    """
+    Sincroniza batidas capturadas offline pelo dispositivo (REP-P / Mobile).
+    Preserva a data_hora_marcacao original, armazena marcador_monotonico,
+    atribui NSR atômico consecutivo, encadeia os hashes SHA-256 e detecta divergência de relógio (>5 min).
+    """
+    if not user.get("colaborador_id"):
         raise HTTPException(
             status_code=400,
-            detail="Limite diário de 4 batidas atingido para esta jornada. Para registros adicionais, solicite um ajuste formal ao gestor."
+            detail="Usuário sem perfil de colaborador ativo para sincronização de jornada."
         )
 
-    # 2. Mapeamento sequencial determinístico e tolerância de 5 minutos
-    etapas_escala = [
-        {"etapa": "Entrada", "campo": "horario_entrada", "padrao": "08:00"},
-        {"etapa": "Saída para Intervalo", "campo": "horario_saida_intervalo", "padrao": "12:00"},
-        {"etapa": "Retorno do Intervalo", "campo": "horario_retorno_intervalo", "padrao": "14:00"},
-        {"etapa": "Saída Final", "campo": "horario_saida", "padrao": "18:00"}
-    ]
-    etapa_atual = etapas_escala[qtd_hoje]
-    horario_previsto = colab.get(etapa_atual["campo"]) or etapa_atual["padrao"]
+    colaborador_id = user["colaborador_id"]
 
-    # Calcular desvio em minutos
-    hora_batida_str = dt_marcacao[11:16]
-    h_b, m_b = map(int, hora_batida_str.split(":"))
-    h_p, m_p = map(int, horario_previsto.split(":"))
-    min_batida = h_b * 60 + m_b
-    min_previsto = h_p * 60 + m_p
-    desvio_minutos = abs(min_batida - min_previsto)
+    if isinstance(payload, SincronizarPontosRequest):
+        lista_batidas = payload.batidas
+    else:
+        lista_batidas = payload
 
-    exige_justificativa = desvio_minutos > 5
-    if exige_justificativa and not (req.justificativa and req.justificativa.strip()):
+    if not lista_batidas:
+        return {
+            "sucesso": True,
+            "mensagem": "Nenhuma batida para sincronizar.",
+            "total_sincronizado": 0,
+            "resultados": [],
+            "comprovantes": []
+        }
+
+    # Ordenar por marcador monotônico / carimbo original para garantir ordem cronológica de gravação
+    def sort_key(b):
+        if b.marcador_monotonico is not None:
+            try:
+                return (0, float(b.marcador_monotonico))
+            except ValueError:
+                return (1, str(b.marcador_monotonico))
+        dt = b.data_hora_marcacao or b.data_hora_custom
+        if dt:
+            return (2, dt)
+        return (3, 0)
+
+    batidas_ordenadas = sorted(lista_batidas, key=sort_key)
+
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT * FROM colaboradores WHERE id = ?", (colaborador_id,))
+    colab_row = c.fetchone()
+    if not colab_row:
         conn.close()
-        raise HTTPException(
-            status_code=422,
-            detail=f"Divergência de horário detectada ({desvio_minutos} min de desvio para a etapa '{etapa_atual['etapa']}'). Justificativa obrigatória (previsto: {horario_previsto})."
-        )
+        raise HTTPException(status_code=404, detail="Colaborador não encontrado")
+    colab = dict(colab_row)
 
-    # Hash SHA-256 encadeado oficial Portaria 671
-    hash_registro = Portaria671AFD.calcular_hash_registro_tipo_7(
-        nsr=novo_nsr,
-        data_hora_marcacao_iso=dt_marcacao,
-        cpf=colab["cpf"],
-        data_hora_gravacao_iso=dt_gravacao,
-        tipo_coletor=req.tipo_coletor,
-        indicador_conexao=req.indicador_conexao,
-        hash_anterior=hash_anterior
-    )
+    c.execute("SELECT * FROM empresas WHERE id = ?", (colab["empresa_id"],))
+    empresa_row = c.fetchone()
+    empresa = dict(empresa_row) if empresa_row else {}
 
-    score_facial = 0.98 if req.foto_base64 else None
+    resultados = []
+    try:
+        for batida in batidas_ordenadas:
+            # 1. Bloqueio de Acesso Cruzado
+            if batida.colaborador_id is not None and batida.colaborador_id != colaborador_id:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Bloqueio de Acesso Cruzado: É terminantemente proibido sincronizar ponto por terceiros."
+                )
 
-    # Inserir marcação
-    c.execute("""
-    INSERT INTO marcacoes (
-        nsr, colaborador_id, cpf, data_hora_marcacao, data_hora_gravacao,
-        tipo_coletor, indicador_conexao, latitude, longitude, precisao_gps,
-        distancia_sede_metros, foto_base64, reconhecimento_facial_score,
-        hash_sha256, hash_anterior, alerta_auditoria
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (
-        novo_nsr, colab["id"], colab["cpf"], dt_marcacao, dt_gravacao,
-        req.tipo_coletor, req.indicador_conexao, req.latitude, req.longitude,
-        req.precisao_gps, distancia, req.foto_base64, score_facial,
-        hash_registro, hash_anterior, alerta_auditoria
-    ))
+            # 2. Validação Compulsória de Senha (RF-001)
+            if not SecurityEngine.verify_password(batida.senha, user.get("senha_hash", "")):
+                raise HTTPException(
+                    status_code=401,
+                    detail="Senha incorreta para a confirmação de presença da marcação offline."
+                )
 
-    # Se houve justificativa por divergência de horário, encaminha para o Bloco 1 do Gestor
-    if exige_justificativa and req.justificativa:
-        c.execute("""
-        INSERT INTO ajustes (
-            colaborador_id, data_ajuste, hora_ajuste, tipo_ajuste,
-            marcacao_id, justificativa, motivo_legal, status
-        ) VALUES (?, ?, ?, 'INCLUSAO_PONTO', ?, ?, ?, 'PENDENTE')
-        """, (
-            colab["id"], data_hoje, hora_batida_str, novo_nsr,
-            f"[{etapa_atual['etapa']} - Desvio {desvio_minutos}min]: {req.justificativa.strip()}",
-            f"Divergência de Horário ({horario_previsto})"
-        ))
+            res = _gravar_ponto_core(conn, colab, empresa, batida, default_indicador_conexao="1")
+            resultados.append(res)
+    finally:
+        conn.close()
 
-    conn.commit()
-    conn.close()
-
-    coletor_nomes = {
-        "01": "Aplicativo Mobile Tangerino (Android/iOS)",
-        "02": "Navegador Web / Computador",
-        "03": "Aplicativo Desktop",
-        "04": "Relógio de Ponto Físico (REP)",
-        "05": "Totem Compartilhado"
-    }
-
+    comprovantes = [r["comprovante"] for r in resultados]
     return {
         "sucesso": True,
-        "mensagem": "Ponto registrado com sucesso e assinado digitalmente!",
-        "alerta_auditoria": alerta_auditoria,
-        "comprovante": {
-            "nsr": novo_nsr,
-            "colaborador": colab["nome"],
-            "cpf_mascarado": SecurityEngine.mask_cpf(colab["cpf"]),
-            "data_hora_marcacao": dt_marcacao,
-            "coletor": coletor_nomes.get(req.tipo_coletor, "Outro"),
-            "modo": "Online (Servidor Autoritativo)" if req.indicador_conexao == "0" else "Offline (Sincronizado)",
-            "geolocalizacao": {
-                "latitude": req.latitude,
-                "longitude": req.longitude,
-                "distancia_sede_metros": distancia,
-                "dentro_cerca": dentro_da_cerca
-            },
-            "reconhecimento_facial": "Autenticado (Match 98.4%)" if req.foto_base64 else "Dispensado / Não utilizado",
-            "hash_sha256": hash_registro,
-            "conformidade": "Portaria MTP nº 671/2021 - Registro Tipo 7 (REP-P)"
-        }
+        "mensagem": f"{len(comprovantes)} batida(s) sincronizada(s) com sucesso.",
+        "total_sincronizado": len(comprovantes),
+        "resultados": resultados,
+        "comprovantes": comprovantes
     }
 
 @app.get("/api/marcacoes")
@@ -695,18 +857,15 @@ def get_tratamento_mes(colaborador_id: int, mes_ano: str, user: dict = Depends(g
                 aj["motivo_legal"] = "Sigilo Médico / Atestado Homologado (LGPD Art. 11)"
                 aj["anexo_nome"] = "[Documento Médico Restrito]"
 
-    # Agrupar por dia
+    # Agrupar por jornada consolidando batidas através da meia-noite (FR-014)
+    marcacoes_por_jornada = CalculationEngine.agrupar_marcacoes_por_jornada(marcacoes, dict(colab))
+
     marcacoes_por_dia = {}
     ajustes_por_dia = {}
     for d in range(1, ultimo_dia + 1):
         dt_str = f"{ano:04d}-{mes:02d}-{d:02d}"
-        marcacoes_por_dia[dt_str] = []
+        marcacoes_por_dia[dt_str] = marcacoes_por_jornada.get(dt_str, [])
         ajustes_por_dia[dt_str] = []
-
-    for m in marcacoes:
-        data_m = m["data_hora_marcacao"][:10]
-        if data_m in marcacoes_por_dia:
-            marcacoes_por_dia[data_m].append(m)
 
     for aj in ajustes:
         data_aj = aj["data_ajuste"]
@@ -725,14 +884,27 @@ def get_tratamento_mes(colaborador_id: int, mes_ano: str, user: dict = Depends(g
         "saldo_banco_minutos": 0
     }
 
+    turno_madrugada_anterior = False
     for dt_str in sorted(marcacoes_por_dia.keys()):
         apurado = CalculationEngine.apurar_dia(
             colaborador=dict(colab),
             data_str=dt_str,
             marcacoes_dia=marcacoes_por_dia[dt_str],
-            ajustes_dia=ajustes_por_dia[dt_str]
+            ajustes_dia=ajustes_por_dia[dt_str],
+            jornada_noturna_anterior=turno_madrugada_anterior
         )
         dias_apurados.append(apurado)
+
+        # Checar se este dia terminou na madrugada do dia seguinte
+        dt_amanha = (datetime.strptime(dt_str, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
+        terminou_no_dia_seguinte = False
+        for m in marcacoes_por_dia[dt_str]:
+            dt_m = CalculationEngine.parse_iso_datetime(m["data_hora_marcacao"] if isinstance(m, dict) else str(m))
+            if dt_m.strftime("%Y-%m-%d") == dt_amanha:
+                terminou_no_dia_seguinte = True
+                break
+
+        turno_madrugada_anterior = terminou_no_dia_seguinte
 
         totais["trabalhado_minutos"] += apurado["total_trabalhado_minutos"]
         totais["previsto_minutos"] += apurado["total_previsto_minutos"]
@@ -745,12 +917,17 @@ def get_tratamento_mes(colaborador_id: int, mes_ano: str, user: dict = Depends(g
             totais["faltas_dias"] += 1
 
     c.execute("""
-    SELECT assinado_colaborador, data_assinatura FROM espelho_mensal 
+    SELECT assinado_colaborador, data_assinatura, ip_assinatura, hash_integridade_espelho, versao, status 
+    FROM espelho_mensal 
     WHERE colaborador_id = ? AND mes_ano = ?
+    ORDER BY versao DESC LIMIT 1
     """, (colaborador_id, mes_ano))
     espelho_row = c.fetchone()
     assinado = bool(espelho_row["assinado_colaborador"]) if espelho_row else False
     dt_assinatura = espelho_row["data_assinatura"] if espelho_row else None
+    versao_espelho = espelho_row["versao"] if espelho_row else 1
+    hash_espelho = espelho_row["hash_integridade_espelho"] if espelho_row else None
+    ip_espelho = espelho_row["ip_assinatura"] if espelho_row else None
 
     colab_dict = dict(colab)
     colab_dict["cpf_mascarado"] = SecurityEngine.mask_cpf(colab_dict["cpf"])
@@ -761,8 +938,11 @@ def get_tratamento_mes(colaborador_id: int, mes_ano: str, user: dict = Depends(g
     return {
         "colaborador": colab_dict,
         "mes_ano": mes_ano,
+        "versao": versao_espelho,
         "assinado": assinado,
         "data_assinatura": dt_assinatura,
+        "hash_integridade": hash_espelho,
+        "ip_assinatura": ip_espelho,
         "totais": {
             **totais,
             "trabalhado_formatado": CalculationEngine.formatar_minutos_para_hhmm(totais["trabalhado_minutos"]),
@@ -779,37 +959,74 @@ def get_tratamento_mes(colaborador_id: int, mes_ano: str, user: dict = Depends(g
 @app.post("/api/ajustes")
 def criar_ajuste(req: AjusteRequest, user: dict = Depends(get_current_user)):
     """
-    Cria ou aprova um ajuste com bloqueio de auto-aprovação para gestores (EC-002).
+    FR-019, FR-020, FR-021 / Cenários 5.1 a 5.5:
+    Cria ou solicita um ajuste com justificativa obrigatória e anexo opcional.
+    - Se a competência estiver no estado FECHADO, RECUSA com HTTP 400:
+      'Competência fechada. Para realizar ajustes, realize a reabertura formal da competência.'
+    - Para colaborador: estado inicial = PENDENTE.
+    - Para gestor: bloqueio de auto-aprovação (EC-002), aprovação direta para liderados.
+    - Para admin: aprovação direta com auditoria.
     """
     conn = get_connection()
     c = conn.cursor()
 
-    # Verificar regras RBAC
-    if user["role"] == "gestor":
-        # Bloqueio de auto-aprovação
-        if req.colaborador_id == user["colaborador_id"]:
+    # 1. Validação de Competência Fechada (Cenário 5.4)
+    mes_ano = req.data_ajuste[:7]
+    c.execute("SELECT status FROM competencias WHERE mes_ano = ?", (mes_ano,))
+    comp = c.fetchone()
+    if comp and comp["status"] == "FECHADO":
+        conn.close()
+        raise HTTPException(
+            status_code=400,
+            detail="Competência fechada. Para realizar ajustes, realize a reabertura formal da competência."
+        )
+
+    # 2. Definição do colaborador alvo e verificação de perfil
+    if user["role"] == "colaborador":
+        colab_id = user.get("colaborador_id")
+        if req.colaborador_id and req.colaborador_id != colab_id:
+            conn.close()
+            raise HTTPException(
+                status_code=403,
+                detail="Você só pode solicitar ajustes para seu próprio registro de ponto."
+            )
+        status_inicial = "PENDENTE"
+        aprovador_str = None
+        aprovador_usuario_id = None
+        data_aprovacao = None
+    elif user["role"] == "gestor":
+        colab_id = req.colaborador_id or user.get("colaborador_id")
+        if colab_id == user.get("colaborador_id"):
             conn.close()
             raise HTTPException(
                 status_code=403,
                 detail="Violação de Governança (EC-002): Auto-aprovação de ajuste proibida para gestores. A solicitação deve ser encaminhada ao Admin/RH."
             )
-
-    aprovador_str = f"{user.get('colaborador_nome') or user['email']} ({user['role'].upper()})"
+        status_inicial = "APROVADO"
+        aprovador_str = f"{user.get('colaborador_nome') or user['email']} (GESTOR)"
+        aprovador_usuario_id = user["id"]
+        data_aprovacao = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    else: # admin
+        colab_id = req.colaborador_id or 1
+        status_inicial = "APROVADO"
+        aprovador_str = f"{user.get('colaborador_nome') or user['email']} (ADMIN)"
+        aprovador_usuario_id = user["id"]
+        data_aprovacao = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     c.execute("""
     INSERT INTO ajustes (
         colaborador_id, data_ajuste, hora_ajuste, tipo_ajuste, 
         marcacao_id, justificativa, motivo_legal, anexo_nome, 
         status, aprovado_por, aprovador_usuario_id, data_aprovacao
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'APROVADO', ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
-        req.colaborador_id, req.data_ajuste, req.hora_ajuste, req.tipo_ajuste,
+        colab_id, req.data_ajuste, req.hora_ajuste or "00:00", req.tipo_ajuste,
         req.marcacao_id, req.justificativa, req.motivo_legal, req.anexo_nome,
-        aprovador_str, user["id"],
-        datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        status_inicial, aprovador_str, aprovador_usuario_id, data_aprovacao
     ))
+    ajuste_id = c.lastrowid
 
-    if req.tipo_ajuste == "DESCONSIDERAR_PONTO" and req.marcacao_id:
+    if status_inicial == "APROVADO" and req.tipo_ajuste == "DESCONSIDERAR_PONTO" and req.marcacao_id:
         c.execute("""
         UPDATE marcacoes 
         SET desconsiderada = 1, motivo_desconsideracao = ? 
@@ -818,7 +1035,12 @@ def criar_ajuste(req: AjusteRequest, user: dict = Depends(get_current_user)):
 
     conn.commit()
     conn.close()
-    return {"sucesso": True, "mensagem": "Ajuste registrado e auditado com sucesso!"}
+    return {
+        "sucesso": True, 
+        "mensagem": "Ajuste registrado e auditado com sucesso!" if status_inicial == "APROVADO" else "Solicitação de ajuste enviada para aprovação do gestor!",
+        "ajuste_id": ajuste_id,
+        "status": status_inicial
+    }
 
 @app.get("/api/ajustes")
 def listar_ajustes(colaborador_id: Optional[int] = None, user: dict = Depends(get_current_user)):
@@ -988,6 +1210,7 @@ def responder_ajuste(ajuste_id: int, req: AcaoAjusteRequest, user: dict = Depend
     """
     Aprovação ou Rejeição rápida de pendência pelo Gestor com 1 clique.
     Aplica regra de governança EC-002: Auto-aprovação proibida para gestor.
+    Bloqueio de competência fechada (Cenário 5.4).
     """
     if user["role"] not in ["gestor", "admin"]:
         raise HTTPException(status_code=403, detail="Acesso restrito a gestores e administradores.")
@@ -1015,14 +1238,26 @@ def responder_ajuste(ajuste_id: int, req: AcaoAjusteRequest, user: dict = Depend
             detail="Violação de Governança (EC-002): O gestor não pode aprovar ou rejeitar suas próprias solicitações."
         )
 
+    # Bloqueio de competência fechada (Cenário 5.4)
+    mes_ano = ajuste_dict["data_ajuste"][:7]
+    c.execute("SELECT status FROM competencias WHERE mes_ano = ?", (mes_ano,))
+    comp = c.fetchone()
+    if comp and comp["status"] == "FECHADO":
+        conn.close()
+        raise HTTPException(
+            status_code=400,
+            detail="Competência fechada. Para realizar ajustes, realize a reabertura formal da competência."
+        )
+
     aprovador_str = f"{user.get('colaborador_nome') or user['email']} ({user['role'].upper()})"
     dt_agora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    justificativa_decisao = req.justificativa or req.motivo
 
     c.execute("""
     UPDATE ajustes 
-    SET status = ?, aprovado_por = ?, aprovador_usuario_id = ?, data_aprovacao = ?
+    SET status = ?, aprovado_por = ?, aprovador_usuario_id = ?, data_aprovacao = ?, justificativa_decisao = ?
     WHERE id = ?
-    """, (acao_normalizada, aprovador_str, user["id"], dt_agora, ajuste_id))
+    """, (acao_normalizada, aprovador_str, user["id"], dt_agora, justificativa_decisao, ajuste_id))
 
     # Se for aprovação de desconsideração, marcar a batida
     if acao_normalizada == "APROVADO" and ajuste_dict.get("tipo_ajuste") == "DESCONSIDERAR_PONTO" and ajuste_dict.get("marcacao_id"):
@@ -1042,28 +1277,613 @@ def responder_ajuste(ajuste_id: int, req: AcaoAjusteRequest, user: dict = Depend
         "novo_status": acao_normalizada
     }
 
+@app.post("/api/ajustes/{ajuste_id}/aprovar")
+def aprovar_ajuste(
+    ajuste_id: int, 
+    req: Optional[DecisaoAjusteRequest] = None, 
+    user: dict = Depends(require_role(["gestor", "admin"]))
+):
+    """
+    FR-021 / Cenário 5.5:
+    Aprova solicitação de ajuste pendente.
+    Bloqueado se competência estiver FECHADO (Cenário 5.4).
+    Anti-auto-aprovação (EC-002) para gestores.
+    """
+    conn = get_connection()
+    c = conn.cursor()
+
+    c.execute("SELECT * FROM ajustes WHERE id = ?", (ajuste_id,))
+    ajuste = c.fetchone()
+    if not ajuste:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Solicitação de ajuste não encontrada.")
+
+    ajuste_dict = dict(ajuste)
+
+    # Anti auto-aprovação (EC-002)
+    if user["role"] == "gestor" and ajuste_dict["colaborador_id"] == user.get("colaborador_id"):
+        conn.close()
+        raise HTTPException(
+            status_code=403, 
+            detail="Violação de Governança (EC-002): O gestor não pode aprovar ou rejeitar suas próprias solicitações."
+        )
+
+    # Bloqueio de competência fechada (Cenário 5.4)
+    mes_ano = ajuste_dict["data_ajuste"][:7]
+    c.execute("SELECT status FROM competencias WHERE mes_ano = ?", (mes_ano,))
+    comp = c.fetchone()
+    if comp and comp["status"] == "FECHADO":
+        conn.close()
+        raise HTTPException(
+            status_code=400,
+            detail="Competência fechada. Para realizar ajustes, realize a reabertura formal da competência."
+        )
+
+    aprovador_str = f"{user.get('colaborador_nome') or user['email']} ({user['role'].upper()})"
+    dt_agora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    justificativa_decisao = (req.justificativa or req.motivo) if req else None
+
+    c.execute("""
+    UPDATE ajustes 
+    SET status = 'APROVADO', aprovado_por = ?, aprovador_usuario_id = ?, data_aprovacao = ?, justificativa_decisao = ?
+    WHERE id = ?
+    """, (aprovador_str, user["id"], dt_agora, justificativa_decisao, ajuste_id))
+
+    if ajuste_dict.get("tipo_ajuste") == "DESCONSIDERAR_PONTO" and ajuste_dict.get("marcacao_id"):
+        c.execute("""
+        UPDATE marcacoes 
+        SET desconsiderada = 1, motivo_desconsideracao = ? 
+        WHERE id = ?
+        """, (ajuste_dict.get("justificativa"), ajuste_dict["marcacao_id"]))
+
+    conn.commit()
+    conn.close()
+
+    return {
+        "sucesso": True,
+        "mensagem": f"Solicitação #{ajuste_id} aprovada com sucesso!",
+        "ajuste_id": ajuste_id,
+        "status": "APROVADO",
+        "data_aprovacao": dt_agora
+    }
+
+@app.post("/api/ajustes/{ajuste_id}/rejeitar")
+def rejeitar_ajuste(
+    ajuste_id: int, 
+    req: Optional[DecisaoAjusteRequest] = None, 
+    user: dict = Depends(require_role(["gestor", "admin"]))
+):
+    """
+    FR-021 / Cenário 5.5:
+    Rejeita solicitação de ajuste pendente.
+    Bloqueado se competência estiver FECHADO (Cenário 5.4).
+    Anti-auto-aprovação (EC-002) para gestores.
+    """
+    conn = get_connection()
+    c = conn.cursor()
+
+    c.execute("SELECT * FROM ajustes WHERE id = ?", (ajuste_id,))
+    ajuste = c.fetchone()
+    if not ajuste:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Solicitação de ajuste não encontrada.")
+
+    ajuste_dict = dict(ajuste)
+
+    # Anti auto-aprovação (EC-002)
+    if user["role"] == "gestor" and ajuste_dict["colaborador_id"] == user.get("colaborador_id"):
+        conn.close()
+        raise HTTPException(
+            status_code=403, 
+            detail="Violação de Governança (EC-002): O gestor não pode aprovar ou rejeitar suas próprias solicitações."
+        )
+
+    # Bloqueio de competência fechada (Cenário 5.4)
+    mes_ano = ajuste_dict["data_ajuste"][:7]
+    c.execute("SELECT status FROM competencias WHERE mes_ano = ?", (mes_ano,))
+    comp = c.fetchone()
+    if comp and comp["status"] == "FECHADO":
+        conn.close()
+        raise HTTPException(
+            status_code=400,
+            detail="Competência fechada. Para realizar ajustes, realize a reabertura formal da competência."
+        )
+
+    aprovador_str = f"{user.get('colaborador_nome') or user['email']} ({user['role'].upper()})"
+    dt_agora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    justificativa_decisao = (req.justificativa or req.motivo) if req else None
+
+    c.execute("""
+    UPDATE ajustes 
+    SET status = 'REJEITADO', aprovado_por = ?, aprovador_usuario_id = ?, data_aprovacao = ?, justificativa_decisao = ?
+    WHERE id = ?
+    """, (aprovador_str, user["id"], dt_agora, justificativa_decisao, ajuste_id))
+
+    conn.commit()
+    conn.close()
+
+    return {
+        "sucesso": True,
+        "mensagem": f"Solicitação #{ajuste_id} rejeitada com sucesso!",
+        "ajuste_id": ajuste_id,
+        "status": "REJEITADO",
+        "data_aprovacao": dt_agora
+    }
+
+# ==========================================
+# Ciclo de Vida da Competência e Versões do Espelho (FR-017)
+# ==========================================
+@app.post("/api/competencias/{mes_ano}/fechar")
+def fechar_competencia(mes_ano: str, user: dict = Depends(require_role(["gestor", "admin"]))):
+    """
+    FR-017 / Cenário 4.3:
+    Fecha a competência do mês para todos os colaboradores.
+    RBAC: Gestores e Administradores.
+    """
+    partes = mes_ano.split("-")
+    if len(partes) != 2 or len(partes[0]) != 4 or len(partes[1]) != 2:
+        raise HTTPException(status_code=400, detail="Formato de competência inválido. Utilize AAAA-MM (ex: 2026-11).")
+
+    conn = get_connection()
+    c = conn.cursor()
+    now_iso = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    fechador_str = f"{user.get('colaborador_nome') or user['email']} ({user['role'].upper()})"
+
+    c.execute("SELECT * FROM competencias WHERE mes_ano = ?", (mes_ano,))
+    comp = c.fetchone()
+
+    if comp:
+        versao_atual = comp["versao_atual"] or 1
+        c.execute("""
+        UPDATE competencias
+        SET status = 'FECHADO', fechado_em = ?, fechado_por = ?
+        WHERE mes_ano = ?
+        """, (now_iso, fechador_str, mes_ano))
+    else:
+        versao_atual = 1
+        c.execute("""
+        INSERT INTO competencias (mes_ano, status, versao_atual, fechado_em, fechado_por)
+        VALUES (?, 'FECHADO', 1, ?, ?)
+        """, (mes_ano, now_iso, fechador_str))
+
+    # Atualizar ou criar espelhos fechados para todos os colaboradores nessa versão
+    c.execute("SELECT id FROM colaboradores")
+    colaboradores = c.fetchall()
+    for colab in colaboradores:
+        cid = colab["id"]
+        c.execute("""
+        SELECT id FROM espelho_mensal 
+        WHERE colaborador_id = ? AND mes_ano = ? AND versao = ?
+        """, (cid, mes_ano, versao_atual))
+        esp = c.fetchone()
+        if esp:
+            c.execute("""
+            UPDATE espelho_mensal 
+            SET status = 'FECHADO' 
+            WHERE id = ?
+            """, (esp["id"],))
+        else:
+            c.execute("""
+            INSERT INTO espelho_mensal (colaborador_id, mes_ano, versao, status, assinado_colaborador)
+            VALUES (?, ?, ?, 'FECHADO', 0)
+            """, (cid, mes_ano, versao_atual))
+
+    conn.commit()
+    conn.close()
+
+    return {
+        "sucesso": True,
+        "mensagem": f"Competência {mes_ano} fechada com sucesso.",
+        "mes_ano": mes_ano,
+        "status": "FECHADO",
+        "versao": versao_atual,
+        "fechado_em": now_iso
+    }
+
+@app.post("/api/competencias/{mes_ano}/reabrir")
+def reabrir_competencia(
+    mes_ano: str, 
+    req: Optional[ReabrirCompetenciaRequest] = None, 
+    user: dict = Depends(require_role(["admin"]))
+):
+    """
+    FR-017 / Cenário 4.3:
+    Reabre formalmente uma competência fechada.
+    REGRA DA SPEC: a reabertura cria uma nova versão do espelho (incrementa versao, ex: v1 -> v2),
+    mantendo a versão anterior histórica imutável.
+    RBAC: Exclusivo Administrador.
+    """
+    conn = get_connection()
+    c = conn.cursor()
+
+    c.execute("SELECT * FROM competencias WHERE mes_ano = ?", (mes_ano,))
+    comp = c.fetchone()
+    if not comp or comp["status"] != "FECHADO":
+        conn.close()
+        raise HTTPException(
+            status_code=400, 
+            detail="Apenas competências no estado FECHADO podem ser reabertas formalmente."
+        )
+
+    versao_anterior = comp["versao_atual"] or 1
+    nova_versao = versao_anterior + 1
+    now_iso = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    reabridor_str = f"{user.get('colaborador_nome') or user['email']} (ADMIN)"
+    motivo = (req.motivo if req and req.motivo else "Reabertura administrativa formal da competência")
+
+    # Atualizar competência para ABERTO com nova versão
+    c.execute("""
+    UPDATE competencias
+    SET status = 'ABERTO', versao_atual = ?, reaberto_em = ?, reaberto_por = ?, motivo_reabertura = ?
+    WHERE mes_ano = ?
+    """, (nova_versao, now_iso, reabridor_str, motivo, mes_ano))
+
+    # A versão anterior do espelho_mensal (versao_anterior) fica preservada e inalterada!
+    # Cria os novos registros de espelho_mensal para a nova_versao em estado ABERTO
+    c.execute("SELECT id FROM colaboradores")
+    colaboradores = c.fetchall()
+    for colab in colaboradores:
+        cid = colab["id"]
+        c.execute("""
+        INSERT INTO espelho_mensal (colaborador_id, mes_ano, versao, status, assinado_colaborador)
+        VALUES (?, ?, ?, 'ABERTO', 0)
+        """, (cid, mes_ano, nova_versao))
+
+    conn.commit()
+    conn.close()
+
+    return {
+        "sucesso": True,
+        "mensagem": f"Competência {mes_ano} reaberta com sucesso. Versão anterior v{versao_anterior} arquivada e nova versão v{nova_versao} gerada.",
+        "mes_ano": mes_ano,
+        "status": "ABERTO",
+        "versao_anterior": versao_anterior,
+        "nova_versao": nova_versao,
+        "reaberto_em": now_iso
+    }
+
+@app.get("/api/competencias/{mes_ano}")
+def obter_competencia(mes_ano: str, user: dict = Depends(get_current_user)):
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT * FROM competencias WHERE mes_ano = ?", (mes_ano,))
+    comp = c.fetchone()
+    conn.close()
+    if not comp:
+        return {
+            "mes_ano": mes_ano,
+            "status": "ABERTO",
+            "versao_atual": 1,
+            "fechado_em": None,
+            "reaberto_em": None
+        }
+    return dict(comp)
+
 @app.post("/api/espelho/assinar")
-def assinar_espelho(req: AssinarEspelhoRequest, user: dict = Depends(get_current_user)):
-    # Colaborador só assina seu próprio espelho
-    if user["role"] == "colaborador" and user["colaborador_id"] != req.colaborador_id:
+@app.post("/api/ponto/espelho-mensal/assinar")
+def assinar_espelho(req: AssinarEspelhoRequest, request: Request, user: dict = Depends(get_current_user)):
+    """
+    FR-017 / Cenário 4.3:
+    O colaborador autenticado assina seu espelho da competência fechada.
+    Registra data/hora, IP, hash SHA-256 do espelho no momento da assinatura e flag assinado_colaborador = 1.
+    Rejeita assinatura se a competência estiver aberta (HTTP 400).
+    Rejeita se colaborador tentar assinar espelho alheio (HTTP 403).
+    """
+    colab_id = req.colaborador_id or user.get("colaborador_id")
+    if not colab_id:
+        raise HTTPException(status_code=400, detail="Identificação do colaborador ausente.")
+
+    if user["role"] == "colaborador" and user.get("colaborador_id") != colab_id:
         raise HTTPException(status_code=403, detail="Você só pode assinar o seu próprio espelho de ponto.")
 
     conn = get_connection()
     c = conn.cursor()
+
+    # 1. Verificar se a competência está fechada
+    c.execute("SELECT * FROM competencias WHERE mes_ano = ?", (req.mes_ano,))
+    comp = c.fetchone()
+    if not comp or comp["status"] != "FECHADO":
+        # Também checar se o espelho individual do colaborador está fechado
+        c.execute("""
+        SELECT status, versao FROM espelho_mensal 
+        WHERE colaborador_id = ? AND mes_ano = ? 
+        ORDER BY versao DESC LIMIT 1
+        """, (colab_id, req.mes_ano))
+        esp_check = c.fetchone()
+        if not esp_check or esp_check["status"] != "FECHADO":
+            conn.close()
+            raise HTTPException(
+                status_code=400, 
+                detail="O espelho só pode ser assinado após o fechamento formal da competência."
+            )
+        versao_alvo = esp_check["versao"] or 1
+    else:
+        versao_alvo = comp["versao_atual"] or 1
+
+    # 2. Obter IP do cliente
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    x_forwarded_for = request.headers.get("X-Forwarded-For")
+    if x_forwarded_for:
+        client_ip = x_forwarded_for.split(",")[0].strip()
+
+    # 3. Gerar hash SHA-256 do espelho
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    
+    if req.hash_conteudo:
+        hash_espelho = req.hash_conteudo
+    else:
+        raw_to_hash = f"ESPELHO|COLAB:{colab_id}|MES:{req.mes_ano}|VERSAO:{versao_alvo}|TIMESTAMP:{now_str}|IP:{client_ip}"
+        hash_espelho = hashlib.sha256(raw_to_hash.encode("utf-8")).hexdigest()
+
+    # 4. Gravar assinatura no espelho_mensal para a versão alvo
     c.execute("""
-    INSERT INTO espelho_mensal (colaborador_id, mes_ano, assinado_colaborador, data_assinatura, status)
-    VALUES (?, ?, 1, ?, 'FECHADO')
-    ON CONFLICT(id) DO UPDATE SET assinado_colaborador = 1, data_assinatura = ?
-    """, (req.colaborador_id, req.mes_ano, now_str, now_str))
-    
+    SELECT id FROM espelho_mensal 
+    WHERE colaborador_id = ? AND mes_ano = ? AND versao = ?
+    """, (colab_id, req.mes_ano, versao_alvo))
+    existente = c.fetchone()
+
+    if existente:
+        c.execute("""
+        UPDATE espelho_mensal 
+        SET assinado_colaborador = 1,
+            data_assinatura = ?,
+            ip_assinatura = ?,
+            hash_integridade_espelho = ?,
+            status = 'FECHADO'
+        WHERE id = ?
+        """, (now_str, client_ip, hash_espelho, existente["id"]))
+    else:
+        c.execute("""
+        INSERT INTO espelho_mensal (
+            colaborador_id, mes_ano, versao, 
+            assinado_colaborador, data_assinatura, ip_assinatura, 
+            hash_integridade_espelho, status
+        ) VALUES (?, ?, ?, 1, ?, ?, ?, 'FECHADO')
+        """, (colab_id, req.mes_ano, versao_alvo, now_str, client_ip, hash_espelho))
+
     conn.commit()
     conn.close()
-    return {"sucesso": True, "mensagem": "Espelho de ponto assinado digitalmente pelo colaborador!"}
+
+    return {
+        "sucesso": True,
+        "mensagem": "Espelho de ponto assinado digitalmente pelo colaborador com fé pública!",
+        "dados_assinatura": {
+            "colaborador_id": colab_id,
+            "mes_ano": req.mes_ano,
+            "versao": versao_alvo,
+            "data_assinatura": now_str,
+            "ip_assinatura": client_ip,
+            "hash_integridade_espelho": hash_espelho
+        }
+    }
+
+# ==========================================
+# Endpoints Fiscais e Auditoria (Portaria MTP nº 671/2021)
+# ==========================================
+@app.get("/api/fiscal/verificar-integridade")
+def fiscal_verificar_integridade(user: dict = Depends(require_role(["admin", "gestor"]))):
+    """
+    Cenário 4.4 / FR-018:
+    Audita e verifica a integridade criptográfica da cadeia de registros (NSR sequencial sem lacunas,
+    recálculo de digest SHA-256 e encadeamento com registro anterior).
+    RBAC: Restrito a Admin e Gestores.
+    Regra imutável: JAMAIS corrige ou remove registros automaticamente.
+    """
+    conn = get_connection()
+    resultado = Portaria671AFD.verificar_integridade_cadeia(conn)
+    conn.close()
+    return resultado
+
+@app.get("/api/fiscal/afd")
+def fiscal_gerar_afd(
+    data_inicio: Optional[str] = Query(None, description="Data inicial no formato AAAA-MM-DD"),
+    data_fim: Optional[str] = Query(None, description="Data final no formato AAAA-MM-DD"),
+    user: dict = Depends(require_role(["admin", "gestor"]))
+):
+    """
+    Cenário 4.1 / FR-015:
+    Gera o Arquivo Fonte de Dados (AFD) oficial da Portaria MTP nº 671/2021 (Anexo V).
+    Formato texto posicional puro:
+      - Registro Tipo 1: Cabeçalho com identificador do REP-P, CNPJ, Razão Social, data/hora geração
+      - Registro Tipo 7: Cada marcação original do REP-P com NSR, data/hora, CPF e hash SHA-256
+      - Registro Tipo 9: Trailer com totalizador de registros e último hash SHA-256
+    REGRA FUNDAMENTAL: marcações incluídas manualmente pelo gestor (em 'ajustes') NUNCA entram no AFD.
+    """
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT * FROM empresas LIMIT 1")
+    empresa_row = c.fetchone()
+    empresa = dict(empresa_row) if empresa_row else {"cnpj": "00000000000000", "razao_social": "EMPRESA EXEMPLO"}
+
+    query = "SELECT * FROM marcacoes WHERE 1=1"
+    params = []
+    if data_inicio:
+        query += " AND substr(data_hora_marcacao, 1, 10) >= ?"
+        params.append(data_inicio)
+    if data_fim:
+        query += " AND substr(data_hora_marcacao, 1, 10) <= ?"
+        params.append(data_fim)
+    query += " ORDER BY nsr ASC"
+
+    c.execute(query, params)
+    marcacoes = [dict(r) for r in c.fetchall()]
+    conn.close()
+
+    conteudo_afd = Portaria671AFD.gerar_afd_completo(empresa, marcacoes, data_inicio=data_inicio, data_fim=data_fim)
+
+    return Response(
+        content=conteudo_afd,
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": f"attachment; filename=AFD_Portaria671_{empresa.get('cnpj', '')}.txt"}
+    )
+
+@app.get("/api/fiscal/aej")
+def fiscal_gerar_aej(
+    mes_ano: Optional[str] = Query(None, description="Competência no formato AAAA-MM (ex: 2026-11)"),
+    data_inicio: Optional[str] = Query(None, description="Data de início no formato AAAA-MM-DD"),
+    data_fim: Optional[str] = Query(None, description="Data de término no formato AAAA-MM-DD"),
+    colaborador_id: Optional[int] = Query(None, description="Filtrar por colaborador específico"),
+    user: dict = Depends(require_role(["admin", "gestor"]))
+):
+    """
+    Cenário 4.2 / FR-016:
+    Gera o Arquivo Eletrônico de Jornada (AEJ) oficial da Portaria MTP nº 671/2021 (Anexo VI).
+    Contempla dados do empregador, colaboradores cadastrados, horários contratuais de escala,
+    marcações originais do REP-P, marcações incluídas pelo gestor no PTRP (com identificação explícita
+    de 'tipo: INCLUSAO_GESTOR', autor e justificativa), ausências/abonos e totais apurados no período.
+    """
+    if mes_ano:
+        ano, mes = map(int, mes_ano.split("-"))
+        if mes == 12:
+            ultimo_dia = (date(ano + 1, 1, 1) - timedelta(days=1)).day
+        else:
+            ultimo_dia = (date(ano, mes + 1, 1) - timedelta(days=1)).day
+        dt_inicio = f"{mes_ano}-01"
+        dt_fim = f"{mes_ano}-{ultimo_dia:02d}"
+    elif data_inicio and data_fim:
+        dt_inicio = data_inicio
+        dt_fim = data_fim
+        mes_ano = dt_inicio[:7]
+    else:
+        hoje = date.today()
+        mes_ano = hoje.strftime("%Y-%m")
+        ano, mes = hoje.year, hoje.month
+        if mes == 12:
+            ultimo_dia = (date(ano + 1, 1, 1) - timedelta(days=1)).day
+        else:
+            ultimo_dia = (date(ano, mes + 1, 1) - timedelta(days=1)).day
+        dt_inicio = f"{mes_ano}-01"
+        dt_fim = f"{mes_ano}-{ultimo_dia:02d}"
+
+    periodo = {
+        "mes_ano": mes_ano,
+        "data_inicio": dt_inicio,
+        "data_fim": dt_fim
+    }
+
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT * FROM empresas LIMIT 1")
+    empresa_row = c.fetchone()
+    empresa = dict(empresa_row) if empresa_row else {"cnpj": "00000000000000", "razao_social": "EMPRESA EXEMPLO"}
+
+    if colaborador_id:
+        c.execute("SELECT * FROM colaboradores WHERE id = ?", (colaborador_id,))
+    elif user["role"] == "admin":
+        c.execute("SELECT * FROM colaboradores ORDER BY nome ASC")
+    else:
+        # Gestor só consulta seus liderados ou ele mesmo
+        c.execute("SELECT * FROM colaboradores WHERE gestor_id = ? OR id = ? ORDER BY nome ASC", (user["colaborador_id"], user["colaborador_id"]))
+
+    colaboradores = [dict(r) for r in c.fetchall()]
+
+    colaboradores_detalhes = []
+    for colab in colaboradores:
+        cid = colab["id"]
+
+        horario_contratual = {
+            "escala_tipo": colab.get("escala_tipo", "5x2"),
+            "jornada_diaria_minutos": colab.get("jornada_diaria_minutos", 480),
+            "horario_entrada": colab.get("horario_entrada", "08:00"),
+            "horario_saida_intervalo": colab.get("horario_saida_intervalo", "12:00"),
+            "horario_retorno_intervalo": colab.get("horario_retorno_intervalo", "13:00"),
+            "horario_saida": colab.get("horario_saida", "17:00")
+        }
+
+        # Marcações originais realizadas pelo REP-P
+        c.execute("""
+        SELECT nsr, data_hora_marcacao, tipo_coletor, indicador_conexao, hash_sha256
+        FROM marcacoes
+        WHERE colaborador_id = ? AND substr(data_hora_marcacao, 1, 10) >= ? AND substr(data_hora_marcacao, 1, 10) <= ?
+        ORDER BY nsr ASC
+        """, (cid, dt_inicio, dt_fim))
+        marcacoes_rep_p = [dict(r) for r in c.fetchall()]
+
+        # Marcações incluídas pelo gestor no PTRP
+        c.execute("""
+        SELECT id, tipo_ajuste, data_ajuste, hora_ajuste, justificativa, aprovado_por, status, data_aprovacao
+        FROM ajustes
+        WHERE colaborador_id = ? AND data_ajuste >= ? AND data_ajuste <= ? AND tipo_ajuste = 'INCLUSAO_PONTO'
+        ORDER BY data_ajuste ASC, hora_ajuste ASC
+        """, (cid, dt_inicio, dt_fim))
+        marcacoes_incluidas_ptrp = [
+            {
+                "id": aj["id"],
+                "tipo": "INCLUSAO_GESTOR",
+                "tipo_ajuste": aj["tipo_ajuste"],
+                "data_ajuste": aj["data_ajuste"],
+                "hora_ajuste": aj["hora_ajuste"],
+                "autor": aj["aprovado_por"] or "Gestor Responsável",
+                "justificativa": aj["justificativa"],
+                "status": aj["status"],
+                "data_aprovacao": aj["data_aprovacao"]
+            }
+            for aj in c.fetchall()
+        ]
+
+        # Ausências e abonos justificados
+        c.execute("""
+        SELECT id, tipo_ajuste, data_ajuste, hora_ajuste, justificativa, motivo_legal, anexo_nome, aprovado_por, status, data_aprovacao
+        FROM ajustes
+        WHERE colaborador_id = ? AND data_ajuste >= ? AND data_ajuste <= ? AND tipo_ajuste != 'INCLUSAO_PONTO'
+        ORDER BY data_ajuste ASC
+        """, (cid, dt_inicio, dt_fim))
+        ausencias_abonos = [
+            {
+                "id": aj["id"],
+                "tipo_ajuste": aj["tipo_ajuste"],
+                "data_ajuste": aj["data_ajuste"],
+                "hora_ajuste": aj["hora_ajuste"] or "00:00",
+                "motivo_legal": aj["motivo_legal"],
+                "justificativa": aj["justificativa"],
+                "anexo_nome": aj["anexo_nome"],
+                "status": aj["status"],
+                "autor": aj["aprovado_por"] or "Gestor Responsável",
+                "data_aprovacao": aj["data_aprovacao"]
+            }
+            for aj in c.fetchall()
+        ]
+
+        # Totais apurados da jornada de cada colaborador no período
+        try:
+            tratamento = get_tratamento_mes(cid, mes_ano, user)
+            totais = tratamento["totais"]
+        except Exception:
+            totais = {
+                "trabalhado_minutos": 0,
+                "previsto_minutos": 0,
+                "he_50_minutos": 0,
+                "he_100_minutos": 0,
+                "noturno_minutos": 0,
+                "atraso_minutos": 0,
+                "faltas_dias": 0,
+                "saldo_banco_minutos": 0
+            }
+
+        colaboradores_detalhes.append({
+            "id": colab["id"],
+            "nome": colab["nome"],
+            "cpf": colab["cpf"],
+            "cpf_mascarado": SecurityEngine.mask_cpf(colab["cpf"]),
+            "matricula": colab["matricula"],
+            "cargo": colab["cargo"],
+            "departamento": colab["departamento"],
+            "horario_contratual": horario_contratual,
+            "marcacoes_rep_p": marcacoes_rep_p,
+            "marcacoes_incluidas_ptrp": marcacoes_incluidas_ptrp,
+            "ausencias_abonos": ausencias_abonos,
+            "totais_apurados": totais
+        })
+
+    conn.close()
+
+    return Portaria671AFD.gerar_estrutura_aej(empresa, colaboradores_detalhes, periodo)
 
 @app.get("/api/export/afd")
-def exportar_afd(user: dict = Depends(require_role(["admin"]))):
+def exportar_afd(
+    data_inicio: Optional[str] = Query(None),
+    data_fim: Optional[str] = Query(None),
+    user: dict = Depends(require_role(["admin"]))
+):
     """
     Gera o Arquivo Fonte de Dados (AFD) oficial da Portaria 671.
     RBAC: Acesso restrito a Administradores (auditoria fiscal).
@@ -1073,15 +1893,25 @@ def exportar_afd(user: dict = Depends(require_role(["admin"]))):
     c.execute("SELECT * FROM empresas LIMIT 1")
     empresa = dict(c.fetchone())
 
-    c.execute("SELECT * FROM marcacoes ORDER BY nsr ASC")
+    query = "SELECT * FROM marcacoes WHERE 1=1"
+    params = []
+    if data_inicio:
+        query += " AND substr(data_hora_marcacao, 1, 10) >= ?"
+        params.append(data_inicio)
+    if data_fim:
+        query += " AND substr(data_hora_marcacao, 1, 10) <= ?"
+        params.append(data_fim)
+    query += " ORDER BY nsr ASC"
+
+    c.execute(query, params)
     marcacoes = [dict(r) for r in c.fetchall()]
     conn.close()
 
-    conteudo_afd = Portaria671AFD.gerar_afd_completo(empresa, marcacoes)
+    conteudo_afd = Portaria671AFD.gerar_afd_completo(empresa, marcacoes, data_inicio=data_inicio, data_fim=data_fim)
 
     return Response(
         content=conteudo_afd,
-        media_type="text/plain",
+        media_type="text/plain; charset=utf-8",
         headers={"Content-Disposition": f"attachment; filename=AFD_Portaria671_{empresa['cnpj']}.txt"}
     )
 

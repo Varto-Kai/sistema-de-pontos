@@ -4,7 +4,8 @@ from datetime import datetime
 class Portaria671AFD:
     """
     Implementação oficial do Arquivo Fonte de Dados (AFD) para REP-P
-    (Registrador Eletrônico de Ponto por Programa) conforme Portaria MTP nº 671/2021, Anexo V.
+    (Registrador Eletrônico de Ponto por Programa) conforme Portaria MTP nº 671/2021, Anexo V,
+    e Arquivo Eletrônico de Jornada (AEJ) conforme Anexo VI.
     """
 
     GENESIS_HASH = "0" * 64
@@ -66,11 +67,107 @@ class Portaria671AFD:
         return f"{nsr_str}7{dh_marcacao}{cpf_clean}{dh_gravacao}{coletor}{conexao}{h_str}"
 
     @staticmethod
-    def gerar_afd_completo(empresa: dict, marcacoes: list) -> str:
+    def verificar_integridade_cadeia(conn) -> dict:
+        """
+        Audita e valida a integridade criptográfica da cadeia de registros do REP-P (FR-018 / Portaria 671).
+        Regra imutável: JAMAIS corrige ou remove registros automaticamente. Apenas audita e alerta.
+        Valida:
+        1. Sequência estrita do NSR sem lacunas e sem duplicações (NSR_{i+1} = NSR_i + 1).
+        2. Recálculo do digest SHA-256 de cada batida usando calcular_hash_registro_tipo_7.
+        3. Encadeamento estrito do hash_anterior com hash_sha256 do registro anterior (ou GENESIS_HASH).
+        """
+        c = conn.cursor()
+        c.execute("SELECT * FROM marcacoes ORDER BY nsr ASC")
+        rows = [dict(r) for r in c.fetchall()]
+
+        if not rows:
+            return {
+                "status": "INTEGRO",
+                "total_marcacoes": 0,
+                "primeiro_nsr_afetado": None,
+                "inconsistencias": []
+            }
+
+        inconsistencias = []
+        primeiro_nsr_afetado = None
+        prev_nsr = 0
+        prev_hash = Portaria671AFD.GENESIS_HASH
+
+        for idx, m in enumerate(rows):
+            nsr = m["nsr"]
+
+            # 1. Validação de Sequência de NSR
+            if idx == 0:
+                if nsr != 1:
+                    inconsistencias.append(f"Lacuna inicial de NSR: esperado 1, encontrado {nsr}")
+                    if primeiro_nsr_afetado is None:
+                        primeiro_nsr_afetado = nsr
+            else:
+                expected_nsr = prev_nsr + 1
+                if nsr != expected_nsr:
+                    inconsistencias.append(f"Quebra de sequência no NSR: esperado {expected_nsr}, encontrado {nsr}")
+                    if primeiro_nsr_afetado is None:
+                        primeiro_nsr_afetado = nsr
+
+            # 2. Validação de Encadeamento de Hashes
+            if idx == 0:
+                if m["hash_anterior"] != Portaria671AFD.GENESIS_HASH:
+                    inconsistencias.append(
+                        f"Hash anterior do primeiro registro (NSR {nsr}) inválido: esperado {Portaria671AFD.GENESIS_HASH}, encontrado {m['hash_anterior']}"
+                    )
+                    if primeiro_nsr_afetado is None:
+                        primeiro_nsr_afetado = nsr
+            else:
+                if m["hash_anterior"] != prev_hash:
+                    inconsistencias.append(
+                        f"Quebra de encadeamento no NSR {nsr}: hash_anterior ({m['hash_anterior']}) não confere com hash_sha256 do registro anterior NSR {prev_nsr} ({prev_hash})"
+                    )
+                    if primeiro_nsr_afetado is None:
+                        primeiro_nsr_afetado = nsr
+
+            # 3. Recálculo do Digest SHA-256
+            calc_hash = Portaria671AFD.calcular_hash_registro_tipo_7(
+                nsr=m["nsr"],
+                data_hora_marcacao_iso=m["data_hora_marcacao"],
+                cpf=m["cpf"],
+                data_hora_gravacao_iso=m["data_hora_gravacao"],
+                tipo_coletor=m["tipo_coletor"],
+                indicador_conexao=m["indicador_conexao"],
+                hash_anterior=m["hash_anterior"]
+            )
+            if calc_hash != m["hash_sha256"]:
+                inconsistencias.append(
+                    f"Adulteração detectada no NSR {nsr}: hash recalculado ({calc_hash}) não confere com hash gravado ({m['hash_sha256']})"
+                )
+                if primeiro_nsr_afetado is None:
+                    primeiro_nsr_afetado = nsr
+
+            prev_nsr = nsr
+            prev_hash = m["hash_sha256"]
+
+        return {
+            "status": "INTEGRO" if len(inconsistencias) == 0 else "INCONSISTENTE",
+            "total_marcacoes": len(rows),
+            "primeiro_nsr_afetado": primeiro_nsr_afetado,
+            "inconsistencias": inconsistencias
+        }
+
+    @staticmethod
+    def gerar_afd_completo(empresa: dict, marcacoes: list, data_inicio: str = None, data_fim: str = None) -> str:
         """
         Gera o arquivo texto (.AFD) completo com cabeçalho Tipo 1, registros Tipo 7 e trailer Tipo 9.
+        Portaria MTP nº 671/2021 Anexo V.
         """
         linhas = []
+
+        def _formatar_dmy(data_str: str, default_dmy: str) -> str:
+            if not data_str:
+                return default_dmy
+            try:
+                dt_clean = data_str[:10]
+                return datetime.strptime(dt_clean, "%Y-%m-%d").strftime("%d%m%Y")
+            except Exception:
+                return default_dmy
 
         # Registro Tipo 1: Cabeçalho
         cnpj_clean = "".join([c for c in empresa.get("cnpj", "") if c.isdigit()]).zfill(14)
@@ -78,9 +175,14 @@ class Portaria671AFD:
         num_registro_rep_p = "REPP-998877665544".ljust(17) # Registro do software no MTE
         hoje_dmy = datetime.now().strftime("%d%m%Y")
         hora_hm = datetime.now().strftime("%H%M")
-        
+
+        default_ini = marcacoes[0]["data_hora_marcacao"][:10] if marcacoes else hoje_dmy
+        default_fim = marcacoes[-1]["data_hora_marcacao"][:10] if marcacoes else hoje_dmy
+        dt_ini_dmy = _formatar_dmy(data_inicio, _formatar_dmy(default_ini, hoje_dmy))
+        dt_fim_dmy = _formatar_dmy(data_fim, _formatar_dmy(default_fim, hoje_dmy))
+
         # Cabeçalho padrão: NSR 000000000 + Tipo 1 + Tipo Empregador 1 (CNPJ) + CNPJ 14 + CEI 14 (zeros) + Razão 150 + RegREP 17 + DtIni 8 + DtFim 8 + DtGer 8 + HrGer 4
-        cabecalho = f"00000000011{cnpj_clean}{'0'*14}{razao}{num_registro_rep_p}{hoje_dmy}{hoje_dmy}{hoje_dmy}{hora_hm}"
+        cabecalho = f"00000000011{cnpj_clean}{'0'*14}{razao}{num_registro_rep_p}{dt_ini_dmy}{dt_fim_dmy}{hoje_dmy}{hora_hm}"
         linhas.append(cabecalho)
 
         ultimo_hash = Portaria671AFD.GENESIS_HASH
@@ -106,3 +208,21 @@ class Portaria671AFD:
         linhas.append(trailer)
 
         return "\r\n".join(linhas) + "\r\n"
+
+    @staticmethod
+    def gerar_estrutura_aej(empresa: dict, colaboradores_detalhes: list, periodo: dict) -> dict:
+        """
+        Gera a estrutura oficial do Arquivo Eletrônico de Jornada (AEJ) conforme Portaria MTP nº 671/2021 Anexo VI.
+        """
+        return {
+            "versao_layout": "Portaria 671/2021 Anexo VI",
+            "data_hora_geracao": datetime.now().isoformat(),
+            "periodo": periodo,
+            "empregador": {
+                "razao_social": empresa.get("razao_social"),
+                "cnpj": empresa.get("cnpj"),
+                "local_trabalho": empresa.get("local_trabalho"),
+                "cnae": empresa.get("cnae")
+            },
+            "colaboradores": colaboradores_detalhes
+        }

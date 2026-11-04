@@ -1,0 +1,56 @@
+# Diretrizes de Projeto & Design (AGENTS.md)
+
+## 1. Princípios Estéticos & Anti-"AI Slop" (`frontend_aesthetics`)
+
+> Evite convergir para saídas genéricas, médias ou previsíveis ("on distribution"). No frontend, isso produz a estética "AI slop" que dilui a identidade do produto. Crie interfaces surpreendentes, refinadas, com alma e alta convicção estética.
+
+### Anti-Padrões Proibidos (Nunca Utilizar)
+- **Tipografia previsível / genérica:** Inter, Roboto, Open Sans, Lato, Arial e fontes padrão do sistema (`system-ui`, etc.).
+- **Convergência previsível de IA:** Evitar depender sempre de `Space Grotesk` como muleta padrão. Pense fora da caixa e explore combinações memoráveis.
+- **Gradientes clichê:** Gradientes roxo/magenta sobre fundo branco insípido.
+- **Paletas tímidas ou pasteurizadas:** Cores espalhadas sem hierarquia clara.
+- **Fundos planos e sem atmosfera:** Fundos sólidos cinza claro sem textura, profundidade ou contexto.
+
+### Pilares de Design Adotados
+1. **Tipografia Decisiva & Alto Contraste:**
+   - Escolha famílias tipográficas expressivas, elegantes e contextuais.
+   - **Display / Escultórica:** *Syne*, *Bricolage Grotesque*, *Newsreader*, *Playfair Display*, *Fraunces*, *Big Shoulders*.
+   - **Interface / Telemetria:** *Chivo*, *Plus Jakarta Sans*, *Instrument Sans*, *Source Sans 3*, *IBM Plex family*.
+   - **Monospace / Fiscal / Hashes:** *DM Mono*, *JetBrains Mono*, *Fira Code*, *Space Mono*.
+   - Saltos de escala de 3x+ e contraste de peso real (ex: 200/300 contra 700/800).
+2. **Cores & Tema com Identidade Forte:**
+   - Cores dominantes com acentos cortantes e intencionais.
+   - Inspiração em instrumentos de alta precisão, cronógrafos suíços, IDE themes e arquitetura modernista.
+3. **Atmosfera & Profundidade nos Backgrounds:**
+   - Não use fundos sólidos monótonos: sobreponha gradientes sutis em malha (*mesh radial gradients*), micro-grids de engenharia/coordenadas, ou texturas sutis que confiram materialidade ao software.
+4. **Motion Coreografado (Staggered Reveals):**
+   - Priorize CSS-only performático para transições de entrada orquestradas (`animation-delay` em cascata nos cards e tabelas).
+   - Momentos de alto impacto (revelação da página, pulso do cronômetro, confirmação de hash criptográfico).
+
+---
+
+## 2. Identidade Visual de Kairós (Sistema de Ponto & Compliance Fiscal)
+
+- **Conceito:** *Precision Horology & Cryptographic Ledger* (Instrumento de precisão temporal e fé pública).
+- **Display / Marca / Acentos:** `Syne` (Google Fonts: 600, 700, 800)
+- **Interface / Textos / Navegação:** `Chivo` (Google Fonts: 300, 400, 500, 600)
+- **Registros Fiscais / NSR / NTP / Hashes SHA-256:** `DM Mono` (Google Fonts: 300, 400, 500)
+- **Paleta Dominante:** Obsidian Slate (`#0b0f19`), Precision Cobalt (`#2563eb`), Tangerine Spark (`#ea580c`), Laser Emerald (`#059669`).
+- **Textura de Fundo:** Micro-grid arquitetural com iluminação radial suave em degradê.
+
+---
+
+## Agent skills
+
+### Issue tracker
+
+Local markdown files in `.scratch/`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Canonical triage roles mapped in `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context repo layout. See `docs/agents/domain.md`.
+
