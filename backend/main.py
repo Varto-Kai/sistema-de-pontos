@@ -62,9 +62,16 @@ class RegistroPontoRequest(BaseModel):
     marcador_monotonico: Optional[str] = None # Marcador de tempo monotônico ou contador local
     justificativa: Optional[str] = None # Justificativa facultativa encaminhada ao gestor
     idempotency_key: Optional[str] = None # Chave única para prevenir duplicações de rede (Portaria 671)
+    mock_location_detected: Optional[bool] = False # Telemetria antifraude passiva (FR-022)
+    device_id: Optional[str] = None # Identificador do dispositivo para detecção de aparelho novo (FR-022)
 
 class SincronizarPontosRequest(BaseModel):
     batidas: List[RegistroPontoRequest]
+
+class ExportarFolhaRequest(BaseModel):
+    empresa_id: int = 1
+    mes_ano: str
+    previa: bool = False
 
 class AjusteRequest(BaseModel):
     colaborador_id: Optional[int] = None
@@ -402,18 +409,38 @@ def _gravar_ponto_core(conn, colab: dict, empresa: dict, req: RegistroPontoReque
                 }
             }
 
-    # Geofencing
+    # FR-023 / Cenário 6.3: Isenção de Controle de Jornada (Art. 62 CLT) -> minimização de dados LGPD (não coleta GPS)
+    isento_ponto = bool(colab.get("isento_ponto"))
+    lat_efetiva = None if isento_ponto else req.latitude
+    lng_efetiva = None if isento_ponto else req.longitude
+    precisao_efetiva = None if isento_ponto else req.precisao_gps
+
+    # Geofencing e Telemetria Antifraude Passiva (FR-022)
     distancia = None
     dentro_da_cerca = True
-    alerta_auditoria = None
+    alertas_lista = []
 
-    if req.latitude and req.longitude and empresa.get("lat_sede") and empresa.get("lng_sede"):
+    if not isento_ponto and lat_efetiva and lng_efetiva and empresa.get("lat_sede") and empresa.get("lng_sede"):
         distancia = calcular_distancia_haversine(
-            req.latitude, req.longitude, empresa["lat_sede"], empresa["lng_sede"]
+            lat_efetiva, lng_efetiva, empresa["lat_sede"], empresa["lng_sede"]
         )
         if distancia > empresa["raio_tolerancia_metros"]:
             dentro_da_cerca = False
-            alerta_auditoria = "FORA_GEOFENCE"
+            alertas_lista.append("FORA_GEOFENCE")
+
+    # Cenário 6.1: Mock location detectado -> sinalizar sem jamais bloquear a batida
+    if req.mock_location_detected:
+        alertas_lista.append("LOCALIZACAO_SUSPEITA")
+
+    # Cenário 6.2: Dispositivo novo não vinculado anteriormente ao colaborador -> sinalizar sem bloquear
+    if req.device_id:
+        c.execute("""
+        SELECT 1 FROM marcacoes 
+        WHERE colaborador_id = ? AND device_id = ? 
+        LIMIT 1
+        """, (colab["id"], req.device_id))
+        if not c.fetchone():
+            alertas_lista.append("DISPOSITIVO_NOVO")
 
     fuso = "-03:00"
     now_servidor = datetime.now()
@@ -432,8 +459,7 @@ def _gravar_ponto_core(conn, colab: dict, empresa: dict, req: RegistroPontoReque
                 dt_cliente = CalculationEngine.parse_iso_datetime(dt_marcacao)
                 diff_min = abs((now_servidor - dt_cliente).total_seconds() / 60.0)
                 if diff_min > 5.0:
-                    drift_alerta = f"DESVIO_RELOGIO_DETECTADO ({round(diff_min)} min)"
-                    alerta_auditoria = f"{alerta_auditoria}; {drift_alerta}" if alerta_auditoria else drift_alerta
+                    alertas_lista.append(f"DESVIO_RELOGIO_DETECTADO ({round(diff_min)} min)")
             except Exception:
                 dt_marcacao = dt_gravacao
         else:
@@ -454,10 +480,11 @@ def _gravar_ponto_core(conn, colab: dict, empresa: dict, req: RegistroPontoReque
                 dt_ult = CalculationEngine.parse_iso_datetime(ult_marcacao["data_hora_gravacao"])
                 dt_atual = CalculationEngine.parse_iso_datetime(dt_gravacao)
             if abs((dt_atual - dt_ult).total_seconds()) < 60:
-                dup_alerta = "POSSIVEL_DUPLICIDADE"
-                alerta_auditoria = f"{alerta_auditoria}; {dup_alerta}" if alerta_auditoria else dup_alerta
+                alertas_lista.append("POSSIVEL_DUPLICIDADE")
         except Exception:
             pass
+
+    alerta_auditoria = "; ".join(alertas_lista) if alertas_lista else None
 
     # Início de transação atômica (BEGIN IMMEDIATE) para atribuição segura de NSR
     c.execute("BEGIN IMMEDIATE")
@@ -492,14 +519,14 @@ def _gravar_ponto_core(conn, colab: dict, empresa: dict, req: RegistroPontoReque
         tipo_coletor, indicador_conexao, latitude, longitude, precisao_gps,
         distancia_sede_metros, foto_base64, reconhecimento_facial_score,
         hash_sha256, hash_anterior, idempotency_key, alerta_auditoria,
-        marcador_monotonico
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        marcador_monotonico, device_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         novo_nsr, colab["id"], colab["cpf"], dt_marcacao, dt_gravacao,
-        req.tipo_coletor, indicador_conexao, req.latitude, req.longitude,
-        req.precisao_gps, distancia, req.foto_base64, score_facial,
+        req.tipo_coletor, indicador_conexao, lat_efetiva, lng_efetiva,
+        precisao_efetiva, distancia, req.foto_base64, score_facial,
         hash_registro, hash_anterior, req.idempotency_key, alerta_auditoria,
-        req.marcador_monotonico
+        req.marcador_monotonico, req.device_id
     ))
 
     # Se colaborador forneceu justificativa voluntária, registrar em ajustes para ciência do gestor
@@ -529,8 +556,8 @@ def _gravar_ponto_core(conn, colab: dict, empresa: dict, req: RegistroPontoReque
         "indicador_conexao": indicador_conexao,
         "modo": "Online (Servidor Autoritativo)" if indicador_conexao == "0" else "Offline (Sincronizado)",
         "geolocalizacao": {
-            "latitude": req.latitude,
-            "longitude": req.longitude,
+            "latitude": lat_efetiva,
+            "longitude": lng_efetiva,
             "distancia_sede_metros": distancia,
             "dentro_cerca": dentro_da_cerca
         },
@@ -857,22 +884,17 @@ def get_tratamento_mes(colaborador_id: int, mes_ano: str, user: dict = Depends(g
                 aj["motivo_legal"] = "Sigilo Médico / Atestado Homologado (LGPD Art. 11)"
                 aj["anexo_nome"] = "[Documento Médico Restrito]"
 
-    # Agrupar por jornada consolidando batidas através da meia-noite (FR-014)
-    marcacoes_por_jornada = CalculationEngine.agrupar_marcacoes_por_jornada(marcacoes, dict(colab))
+    # Apuração de período unificada (contempla meia-noite FR-014 e interjornada < 11h FR-013)
+    dt_inicio_mes = f"{ano:04d}-{mes:02d}-01"
+    dt_fim_mes = f"{ano:04d}-{mes:02d}-{ultimo_dia:02d}"
+    dias_apurados = CalculationEngine.apurar_periodo(
+        colaborador=dict(colab),
+        data_inicio=dt_inicio_mes,
+        data_fim=dt_fim_mes,
+        marcacoes=marcacoes,
+        ajustes=ajustes
+    )
 
-    marcacoes_por_dia = {}
-    ajustes_por_dia = {}
-    for d in range(1, ultimo_dia + 1):
-        dt_str = f"{ano:04d}-{mes:02d}-{d:02d}"
-        marcacoes_por_dia[dt_str] = marcacoes_por_jornada.get(dt_str, [])
-        ajustes_por_dia[dt_str] = []
-
-    for aj in ajustes:
-        data_aj = aj["data_ajuste"]
-        if data_aj in ajustes_por_dia:
-            ajustes_por_dia[data_aj].append(aj)
-
-    dias_apurados = []
     totais = {
         "trabalhado_minutos": 0,
         "previsto_minutos": 0,
@@ -884,28 +906,7 @@ def get_tratamento_mes(colaborador_id: int, mes_ano: str, user: dict = Depends(g
         "saldo_banco_minutos": 0
     }
 
-    turno_madrugada_anterior = False
-    for dt_str in sorted(marcacoes_por_dia.keys()):
-        apurado = CalculationEngine.apurar_dia(
-            colaborador=dict(colab),
-            data_str=dt_str,
-            marcacoes_dia=marcacoes_por_dia[dt_str],
-            ajustes_dia=ajustes_por_dia[dt_str],
-            jornada_noturna_anterior=turno_madrugada_anterior
-        )
-        dias_apurados.append(apurado)
-
-        # Checar se este dia terminou na madrugada do dia seguinte
-        dt_amanha = (datetime.strptime(dt_str, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
-        terminou_no_dia_seguinte = False
-        for m in marcacoes_por_dia[dt_str]:
-            dt_m = CalculationEngine.parse_iso_datetime(m["data_hora_marcacao"] if isinstance(m, dict) else str(m))
-            if dt_m.strftime("%Y-%m-%d") == dt_amanha:
-                terminou_no_dia_seguinte = True
-                break
-
-        turno_madrugada_anterior = terminou_no_dia_seguinte
-
+    for apurado in dias_apurados:
         totais["trabalhado_minutos"] += apurado["total_trabalhado_minutos"]
         totais["previsto_minutos"] += apurado["total_previsto_minutos"]
         totais["he_50_minutos"] += apurado["horas_extras_50_minutos"]
@@ -1078,6 +1079,86 @@ def listar_ajustes(colaborador_id: Optional[int] = None, user: dict = Depends(ge
 
     conn.close()
     return rows
+
+def _registrar_auditoria_lgpd(
+    conn,
+    usuario_id: Optional[int],
+    acao: str,
+    tipo_recurso: str,
+    recurso_id: Optional[str] = None,
+    detalhes: Optional[str] = None,
+    ip_origem: str = "127.0.0.1"
+):
+    c = conn.cursor()
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    c.execute("""
+    INSERT INTO auditoria_lgpd (usuario_id, acao, tipo_recurso, recurso_id, ip_origem, detalhes, criado_em)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+    """, (usuario_id, acao, tipo_recurso, str(recurso_id) if recurso_id is not None else None, ip_origem, detalhes, now_str))
+    conn.commit()
+
+@app.get("/api/ajustes/{ajuste_id}")
+def detalhar_ajuste(ajuste_id: int, request: Request, user: dict = Depends(get_current_user)):
+    """
+    FR-025 / Seção 7 LGPD:
+    Consulta detalhes de um ajuste específico.
+    Quando envolve dados de saúde (ABONO_ATESTADO / CID), registra trilha imutável em auditoria_lgpd
+    com tipo_recurso = 'DADO_SAUDE_CID'.
+    """
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("""
+    SELECT a.*, c.nome as colaborador_nome, c.matricula
+    FROM ajustes a
+    JOIN colaboradores c ON a.colaborador_id = c.id
+    WHERE a.id = ?
+    """, (ajuste_id,))
+    row = c.fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Ajuste não encontrado.")
+
+    d = dict(row)
+    if user["role"] == "colaborador" and d["colaborador_id"] != user.get("colaborador_id"):
+        conn.close()
+        raise HTTPException(status_code=403, detail="Acesso negado a ajuste de outro colaborador.")
+
+    client_ip = request.client.host if request.client else "127.0.0.1"
+
+    # Se for gestor lendo atestado de liderado, mascarar CID
+    if user["role"] == "gestor" and d["colaborador_id"] != user.get("colaborador_id"):
+        if d.get("tipo_ajuste") == "ABONO_ATESTADO":
+            d["motivo_legal"] = "Sigilo Médico / Atestado Homologado (LGPD Art. 11)"
+            d["anexo_nome"] = "[Restrito a Medicina do Trabalho]"
+    else:
+        # Leitura autorizada de atestado médico / CID -> auditar na trilha LGPD (FR-025)
+        if d.get("tipo_ajuste") == "ABONO_ATESTADO" or "CID" in (d.get("motivo_legal") or "").upper():
+            _registrar_auditoria_lgpd(
+                conn=conn,
+                usuario_id=user.get("id"),
+                acao="LEITURA_DADO_SENSIVEL",
+                tipo_recurso="DADO_SAUDE_CID",
+                recurso_id=str(ajuste_id),
+                detalhes=f"Leitura de atestado/CID do ajuste #{ajuste_id} ({d.get('justificativa', '')})",
+                ip_origem=client_ip
+            )
+
+    conn.close()
+    return d
+
+@app.get("/api/auditoria/lgpd")
+def listar_auditoria_lgpd(user: dict = Depends(require_role(["admin"]))):
+    """
+    FR-025 / Seção 7 LGPD:
+    Retorna a trilha de auditoria de acessos a dados sensíveis e exportações fiscais/folha.
+    RBAC: Restrito a administradores.
+    """
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT * FROM auditoria_lgpd ORDER BY id DESC")
+    registros = [dict(r) for r in c.fetchall()]
+    conn.close()
+    return registros
 
 @app.get("/api/gestor/dashboard-summary")
 def get_gestor_dashboard_summary(user: dict = Depends(get_current_user)):
@@ -1675,6 +1756,7 @@ def fiscal_verificar_integridade(user: dict = Depends(require_role(["admin", "ge
 
 @app.get("/api/fiscal/afd")
 def fiscal_gerar_afd(
+    request: Request,
     data_inicio: Optional[str] = Query(None, description="Data inicial no formato AAAA-MM-DD"),
     data_fim: Optional[str] = Query(None, description="Data final no formato AAAA-MM-DD"),
     user: dict = Depends(require_role(["admin", "gestor"]))
@@ -1706,6 +1788,17 @@ def fiscal_gerar_afd(
 
     c.execute(query, params)
     marcacoes = [dict(r) for r in c.fetchall()]
+
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    _registrar_auditoria_lgpd(
+        conn=conn,
+        usuario_id=user.get("id"),
+        acao="EXPORTACAO_FISCAL",
+        tipo_recurso="EXPORTACAO_FISCAL_AFD",
+        recurso_id=f"{data_inicio or 'INICIO'}..{data_fim or 'FIM'}",
+        detalhes=f"Exportação AFD Portaria 671 ({len(marcacoes)} registros)",
+        ip_origem=client_ip
+    )
     conn.close()
 
     conteudo_afd = Portaria671AFD.gerar_afd_completo(empresa, marcacoes, data_inicio=data_inicio, data_fim=data_fim)
@@ -1718,6 +1811,7 @@ def fiscal_gerar_afd(
 
 @app.get("/api/fiscal/aej")
 def fiscal_gerar_aej(
+    request: Request,
     mes_ano: Optional[str] = Query(None, description="Competência no formato AAAA-MM (ex: 2026-11)"),
     data_inicio: Optional[str] = Query(None, description="Data de início no formato AAAA-MM-DD"),
     data_fim: Optional[str] = Query(None, description="Data de término no formato AAAA-MM-DD"),
@@ -1874,9 +1968,153 @@ def fiscal_gerar_aej(
             "totais_apurados": totais
         })
 
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    _registrar_auditoria_lgpd(
+        conn=conn,
+        usuario_id=user.get("id"),
+        acao="EXPORTACAO_FISCAL",
+        tipo_recurso="EXPORTACAO_FISCAL_AEJ",
+        recurso_id=mes_ano,
+        detalhes=f"Exportação AEJ Portaria 671 para competência {mes_ano}",
+        ip_origem=client_ip
+    )
     conn.close()
 
     return Portaria671AFD.gerar_estrutura_aej(empresa, colaboradores_detalhes, periodo)
+
+def _executar_exportacao_folha(empresa_id: int, mes_ano: str, previa: bool, request: Request, user: dict) -> dict:
+    """
+    FR-024 / Cenários 7.1, 7.2, 7.3:
+    Gera o payload de exportação parametrizada para Folha de Pagamento.
+    """
+    conn = get_connection()
+    try:
+        c = conn.cursor()
+
+        # 1. Validar status da competência (Cenário 7.2)
+        c.execute("SELECT * FROM competencias WHERE mes_ano = ?", (mes_ano,))
+        comp = c.fetchone()
+        esta_fechada = bool(comp and comp["status"] == "FECHADO")
+        versao_comp = comp["versao_atual"] if comp else 1
+
+        if not esta_fechada and not previa:
+            raise HTTPException(
+                status_code=400,
+                detail="Competência aberta. Exportações oficiais só são permitidas para competências fechadas. Utilize previa=true para simulação."
+            )
+
+        # 2. Carregar dados da empresa
+        c.execute("SELECT * FROM empresas WHERE id = ?", (empresa_id,))
+        emp_row = c.fetchone()
+        if not emp_row:
+            c.execute("SELECT * FROM empresas LIMIT 1")
+            emp_row = c.fetchone()
+        empresa = dict(emp_row) if emp_row else {"id": empresa_id, "razao_social": "EMPRESA PADRÃO", "cnpj": "00.000.000/0001-00"}
+
+        # 3. Carregar mapeamento de rubricas da empresa (tabela rubricas_folha)
+        c.execute("SELECT * FROM rubricas_folha WHERE empresa_id = ?", (empresa["id"],))
+        rubricas_map = {r["tipo_evento"]: dict(r) for r in c.fetchall()}
+
+        # 4. Selecionar colaboradores conforme RBAC
+        if user["role"] == "admin":
+            c.execute("SELECT * FROM colaboradores WHERE empresa_id = ? ORDER BY nome ASC", (empresa["id"],))
+        else:
+            c.execute(
+                "SELECT * FROM colaboradores WHERE empresa_id = ? AND (gestor_id = ? OR id = ?) ORDER BY nome ASC",
+                (empresa["id"], user.get("colaborador_id"), user.get("colaborador_id"))
+            )
+        colaboradores = [dict(r) for r in c.fetchall()]
+
+        eventos_exportados = []
+        eventos_sem_rubrica = set()
+
+        for colab in colaboradores:
+            tratamento = get_tratamento_mes(colab["id"], mes_ano, user)
+            tot = tratamento["totais"]
+
+            mapa_valores = [
+                ("HORAS_NORMAIS", tot["trabalhado_minutos"]),
+                ("HORAS_EXTRAS_50", tot["he_50_minutos"]),
+                ("HORAS_EXTRAS_100", tot["he_100_minutos"]),
+                ("ADICIONAL_NOTURNO", tot["noturno_minutos"]),
+                ("ATRASOS", tot["atraso_minutos"]),
+                ("FALTAS", tot["faltas_dias"] * (colab.get("jornada_diaria_minutos") or 480)),
+                ("BANCO_HORAS", abs(tot["saldo_banco_minutos"]))
+            ]
+
+            for tipo_ev, val_min in mapa_valores:
+                if val_min > 0:
+                    if tipo_ev not in rubricas_map:
+                        eventos_sem_rubrica.add(tipo_ev)
+                    else:
+                        rub = rubricas_map[tipo_ev]
+                        eventos_exportados.append({
+                            "colaborador_id": colab["id"],
+                            "matricula": colab["matricula"],
+                            "colaborador_nome": colab["nome"],
+                            "cpf_mascarado": SecurityEngine.mask_cpf(colab["cpf"]),
+                            "tipo_evento": tipo_ev,
+                            "codigo_rubrica": rub["codigo_rubrica"],
+                            "descricao_rubrica": rub["descricao"],
+                            "valor_minutos": val_min,
+                            "horas_formatadas": CalculationEngine.formatar_minutos_para_hhmm(val_min),
+                            "horas_decimais": round(val_min / 60.0, 2)
+                        })
+
+        # 5. Cenário 7.3: Recusar exportação com HTTP 422 se houver evento apurado sem rubrica
+        if eventos_sem_rubrica:
+            faltantes_str = ", ".join(sorted(eventos_sem_rubrica))
+            raise HTTPException(
+                status_code=422,
+                detail=f"Eventos sem rubrica configurada: {faltantes_str}. Cadastre as rubricas antes de exportar."
+            )
+
+        # 6. Registrar na trilha de auditoria LGPD (FR-025)
+        client_ip = request.client.host if request.client else "127.0.0.1"
+        _registrar_auditoria_lgpd(
+            conn=conn,
+            usuario_id=user.get("id"),
+            acao="EXPORTACAO_FOLHA",
+            tipo_recurso="EXPORTACAO_FOLHA_PAGAMENTO",
+            recurso_id=mes_ano,
+            detalhes=f"Exportação de folha {'PRÉVIA' if previa or not esta_fechada else 'OFICIAL'} da competência {mes_ano} ({len(eventos_exportados)} eventos)",
+            ip_origem=client_ip
+        )
+
+        oficial = bool(esta_fechada and not previa)
+        return {
+            "oficial": oficial,
+            "aviso": None if oficial else "PRÉVIA PROVISÓRIA - COMPETÊNCIA ABERTA OU SIMULAÇÃO NÃO OFICIAL",
+            "competencia": mes_ano,
+            "versao": versao_comp,
+            "empresa": {
+                "id": empresa["id"],
+                "razao_social": empresa["razao_social"],
+                "cnpj": empresa["cnpj"]
+            },
+            "quantidade_eventos": len(eventos_exportados),
+            "eventos": eventos_exportados
+        }
+    finally:
+        conn.close()
+
+@app.post("/api/folha/exportar")
+def post_folha_exportar(
+    req: ExportarFolhaRequest,
+    request: Request,
+    user: dict = Depends(require_role(["admin", "gestor"]))
+):
+    return _executar_exportacao_folha(req.empresa_id, req.mes_ano, req.previa, request, user)
+
+@app.get("/api/folha/exportar")
+def get_folha_exportar(
+    request: Request,
+    empresa_id: int = Query(1),
+    mes_ano: str = Query(...),
+    previa: bool = Query(False),
+    user: dict = Depends(require_role(["admin", "gestor"]))
+):
+    return _executar_exportacao_folha(empresa_id, mes_ano, previa, request, user)
 
 @app.get("/api/export/afd")
 def exportar_afd(
