@@ -354,6 +354,19 @@ def init_db():
     );
     """)
 
+    # Tabela de Credenciais Offline Assinadas (ADR-004 / TASK-044)
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS credenciais_offline (
+        id TEXT PRIMARY KEY,
+        colaborador_id INTEGER NOT NULL,
+        device_id TEXT NOT NULL,
+        emitida_em TEXT NOT NULL,
+        expira_em TEXT NOT NULL,
+        revogada INTEGER NOT NULL DEFAULT 0,
+        FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id)
+    );
+    """)
+
     # Inserir dados padrão caso o banco esteja vazio
     cursor.execute("SELECT COUNT(*) as count FROM empresas")
     if cursor.fetchone()["count"] == 0:

@@ -107,6 +107,7 @@ class InMemoryRepPRepository:
         self.empresa = empresa
         self.marcacoes: List[dict] = []
         self.ajustes: List[dict] = []
+        self.credenciais_offline: dict = {}
 
     def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
         return self.colab if self.colab["id"] == colaborador_id else None
@@ -163,6 +164,21 @@ class InMemoryRepPRepository:
             m for m in self.marcacoes
             if m["colaborador_id"] == colaborador_id and m["data_hora_marcacao"].startswith(data_iso)
         ]
+
+    def inserir_credencial_offline(self, credencial: dict) -> None:
+        self.credenciais_offline[credencial["id"]] = dict(credencial)
+
+    def buscar_credencial_offline(self, credencial_id: str) -> Optional[dict]:
+        return self.credenciais_offline.get(credencial_id)
+
+    def revogar_credenciais_offline(self, colaborador_id: int, device_id: Optional[str] = None) -> int:
+        count = 0
+        for c in self.credenciais_offline.values():
+            if c["colaborador_id"] == colaborador_id and (device_id is None or c["device_id"] == device_id):
+                if c.get("revogada", 0) == 0:
+                    c["revogada"] = 1
+                    count += 1
+        return count
 
 
 class InMemoryPtrpRepository:

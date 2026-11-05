@@ -22,6 +22,7 @@ def reset_ambiente():
         "competencias",
         "auditoria_lgpd",
         "termos_consentimento_lgpd",
+        "credenciais_offline",
     ]
     tabelas_base = ["rubricas_folha", "usuarios", "colaboradores", "empresas"]
 
@@ -75,6 +76,7 @@ def reset_ambiente():
         "competencias",
         "auditoria_lgpd",
         "termos_consentimento_lgpd",
+        "credenciais_offline",
     ]
     contagens = {}
     for t in todas_tabelas:
