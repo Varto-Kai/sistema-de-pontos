@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { Badge } from '@/components/ui/Badge';
 import { useAuthStore } from '@/core/auth/auth-store';
+import { useOfflineQueueStore } from '@/core/store/offline-queue-store';
 import { canAccess, homeFor, ROLE_LABEL } from '@/core/auth/rbac';
 
 const ALL_NAV_ITEMS = [
@@ -34,8 +35,15 @@ export const Header: React.FC = () => {
   ).filter((item) => canAccess(role, item.path));
 
   const displayName = user?.colaborador_nome || user?.email || 'Usuário';
+  const queueLength = useOfflineQueueStore((s) => s.queue.length);
 
   const handleLogout = async () => {
+    if (queueLength > 0) {
+      const confirmed = window.confirm(
+        `Você possui ${queueLength} marcação(ões) offline aguardando sincronização. Elas permanecerão guardadas com segurança neste dispositivo para o seu próximo login. Deseja sair agora?`
+      );
+      if (!confirmed) return;
+    }
     await logout();
     navigate('/login', { replace: true });
   };

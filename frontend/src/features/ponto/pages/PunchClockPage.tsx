@@ -1,17 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { Fingerprint, Eye, EyeOff, CheckCircle2, AlertTriangle, RefreshCw, Lock, AtSign } from 'lucide-react';
+import { Fingerprint, Eye, EyeOff, CheckCircle2, AlertTriangle, RefreshCw, Lock, AtSign, ShieldCheck } from 'lucide-react';
 import { useOfflineQueueStore } from '@/core/store/offline-queue-store';
-import { useAuthStore } from '@/core/auth/auth-store';
+import { useAuthStore, loadOfflineCredential } from '@/core/auth/auth-store';
 import { apiClient, ApiError } from '@/core/api/client';
+import { getOrCreateDeviceId } from '@/core/offline/device-id';
+import { openSecret, canonicalOfflineMessage, signOfflineMessage } from '@/core/offline/offline-crypto';
 
 /**
- * Tela de Bater Ponto Minimalista (Spec 005 — RF-001..RF-006).
+ * Tela de Bater Ponto Minimalista (Spec 005 — RF-001..RF-006 & TASK-044/TASK-045).
  * Exibe exclusivamente: identificador do usuário logado, senha de confirmação,
  * data atual, horário ao vivo e o botão "Registrar". Sem comprovantes, hashes
  * ou telemetria fiscal (disponíveis apenas no espelho/auditoria).
  */
 export const PunchClockPage: React.FC = () => {
   const user = useAuthStore((s) => s.user);
+  const provisionOfflineCredential = useAuthStore((s) => s.provisionOfflineCredential);
   const [time, setTime] = useState(new Date());
   const [senha, setSenha] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -32,6 +35,15 @@ export const PunchClockPage: React.FC = () => {
     return () => clearTimeout(t);
   }, [feedback]);
 
+  // Sincronização automática quando o navegador volta a ficar online
+  useEffect(() => {
+    const handleOnline = () => {
+      syncQueue().catch(() => {});
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [syncQueue]);
+
   const hhmm = (d: Date) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
   const handlePunch = async (e: React.FormEvent) => {
@@ -45,34 +57,62 @@ export const PunchClockPage: React.FC = () => {
     const agora = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
     const isoLocal = `${agora.getFullYear()}-${pad(agora.getMonth() + 1)}-${pad(agora.getDate())}T${pad(agora.getHours())}:${pad(agora.getMinutes())}:${pad(agora.getSeconds())}-03:00`;
+    const deviceId = getOrCreateDeviceId();
 
-    const payload = {
-      // O backend vincula a batida ao colaborador do token JWT (bloqueio de acesso cruzado)
-      colaborador_id: user?.colaborador_id ?? null,
-      senha,
-      tipo_coletor: '02',
-      indicador_conexao: '0',
-      latitude: null,
-      longitude: null,
-      precisao_gps: 10.0,
-      foto_base64: null,
-      idempotency_key: `punch_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
-      marcador_monotonico: String(Date.now()),
-      data_hora_marcacao: isoLocal,
-      device_id: 'web-browser-react',
-    };
+    const enqueueOffline = async () => {
+      if (!user?.colaborador_id) {
+        setErrorMessage('Usuário sem identificador de colaborador ativo.');
+        return;
+      }
 
-    const enqueueOffline = () => {
-      addOfflinePunch({ ...payload, indicador_conexao: '1' });
-      setFeedback({
-        text: `Sem conexão: marcação das ${hhmm(agora)} guardada e será sincronizada automaticamente.`,
-        provisional: true,
-      });
-      setSenha('');
+      const storedCred = loadOfflineCredential(user.colaborador_id);
+      if (!storedCred) {
+        setErrorMessage(
+          'Dispositivo não provisionado para bater ponto offline. Conecte-se à internet uma vez para ativar a credencial.'
+        );
+        return;
+      }
+
+      try {
+        // Valida localmente a senha e obtém a CryptoKey HMAC sem expor ou salvar a senha
+        const hmacKey = await openSecret(senha, storedCred.sealed);
+
+        const batidaBase = {
+          colaborador_id: user.colaborador_id,
+          tipo_coletor: '02',
+          indicador_conexao: '1',
+          latitude: null,
+          longitude: null,
+          precisao_gps: 10.0,
+          foto_base64: null,
+          idempotency_key: `punch_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+          marcador_monotonico: String(Date.now()),
+          data_hora_marcacao: isoLocal,
+          device_id: storedCred.device_id,
+        };
+
+        const canonical = canonicalOfflineMessage(storedCred.credencial_id, batidaBase);
+        const assinatura = await signOfflineMessage(hmacKey, canonical);
+
+        // Enfileira batida assinada SEM senha em texto claro (TASK-044)
+        addOfflinePunch({
+          ...batidaBase,
+          credencial_offline_id: storedCred.credencial_id,
+          assinatura_offline: assinatura,
+        });
+
+        setFeedback({
+          text: `Sem conexão: marcação das ${hhmm(agora)} guardada com segurança e assinada digitalmente.`,
+          provisional: true,
+        });
+        setSenha('');
+      } catch (err: any) {
+        setErrorMessage(err.message || 'Senha incorreta para confirmação offline.');
+      }
     };
 
     if (!navigator.onLine) {
-      enqueueOffline();
+      await enqueueOffline();
       setLoading(false);
       return;
     }
@@ -80,15 +120,32 @@ export const PunchClockPage: React.FC = () => {
     try {
       await apiClient('/api/ponto/registrar', {
         method: 'POST',
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          colaborador_id: user?.colaborador_id ?? null,
+          senha,
+          tipo_coletor: '02',
+          indicador_conexao: '0',
+          latitude: null,
+          longitude: null,
+          precisao_gps: 10.0,
+          foto_base64: null,
+          idempotency_key: `punch_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+          marcador_monotonico: String(Date.now()),
+          data_hora_marcacao: isoLocal,
+          device_id: deviceId,
+        }),
       });
+
+      // Atualiza / renova credencial offline em background com a senha validada
+      provisionOfflineCredential(senha).catch(() => {});
+
       setFeedback({ text: `Ponto registrado com sucesso às ${hhmm(agora)}`, provisional: false });
       setSenha('');
     } catch (err: any) {
       const isNetworkFailure =
         !(err instanceof ApiError) || [502, 503, 504].includes(err.status);
       if (isNetworkFailure) {
-        enqueueOffline();
+        await enqueueOffline();
       } else {
         setErrorMessage(err.message);
       }
@@ -166,9 +223,15 @@ export const PunchClockPage: React.FC = () => {
 
           {/* Senha de confirmação */}
           <div>
-            <label htmlFor="ponto-senha" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-              Senha
-            </label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label htmlFor="ponto-senha" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Senha
+              </label>
+              <span className="text-[10px] text-slate-400 font-mono flex items-center gap-1">
+                <ShieldCheck className="w-3 h-3 text-[#46C655]" />
+                Não-Repúdio Portaria 671
+              </span>
+            </div>
             <div className="relative">
               <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input

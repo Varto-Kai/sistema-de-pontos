@@ -28,3 +28,4 @@ export const ROLE_LABEL: Record<UserRole, string> = {
   gestor: 'Gestor',
   admin: 'Admin RH',
 };
+

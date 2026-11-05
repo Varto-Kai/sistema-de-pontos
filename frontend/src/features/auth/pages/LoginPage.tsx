@@ -6,7 +6,7 @@ import { useAuthStore } from '@/core/auth/auth-store';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
-  const { setSession } = useAuthStore();
+  const { setSession, provisionOfflineCredential } = useAuthStore();
 
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
@@ -70,6 +70,11 @@ export const LoginPage: React.FC = () => {
       }
 
       setSession(data.access_token, data.usuario);
+
+      // Provisiona credencial offline assinada de forma transparente (TASK-044)
+      if (data.usuario?.colaborador_id) {
+        provisionOfflineCredential(senha).catch(() => {});
+      }
 
       if (data.usuario?.role === 'colaborador') {
         navigate('/', { replace: true });

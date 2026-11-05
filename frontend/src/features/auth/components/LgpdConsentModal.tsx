@@ -84,3 +84,4 @@ export const LgpdConsentModal: React.FC = () => {
     </div>
   );
 };
+
