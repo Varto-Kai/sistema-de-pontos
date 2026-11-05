@@ -76,3 +76,4 @@ def exportar_folha(
     user: dict = Depends(require_role(["admin", "gestor"]))
 ):
     return exportar_folha_legado_dominio(mes_ano, user)
+

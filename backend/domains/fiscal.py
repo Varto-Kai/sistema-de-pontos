@@ -390,3 +390,4 @@ def exportar_folha_legado_dominio(mes_ano: str, user: dict) -> dict:
         "quantidade_colaboradores": len(linhas_folha),
         "registros": linhas_folha
     }
+

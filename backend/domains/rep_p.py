@@ -536,3 +536,4 @@ def obter_status_dia_dominio(colaborador_id: int, user: dict) -> dict:
         "etapas": etapas_detalhe,
         "proxima_etapa": proxima_info
     }
+

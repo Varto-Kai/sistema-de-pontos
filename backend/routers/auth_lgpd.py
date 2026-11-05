@@ -65,3 +65,4 @@ def get_empresa():
 @router.get("/api/colaboradores")
 def get_colaboradores(user: dict = Depends(get_current_user)):
     return listar_colaboradores_por_rbac(user)
+

@@ -282,3 +282,4 @@ def listar_colaboradores_por_rbac(user: dict) -> List[dict]:
         return rows
     finally:
         conn.close()
+

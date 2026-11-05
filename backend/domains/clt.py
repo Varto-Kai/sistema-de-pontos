@@ -129,3 +129,4 @@ def apurar_tratamento_mensal(colaborador_id: int, mes_ano: str, user: dict) -> d
         },
         "dias": dias_apurados
     }
+

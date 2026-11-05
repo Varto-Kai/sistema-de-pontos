@@ -207,3 +207,4 @@ def test_task_038_fuso_horario_utc_normalizado_sem_falso_clock_drift_e_alerta_24
 
     assert "PENDENCIA_OFFLINE_24H" in (res_24h.get("alerta_auditoria") or "")
     assert "DESVIO_RELOGIO_DETECTADO" not in (res_utc.get("alerta_auditoria") or "")
+

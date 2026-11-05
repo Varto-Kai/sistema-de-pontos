@@ -38,3 +38,4 @@ def get_marcacoes(
 @router.get("/api/ponto/status-dia/{colaborador_id}")
 def get_status_dia(colaborador_id: int, user: dict = Depends(get_current_user)):
     return obter_status_dia_dominio(colaborador_id, user)
+
