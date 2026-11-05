@@ -1,94 +1,97 @@
 import React, { useState, useEffect } from 'react';
-import { Card } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
-import { Badge } from '@/components/ui/Badge';
-import { Clock, Fingerprint, ShieldCheck, CheckCircle2, Wifi, WifiOff, RefreshCw, AlertTriangle } from 'lucide-react';
+import { Fingerprint, Eye, EyeOff, CheckCircle2, AlertTriangle, RefreshCw, Lock, AtSign } from 'lucide-react';
 import { useOfflineQueueStore } from '@/core/store/offline-queue-store';
-import { apiClient } from '@/core/api/client';
+import { useAuthStore } from '@/core/auth/auth-store';
+import { apiClient, ApiError } from '@/core/api/client';
 
+/**
+ * Tela de Bater Ponto Minimalista (Spec 005 — RF-001..RF-006).
+ * Exibe exclusivamente: identificador do usuário logado, senha de confirmação,
+ * data atual, horário ao vivo e o botão "Registrar". Sem comprovantes, hashes
+ * ou telemetria fiscal (disponíveis apenas no espelho/auditoria).
+ */
 export const PunchClockPage: React.FC = () => {
+  const user = useAuthStore((s) => s.user);
   const [time, setTime] = useState(new Date());
+  const [senha, setSenha] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [lastPunch, setLastPunch] = useState<{
-    nsr?: number | string;
-    time: string;
-    hash?: string;
-    isProvisional?: boolean;
-    marcador?: number;
-  } | null>(null);
+  const [feedback, setFeedback] = useState<{ text: string; provisional: boolean } | null>(null);
 
-  const {
-    queue,
-    isOfflineMode,
-    isSyncing,
-    syncError,
-    toggleOfflineMode,
-    addOfflinePunch,
-    syncQueue
-  } = useOfflineQueueStore();
+  const { queue, isSyncing, syncError, addOfflinePunch, syncQueue } = useOfflineQueueStore();
 
   useEffect(() => {
     const timer = setInterval(() => setTime(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
 
-  const handlePunch = async () => {
+  useEffect(() => {
+    if (!feedback) return;
+    const t = setTimeout(() => setFeedback(null), 5000);
+    return () => clearTimeout(t);
+  }, [feedback]);
+
+  const hhmm = (d: Date) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+  const handlePunch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!senha || loading) return;
+
     setLoading(true);
     setErrorMessage(null);
+    setFeedback(null);
 
     const agora = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
     const isoLocal = `${agora.getFullYear()}-${pad(agora.getMonth() + 1)}-${pad(agora.getDate())}T${pad(agora.getHours())}:${pad(agora.getMinutes())}:${pad(agora.getSeconds())}-03:00`;
-    const idempotencyKey = `punch_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-    const marcador = Date.now();
 
     const payload = {
-      colaborador_id: 1, // padrão ativo
-      tipo_coletor: '02', // Web
-      indicador_conexao: isOfflineMode ? '1' : '0',
+      // O backend vincula a batida ao colaborador do token JWT (bloqueio de acesso cruzado)
+      colaborador_id: user?.colaborador_id ?? null,
+      senha,
+      tipo_coletor: '02',
+      indicador_conexao: '0',
       latitude: null,
       longitude: null,
       precisao_gps: 10.0,
       foto_base64: null,
-      idempotency_key: idempotencyKey,
-      marcador_monotonico: marcador,
+      idempotency_key: `punch_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+      marcador_monotonico: String(Date.now()),
       data_hora_marcacao: isoLocal,
       device_id: 'web-browser-react',
     };
 
-    if (isOfflineMode) {
-      addOfflinePunch(payload);
-      setLastPunch({
-        time: agora.toLocaleTimeString('pt-BR'),
-        isProvisional: true,
-        marcador,
+    const enqueueOffline = () => {
+      addOfflinePunch({ ...payload, indicador_conexao: '1' });
+      setFeedback({
+        text: `Sem conexão: marcação das ${hhmm(agora)} guardada e será sincronizada automaticamente.`,
+        provisional: true,
       });
+      setSenha('');
+    };
+
+    if (!navigator.onLine) {
+      enqueueOffline();
       setLoading(false);
       return;
     }
 
     try {
-      const data = await apiClient('/api/ponto/registrar', {
+      await apiClient('/api/ponto/registrar', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
-
-      setLastPunch({
-        nsr: data.nsr,
-        time: data.data_hora_gravacao ? data.data_hora_gravacao.slice(11, 19) : agora.toLocaleTimeString('pt-BR'),
-        hash: data.hash_sha256,
-        isProvisional: false,
-      });
+      setFeedback({ text: `Ponto registrado com sucesso às ${hhmm(agora)}`, provisional: false });
+      setSenha('');
     } catch (err: any) {
-      // Falha de rede: guarda na fila offline automaticamente (FR-008)
-      addOfflinePunch(payload);
-      setLastPunch({
-        time: agora.toLocaleTimeString('pt-BR'),
-        isProvisional: true,
-        marcador,
-      });
-      setErrorMessage(`Conexão instável (${err.message}). Batida salva com segurança na fila offline.`);
+      const isNetworkFailure =
+        !(err instanceof ApiError) || [502, 503, 504].includes(err.status);
+      if (isNetworkFailure) {
+        enqueueOffline();
+      } else {
+        setErrorMessage(err.message);
+      }
     } finally {
       setLoading(false);
     }
@@ -97,195 +100,130 @@ export const PunchClockPage: React.FC = () => {
   const handleSync = async () => {
     const res = await syncQueue();
     if (res.success && res.synced > 0) {
-      setErrorMessage(null);
+      setFeedback({ text: `${res.synced} marcação(ões) sincronizada(s) com sucesso.`, provisional: false });
     }
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Registro de Ponto Eletrônico (REP-P)
-          </h1>
-          <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">
-            Marcação de ponto com carimbo de tempo NTP e encadeamento criptográfico inviolável.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={toggleOfflineMode}
-            className={`px-3 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors ${
-              isOfflineMode
-                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300'
-                : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300'
-            }`}
-          >
-            {isOfflineMode ? (
-              <>
-                <WifiOff className="w-3.5 h-3.5" /> Modo Offline Ativo
-              </>
-            ) : (
-              <>
-                <Wifi className="w-3.5 h-3.5" /> Modo Online (NTP)
-              </>
-            )}
-          </button>
-          <Badge variant="blue">
-            <ShieldCheck className="w-3.5 h-3.5 inline mr-1" />
-            Portaria MTP 671
-          </Badge>
-        </div>
-      </div>
-
-      {queue.length > 0 && (
-        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300 text-sm font-medium">
-            <AlertTriangle className="w-4 h-4 flex-shrink-0 text-amber-600 dark:text-amber-400" />
-            <span>
-              Você possui <strong>{queue.length}</strong> marcação(ões) pendente(s) na fila local offline.
-            </span>
-          </div>
-          <Button
-            size="sm"
-            onClick={handleSync}
-            disabled={isSyncing}
-            className="flex items-center justify-center gap-2 bg-amber-600 hover:bg-amber-700 text-white"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-            {isSyncing ? 'Sincronizando...' : 'Sincronizar Fila Agora'}
-          </Button>
-        </div>
-      )}
-
-      {syncError && (
-        <div className="p-3 text-xs rounded-xl bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 border border-red-200">
-          {syncError}
-        </div>
-      )}
-
-      {errorMessage && (
-        <div className="p-3 text-xs rounded-xl bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200">
-          {errorMessage}
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Terminal de Registro Central */}
-        <Card className="lg:col-span-2 flex flex-col items-center justify-center py-12 text-center border-slate-200/80 dark:border-slate-800">
-          <div className="w-16 h-16 rounded-2xl bg-orange-100 dark:bg-orange-950/40 text-[#FF4800] flex items-center justify-center mb-4">
-            <Clock className="w-8 h-8" />
-          </div>
-
-          <div className="font-mono text-5xl md:text-6xl font-bold tracking-tight text-slate-900 dark:text-white">
-            {time.toLocaleTimeString('pt-BR')}
-          </div>
-          <p className="text-sm text-slate-500 font-medium capitalize mt-1">
-            {time.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-          </p>
-
-          <div className="mt-8 flex flex-col sm:flex-row gap-4 w-full max-w-md">
-            <Button
-              onClick={handlePunch}
-              disabled={loading}
-              size="lg"
-              className="flex-1 flex items-center justify-center gap-2 text-base font-bold bg-[#FF4800] hover:bg-[#FF671C] text-white shadow-lg shadow-orange-500/20"
-            >
-              <Fingerprint className={`w-5 h-5 ${loading ? 'animate-pulse' : ''}`} />
-              {loading ? 'Gravando no Razão...' : 'Registrar Ponto'}
-            </Button>
-          </div>
-
-          <p className="text-xs text-slate-400 mt-4">
-            {isOfflineMode
-              ? 'Modo Offline: o recibo provisório será gerado e sincronizado quando a conexão for restabelecida.'
-              : 'Ao registrar, seus metadados de telemetria e carimbo oficial serão selados sob a Portaria 671.'}
-          </p>
-        </Card>
-
-        {/* Telemetria e Comprovante */}
-        <div className="space-y-6">
-          <Card>
-            <h3 className="font-display font-bold text-lg text-slate-900 dark:text-white mb-3">
-              Status da Telemetria
-            </h3>
-            <div className="space-y-3">
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-slate-500">Conexão:</span>
-                <span className="font-medium text-slate-800 dark:text-slate-200">
-                  {isOfflineMode ? 'Contingência Offline' : 'Online'}
-                </span>
-              </div>
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-slate-500">Tipo de Coletor:</span>
-                <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">02 (Web)</span>
-              </div>
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-slate-500">Fila Offline:</span>
-                <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                  {queue.length} pendente(s)
-                </span>
-              </div>
+    <div className="min-h-[calc(100vh-14rem)] flex items-center justify-center">
+      <div className="w-full max-w-md space-y-4">
+        {queue.length > 0 && (
+          <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300 text-xs font-medium">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>
+                <strong>{queue.length}</strong> marcação(ões) aguardando conexão
+              </span>
             </div>
-          </Card>
-
-          {lastPunch && (
-            <Card
-              className={
-                lastPunch.isProvisional
-                  ? 'border-amber-300 dark:border-amber-900/60 bg-amber-50/40 dark:bg-amber-950/20'
-                  : 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/30 dark:bg-emerald-950/20'
-              }
+            <button
+              type="button"
+              onClick={handleSync}
+              disabled={isSyncing}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white transition cursor-pointer"
             >
-              <div
-                className={`flex items-center gap-2 font-bold text-sm mb-2 ${
-                  lastPunch.isProvisional
-                    ? 'text-amber-800 dark:text-amber-300'
-                    : 'text-emerald-700 dark:text-emerald-400'
-                }`}
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+              {isSyncing ? 'Enviando…' : 'Sincronizar'}
+            </button>
+          </div>
+        )}
+
+        {syncError && (
+          <div className="p-3 text-xs rounded-xl bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+            {syncError}
+          </div>
+        )}
+
+        <form
+          onSubmit={handlePunch}
+          className="rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 shadow-xl backdrop-blur-md p-7 sm:p-9 space-y-6"
+        >
+          {/* Data & Horário ao vivo */}
+          <div className="text-center space-y-1">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400 capitalize">
+              {time.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
+            </p>
+            <div className="font-mono text-6xl sm:text-7xl font-medium tracking-tight text-slate-900 dark:text-white tabular-nums">
+              {time.toLocaleTimeString('pt-BR')}
+            </div>
+          </div>
+
+          {/* Identificador (login) */}
+          <div>
+            <label htmlFor="ponto-login" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              Login
+            </label>
+            <div className="relative">
+              <AtSign className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                id="ponto-login"
+                type="email"
+                readOnly
+                value={user?.email ?? ''}
+                className="w-full rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 pl-10 pr-4 py-2.5 text-sm text-slate-700 dark:text-slate-200 cursor-not-allowed"
+              />
+            </div>
+          </div>
+
+          {/* Senha de confirmação */}
+          <div>
+            <label htmlFor="ponto-senha" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              Senha
+            </label>
+            <div className="relative">
+              <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                id="ponto-senha"
+                type={showPassword ? 'text' : 'password'}
+                required
+                autoFocus
+                autoComplete="current-password"
+                value={senha}
+                onChange={(e) => setSenha(e.target.value)}
+                placeholder="Confirme sua senha"
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 pl-10 pr-10 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#FF4800] focus:ring-2 focus:ring-[#FF4800]/15 transition"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label="Exibir ou ocultar senha"
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#FF4800] transition cursor-pointer"
               >
-                <CheckCircle2 className="w-4 h-4" />
-                {lastPunch.isProvisional
-                  ? 'Recibo Provisório Offline Gerado!'
-                  : 'Comprovante Oficial Portaria 671!'}
-              </div>
-              <div className="space-y-1 text-xs">
-                {lastPunch.nsr ? (
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">NSR Fiscal:</span>
-                    <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                      #{lastPunch.nsr}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Marcador Monotônico:</span>
-                    <span className="font-mono font-bold text-amber-700 dark:text-amber-300">
-                      {lastPunch.marcador}
-                    </span>
-                  </div>
-                )}
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Horário:</span>
-                  <span className="font-mono text-slate-800 dark:text-slate-200">{lastPunch.time}</span>
-                </div>
-                {lastPunch.hash && (
-                  <div className="mt-2 pt-2 border-t border-emerald-200 dark:border-emerald-900/40">
-                    <span className="text-slate-500 block mb-1">Hash SHA-256:</span>
-                    <span className="font-mono text-[10px] break-all text-slate-600 dark:text-slate-400 block bg-white/60 dark:bg-black/30 p-1.5 rounded-lg">
-                      {lastPunch.hash}
-                    </span>
-                  </div>
-                )}
-                {lastPunch.isProvisional && (
-                  <p className="text-[10px] text-amber-700 dark:text-amber-400 mt-2 italic">
-                    Conforme Art. 78 da Portaria 671, o NSR definitivo será atribuído após sincronização com o REP-P.
-                  </p>
-                )}
-              </div>
-            </Card>
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
+          {errorMessage && (
+            <div className="p-3 rounded-xl text-xs font-medium bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
           )}
-        </div>
+
+          {feedback && (
+            <div
+              role="status"
+              className={`p-3 rounded-xl text-xs font-semibold flex items-center gap-2 border ${
+                feedback.provisional
+                  ? 'bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-900/50'
+                  : 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900/50'
+              }`}
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{feedback.text}</span>
+            </div>
+          )}
+
+          {/* Ação principal */}
+          <button
+            type="submit"
+            disabled={loading || !senha}
+            className="w-full py-3.5 rounded-xl bg-[#FF4800] hover:bg-[#E03E00] disabled:opacity-60 text-white font-bold text-base shadow-lg shadow-[#FF4800]/25 transition flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Fingerprint className={`w-5 h-5 ${loading ? 'animate-pulse' : ''}`} />
+            {loading ? 'Registrando…' : 'Registrar'}
+          </button>
+        </form>
       </div>
     </div>
   );

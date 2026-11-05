@@ -1,17 +1,17 @@
 import { create } from 'zustand';
 
 export interface OfflinePunchPayload {
-  colaborador_id: number;
-  senha?: string;
+  colaborador_id: number | null;
+  senha: string;
   tipo_coletor: string;
   indicador_conexao: string;
   latitude: number | null;
   longitude: number | null;
   precisao_gps: number;
   foto_base64: string | null;
-  justificativa?: string;
+  justificativa?: string | null;
   idempotency_key: string;
-  marcador_monotonico: number;
+  marcador_monotonico: string;
   data_hora_marcacao: string;
   device_id: string;
 }
@@ -101,14 +101,14 @@ export const useOfflineQueueStore = create<OfflineQueueState>((set, get) => ({
         headers['Authorization'] = `Bearer ${authToken}`;
       }
 
-      // Envia em lote para a rota de sincronização offline
-      const res = await fetch('/api/ponto/sincronizar-offline', {
+      const res = await fetch('/api/ponto/sincronizar', {
         method: 'POST',
         headers,
         body: JSON.stringify({
-          pacote: currentQueue.map((item) => ({
+          batidas: currentQueue.map((item) => ({
             ...item,
-            indicador_conexao: '1', // Sincronização offline
+            marcador_monotonico: String(item.marcador_monotonico),
+            indicador_conexao: '1',
           })),
         }),
       });
@@ -121,7 +121,7 @@ export const useOfflineQueueStore = create<OfflineQueueState>((set, get) => ({
       }
 
       const data = await res.json();
-      const syncedCount = data.processados || currentQueue.length;
+      const syncedCount = data.total_sincronizado ?? data.processados ?? currentQueue.length;
 
       persistQueue([]);
       set({
