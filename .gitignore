@@ -8,6 +8,11 @@ venv/
 env/
 ENV/
 
+# Frontend build & dependencies
+frontend/node_modules/
+frontend/dist/
+frontend/.tmp/
+
 # Banco de dados local SQLite
 *.db
 *.sqlite3
