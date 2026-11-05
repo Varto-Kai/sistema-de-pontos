@@ -244,3 +244,4 @@ def test_vetor_fixo_assinatura_offline():
     dummy_secret = b"KAIROS_FIXED_TEST_SECRET_32BYTES!"[:32]
     sig_b64 = SecurityEngine.sign_offline_message(dummy_secret, canonical)
     assert SecurityEngine.verify_offline_signature(dummy_secret, canonical, sig_b64) is True
+

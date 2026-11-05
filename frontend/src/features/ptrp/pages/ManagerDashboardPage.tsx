@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Users, Clock, AlertTriangle, CheckCircle, XCircle, ShieldAlert, Check } from 'lucide-react';
+import { Users, Clock, AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
 import { apiClient } from '@/core/api/client';
 
 interface EscalaMembro {
@@ -41,7 +41,9 @@ interface AjusteItem {
   tipo_ajuste: string;
   data_ajuste: string;
   horario_ajuste?: string;
-  motivo: string;
+  justificativa?: string;
+  motivo_legal?: string;
+  motivo?: string;
   status: 'PENDENTE' | 'APROVADO' | 'REJEITADO';
   criado_em?: string;
 }
@@ -67,7 +69,7 @@ export const ManagerDashboardPage: React.FC = () => {
     mutationFn: (ajusteId: number) =>
       apiClient(`/api/ajustes/${ajusteId}/aprovar`, {
         method: 'POST',
-        body: JSON.stringify({ justificativa_gestor: 'Aprovado pelo gestor imediato.' }),
+        body: JSON.stringify({ justificativa: 'Aprovado pelo gestor imediato.' }),
       }),
     onSuccess: () => {
       setActionFeedback('Solicitação de ajuste aprovada com sucesso.');
@@ -84,7 +86,10 @@ export const ManagerDashboardPage: React.FC = () => {
     mutationFn: (ajusteId: number) =>
       apiClient(`/api/ajustes/${ajusteId}/rejeitar`, {
         method: 'POST',
-        body: JSON.stringify({ motivo_recusa: 'Horário incompatível com a apuração da jornada.' }),
+        body: JSON.stringify({
+          justificativa: 'Horário incompatível com a apuração da jornada.',
+          motivo: 'Inconsistência de escala',
+        }),
       }),
     onSuccess: () => {
       setActionFeedback('Solicitação de ajuste recusada.');
@@ -242,8 +247,11 @@ export const ManagerDashboardPage: React.FC = () => {
                     </td>
                     <td className="py-3.5 px-4 font-mono">{a.tipo_ajuste}</td>
                     <td className="py-3.5 px-4 font-mono text-slate-600 dark:text-slate-400">{a.data_ajuste}</td>
-                    <td className="py-3.5 px-4 text-slate-600 dark:text-slate-400 max-w-xs truncate" title={a.motivo}>
-                      {a.motivo}
+                    <td
+                      className="py-3.5 px-4 text-slate-600 dark:text-slate-400 max-w-xs truncate"
+                      title={a.justificativa || a.motivo_legal || a.motivo || ''}
+                    >
+                      {a.justificativa || a.motivo_legal || a.motivo || '-'}
                     </td>
                     <td className="py-3.5 px-4">
                       {a.status === 'PENDENTE' ? (

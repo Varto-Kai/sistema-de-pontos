@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Download, CheckCircle2, ShieldCheck, AlertCircle, Calendar, User, Clock, FileCheck } from 'lucide-react';
+import { CheckCircle2, ShieldCheck, AlertCircle, Calendar, User, Clock, FileCheck } from 'lucide-react';
 import { useAuthStore } from '@/core/auth/auth-store';
 import { apiClient } from '@/core/api/client';
 

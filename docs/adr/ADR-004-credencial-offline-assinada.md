@@ -19,3 +19,4 @@ Adotamos o padrão de **Credencial Offline Assinada com Derivação de Segredo I
 - **Segurança em Repouso:** Nenhuma senha trafega ou permanece gravada em `localStorage`.
 - **Não-Repúdio Garantido:** Cada batida offline é criptograficamente vinculada ao colaborador, ao dispositivo autorizado e aos dados da marcação (horário, marcador monotônico e idempotência).
 - **Isolamento de Sessão:** A fila de batidas é particionada por colaborador (`kairos_offline_queue:v2:{colaborador_id}`), impedindo sincronização cruzada após troca de usuário.
+

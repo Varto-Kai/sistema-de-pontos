@@ -14,3 +14,4 @@ export function getOrCreateDeviceId(): string {
     return 'browser-fallback-device';
   }
 }
+

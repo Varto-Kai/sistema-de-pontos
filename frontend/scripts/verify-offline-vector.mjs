@@ -67,3 +67,4 @@ testParity().catch((err) => {
   console.error('❌ Falha no teste de paridade:', err);
   process.exit(1);
 });
+

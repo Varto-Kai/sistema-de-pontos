@@ -171,3 +171,4 @@ export async function signOfflineMessage(key: CryptoKey, message: string): Promi
   const sig = await crypto.subtle.sign('HMAC', key, msgBytes);
   return bytesToBase64(new Uint8Array(sig));
 }
+
