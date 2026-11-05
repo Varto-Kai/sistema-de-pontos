@@ -42,7 +42,7 @@ Todo desenvolvimento no projeto obedece rigorosamente às 7 etapas do ciclo Spec
 | :--- | :--- | :--- |
 | **Backend & Runtime** | **Python 3.12 + FastAPI** | Suporte matemático e nativo para cálculos CLT complexos, strings/bytes posicionais do AFD 671 e validação estrita com Pydantic. |
 | **Persistência & DB** | **PostgreSQL (com SQLAlchemy / SQLite dev)** | Transações ACID estritas para NSR sequencial, suporte JSONB e particionamento mensal, com facilidade de testes locais via SQLite. |
-| **Frontend** | **Vanilla JS (ES6+) + Tailwind CSS** | Zero build step / node_modules, carregamento instantâneo (<100ms) servido diretamente pelo FastAPI e layout fluido full-width. |
+| **Frontend** | **Vite + React 19 + TypeScript + Tailwind CSS** | Arquitetura modular por domínios (Feature-Based), tipagem estática ponta a ponta com Pydantic, TanStack Query, Zustand para estado local/offline e bundling otimizado via Vite servido pelo FastAPI. |
 | **Segurança & Auth** | **JWT (HS256) + PBKDF2-HMAC-SHA256** | Autenticação stateless com separação estrita de claims e expiração curta de tokens. |
 
 ---

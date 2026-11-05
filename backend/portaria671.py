@@ -35,6 +35,27 @@ class Portaria671AFD:
         return hashlib.sha256(payload.encode('utf-8')).hexdigest()
 
     @staticmethod
+    def calcular_hash_anexo_v_oficial(
+        nsr: int,
+        data_hora_marcacao_iso: str,
+        cpf: str,
+        data_hora_gravacao_iso: str,
+        tipo_coletor: str,
+        indicador_conexao: str
+    ) -> str:
+        """
+        Calcula o hash SHA-256 oficial estrito do Anexo V da Portaria MTP nº 671/2021:
+        Hash = SHA256(posições 001 a 073 do Registro Tipo 7: NSR_9d + '7' + DH_Marcacao_24c + CPF_12c + DH_Gravacao_24c + Coletor_2c + Conexao_1c)
+        Utilizado para verificação de conformidade fiscal pura pelo auditor do Ministério do Trabalho.
+        """
+        nsr_str = f"{nsr:09d}"
+        cpf_clean = "".join([c for c in cpf if c.isdigit()]).zfill(12)
+        tipo_coletor_str = f"{int(tipo_coletor):02d}"
+        conexao_str = str(indicador_conexao)
+        payload = f"{nsr_str}7{data_hora_marcacao_iso[:24]:<24}{cpf_clean:<12}{data_hora_gravacao_iso[:24]:<24}{tipo_coletor_str}{conexao_str}"
+        return hashlib.sha256(payload.encode('utf-8')).hexdigest()
+
+    @staticmethod
     def formatar_linha_tipo_7(
         nsr: int,
         data_hora_marcacao_iso: str,

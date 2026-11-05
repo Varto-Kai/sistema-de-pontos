@@ -7,8 +7,17 @@ from sqlalchemy.orm import sessionmaker, declarative_base
 
 # Configuração de Banco de Dados (ADR-001: PostgreSQL 18 via SQLAlchemy com fallback SQLite)
 DEFAULT_PG_URL = "postgresql+psycopg2://postgres:silentenemy@localhost:5432/kairos_ponto"
-DATABASE_URL = os.environ.get("DATABASE_URL", DEFAULT_PG_URL)
+DATABASE_URL = os.environ.get("DATABASE_URL")
 DB_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "pontos.db")
+
+if not DATABASE_URL:
+    try:
+        test_eng = create_engine(DEFAULT_PG_URL, connect_args={"connect_timeout": 1})
+        with test_eng.connect():
+            pass
+        DATABASE_URL = DEFAULT_PG_URL
+    except Exception:
+        DATABASE_URL = f"sqlite:///{DB_PATH}"
 
 IS_POSTGRES = DATABASE_URL.startswith("postgresql")
 

@@ -48,7 +48,10 @@ app.include_router(rep_p.router)
 app.include_router(ptrp.router)
 app.include_router(fiscal.router)
 
-# Servir Frontend Estático (Camada Frameworks & Drivers)
+# Servir Frontend Estático (Camada Frameworks & Drivers - ADR-001)
+# Prioriza frontend/dist (compilação otimizada Vite/React); fallback para frontend
+frontend_dist = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend", "dist")
 frontend_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend")
-if os.path.exists(frontend_dir):
-    app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="frontend")
+static_dir = frontend_dist if os.path.exists(frontend_dist) else frontend_dir
+if os.path.exists(static_dir):
+    app.mount("/", StaticFiles(directory=static_dir, html=True), name="frontend")
