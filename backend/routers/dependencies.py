@@ -73,3 +73,4 @@ def require_role(allowed_roles: List[str]):
     def role_checker(user: dict = Depends(get_current_user)):
         return verificar_permissao_rbac(user=user, allowed_roles=allowed_roles)
     return role_checker
+

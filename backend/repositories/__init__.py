@@ -13,3 +13,4 @@ __all__ = [
     "SqlPtrpRepository",
     "SqlFiscalRepository",
 ]
+

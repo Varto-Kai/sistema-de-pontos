@@ -49,3 +49,4 @@ class UnprocessableDomainError(DomainError):
 class RateLimitExceededError(DomainError):
     """Excesso de tentativas de autenticação (HTTP 429)."""
     status_code = 429
+

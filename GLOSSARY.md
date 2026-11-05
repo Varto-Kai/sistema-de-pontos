@@ -45,3 +45,4 @@ _Avoid_: Relatório fiscal de tratamento
 **Colaborador Isento (Art. 62 CLT)**:
 Profissional dispensado de controle formal de jornada (cargo de confiança ou atividade externa incompatível), para o qual não se coletam coordenadas geográficas nem se apuram atrasos ou horas extras.
 _Avoid_: Funcionário sem ponto, usuário livre
+

@@ -155,3 +155,4 @@ class FiscalRepositoryPort(Protocol):
         detalhes: Optional[str] = None,
         ip_origem: str = "127.0.0.1"
     ) -> None: ...
+

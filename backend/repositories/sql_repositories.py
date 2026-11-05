@@ -922,3 +922,4 @@ class SqlFiscalRepository:
             detalhes=detalhes,
             ip_origem=ip_origem
         )
+
