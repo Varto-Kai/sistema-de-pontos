@@ -2,25 +2,19 @@
 # -*- coding: utf-8 -*-
 """
 Utilitário de Reset para Estado Limpo de Fábrica (Pristine Test State)
-Kairós / Tangerino Core — Conformidade Portaria MTP nº 671/2021 & LGPD
-
-Remove todas as marcações, ajustes, espelhos, competências e logs de auditoria,
-resetando o sequenciador NSR para #1 e mantendo apenas os cadastros base.
+Kairós / Tangerino Core — Conformidade Portaria MTP nº 671/2021 & LGPD (PostgreSQL 18 + SQLAlchemy / SQLite)
 """
 
 from datetime import datetime
-from backend.database import get_connection, init_db, DB_PATH
-from backend.security import SecurityEngine
+from backend.database import get_connection, init_db, DB_PATH, IS_POSTGRES, DATABASE_URL
 
 
 def reset_ambiente():
-    # 1. Garante schema e cadastros iniciais
     init_db()
 
     conn = get_connection()
     cursor = conn.cursor()
 
-    # 2. Apaga todos os registros transacionais gerados em testes
     tabelas_transacionais = [
         "marcacoes",
         "ajustes",
@@ -29,25 +23,18 @@ def reset_ambiente():
         "auditoria_lgpd",
         "termos_consentimento_lgpd",
     ]
+    tabelas_base = ["rubricas_folha", "usuarios", "colaboradores", "empresas"]
 
-    for tabela in tabelas_transacionais:
-        cursor.execute(f"DELETE FROM {tabela};")
-
-    # 3. Reseta contadores de autoincremento (sqlite_sequence) para que o próximo registro/NSR inicie em #1
-    placeholders = ",".join("?" for _ in tabelas_transacionais)
-    cursor.execute(
-        f"DELETE FROM sqlite_sequence WHERE name IN ({placeholders});",
-        tabelas_transacionais,
-    )
-
-    # 4. Garante que existam exatamente os cadastros base limpos (1 Empresa, 3 Colaboradores, 4 Usuários, 7 Rubricas)
-    cursor.execute("DELETE FROM rubricas_folha;")
-    cursor.execute("DELETE FROM usuarios;")
-    cursor.execute("DELETE FROM colaboradores;")
-    cursor.execute("DELETE FROM empresas;")
-    cursor.execute(
-        "DELETE FROM sqlite_sequence WHERE name IN ('empresas', 'colaboradores', 'usuarios', 'rubricas_folha');"
-    )
+    if IS_POSTGRES:
+        todas = ", ".join(tabelas_transacionais + tabelas_base)
+        cursor.execute(f"TRUNCATE TABLE {todas} RESTART IDENTITY CASCADE;")
+    else:
+        for tabela in tabelas_transacionais + tabelas_base:
+            cursor.execute(f"DELETE FROM {tabela};")
+        try:
+            cursor.execute("DELETE FROM sqlite_sequence;")
+        except Exception:
+            pass
 
     conn.commit()
     conn.close()
@@ -75,14 +62,8 @@ def reset_ambiente():
         WHERE email = 'carlos@tangerino.com.br';
         """
     )
-
     conn.commit()
 
-    # 5. Compacta o banco de dados SQLite (VACUUM precisa rodar fora de transação ativa)
-    conn.isolation_level = None
-    conn.execute("VACUUM;")
-
-    # 6. Coleta contagens finais para confirmação
     todas_tabelas = [
         "empresas",
         "colaboradores",
@@ -102,10 +83,12 @@ def reset_ambiente():
 
     conn.close()
 
+    alvo_str = "PostgreSQL 18 (kairos_ponto via SQLAlchemy)" if IS_POSTGRES else DB_PATH
+
     print("=" * 68)
     print("  KAIROS - AMBIENTE RESETADO PARA ESTADO LIMPO DE FABRICA (PRISTINE)")
     print("=" * 68)
-    print(f"  Arquivo do Banco : {DB_PATH}")
+    print(f"  Banco de Dados   : {alvo_str}")
     print("  Proximo NSR      : #000000001 (Sequencia zerada)")
     print("-" * 68)
     print("  [TABELAS TRANSACIONAIS (ZERADAS)]")
@@ -115,12 +98,6 @@ def reset_ambiente():
     print("  [CADASTROS BASE (ATIVOS)]")
     for t in ["empresas", "colaboradores", "usuarios", "rubricas_folha"]:
         print(f"    - {t:<26}: {contagens[t]}")
-    print("-" * 68)
-    print("  [CREDENCIAIS PRONTAS PARA USO]")
-    print("    * Colaborador (5x2)   : colaborador@tangerino.com.br / colab123  (Victor Lacerda)")
-    print("    * Colaborador (12x36) : carlos@tangerino.com.br      / carlos123 (Carlos Rocha)")
-    print("    * Gestor RH / DP      : gestor@tangerino.com.br      / gestor123 (Mariana Costa)")
-    print("    * Admin / Auditoria   : admin@tangerino.com.br       / admin123  (Super Admin)")
     print("=" * 68)
 
 

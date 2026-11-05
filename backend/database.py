@@ -1,78 +1,227 @@
-import sqlite3
 import os
+import re
+import sqlite3
 from datetime import datetime
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import sessionmaker, declarative_base
 
+# Configuração de Banco de Dados (ADR-001: PostgreSQL 18 via SQLAlchemy com fallback SQLite)
+DEFAULT_PG_URL = "postgresql+psycopg2://postgres:silentenemy@localhost:5432/kairos_ponto"
+DATABASE_URL = os.environ.get("DATABASE_URL", DEFAULT_PG_URL)
 DB_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "pontos.db")
 
+IS_POSTGRES = DATABASE_URL.startswith("postgresql")
+
+engine = create_engine(
+    DATABASE_URL,
+    pool_pre_ping=True,
+    future=True
+)
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+Base = declarative_base()
+
+
+class DictRow(dict):
+    """
+    Linha híbrida compatível com sqlite3.Row e dict:
+    Permite acesso por chave (`row['id']`), por índice (`row[0]`), `.keys()` e `dict(row)`.
+    """
+    def __init__(self, columns, values):
+        super().__init__(zip(columns, values))
+        self._values = tuple(values)
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return self._values[key]
+        return super().__getitem__(key)
+
+
+class SQLAlchemyCompatCursor:
+    """
+    Cursor DB-API sobre conexão SQLAlchemy (PostgreSQL 18 / SQLite) que preserva
+    compatibilidade total com queries parametrizadas, transações explícitas e lastrowid.
+    """
+    def __init__(self, raw_conn, is_postgres: bool):
+        self._raw_conn = raw_conn
+        self._cur = raw_conn.cursor()
+        self._is_postgres = is_postgres
+        self.lastrowid = None
+
+    def _translate_sql(self, sql: str) -> tuple[str, bool]:
+        s = sql.strip()
+        if not self._is_postgres:
+            return s, False
+
+        # Traduzir lock transacional atômico do SQLite para lock exclusivo de tabela no PostgreSQL
+        if s.upper().startswith("BEGIN IMMEDIATE"):
+            return "LOCK TABLE marcacoes IN SHARE ROW EXCLUSIVE MODE", False
+
+        # Traduzir INSERT OR IGNORE para ON CONFLICT DO NOTHING no PostgreSQL
+        is_ignore = False
+        if re.match(r"^INSERT\s+OR\s+IGNORE\s+INTO", s, flags=re.IGNORECASE):
+            s = re.sub(r"^INSERT\s+OR\s+IGNORE\s+INTO", "INSERT INTO", s, flags=re.IGNORECASE)
+            s = s.rstrip(";") + " ON CONFLICT DO NOTHING"
+            is_ignore = True
+
+        # Garantir ordenação determinística por PK quando LIMIT 1 é usado sem ORDER BY no PostgreSQL (MVCC heap)
+        if re.search(r"\bFROM\s+(colaboradores|empresas|usuarios)\s+LIMIT\s+1\b", s, flags=re.IGNORECASE) and "ORDER BY" not in s.upper():
+            s = re.sub(r"\bLIMIT\s+1\b", "ORDER BY id ASC LIMIT 1", s, flags=re.IGNORECASE)
+
+        # Substituir placeholders '?' por '%s' para psycopg2
+        s = s.replace("?", "%s")
+
+        # Adicionar RETURNING id em INSERTs simples para popular lastrowid no PostgreSQL
+        needs_returning = False
+        if (
+            re.match(r"^INSERT\s+INTO\s+\w+", s, flags=re.IGNORECASE)
+            and not is_ignore
+            and "RETURNING " not in s.upper()
+            and "ON CONFLICT" not in s.upper()
+        ):
+            s = s.rstrip(";") + " RETURNING id"
+            needs_returning = True
+
+        return s, needs_returning
+
+    def execute(self, sql: str, params: tuple | list = None):
+        translated_sql, needs_returning = self._translate_sql(sql)
+        if params is not None:
+            self._cur.execute(translated_sql, tuple(params))
+        else:
+            self._cur.execute(translated_sql)
+
+        if needs_returning:
+            row = self._cur.fetchone()
+            self.lastrowid = row[0] if row else None
+        else:
+            self.lastrowid = getattr(self._cur, "lastrowid", None)
+        return self
+
+    def fetchone(self):
+        row = self._cur.fetchone()
+        if row is None:
+            return None
+        if isinstance(row, sqlite3.Row):
+            return row
+        cols = [col[0] for col in self._cur.description] if self._cur.description else []
+        return DictRow(cols, row)
+
+    def fetchall(self):
+        rows = self._cur.fetchall()
+        if not rows:
+            return []
+        if isinstance(rows[0], sqlite3.Row):
+            return rows
+        cols = [col[0] for col in self._cur.description] if self._cur.description else []
+        return [DictRow(cols, r) for r in rows]
+
+    def close(self):
+        self._cur.close()
+
+
+class SQLAlchemyCompatConnection:
+    """
+    Conexão gerenciada pelo pool do SQLAlchemy para PostgreSQL 18 (ou SQLite).
+    """
+    def __init__(self, sa_pool_conn, is_postgres: bool):
+        self._sa_pool_conn = sa_pool_conn
+        self._is_postgres = is_postgres
+        self.row_factory = None
+
+    def cursor(self):
+        return SQLAlchemyCompatCursor(self._sa_pool_conn, self._is_postgres)
+
+    def commit(self):
+        self._sa_pool_conn.commit()
+
+    def rollback(self):
+        self._sa_pool_conn.rollback()
+
+    def close(self):
+        self._sa_pool_conn.close()
+
+
 def get_connection():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+    """
+    Obtém uma conexão transacional via SQLAlchemy Engine conectada ao PostgreSQL 18
+    (ou SQLite se DATABASE_URL apontar para sqlite://).
+    """
+    if IS_POSTGRES:
+        raw_conn = engine.raw_connection()
+        return SQLAlchemyCompatConnection(raw_conn, is_postgres=True)
+    else:
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        return conn
+
 
 def init_db():
     conn = get_connection()
     cursor = conn.cursor()
 
-    # Tabela de Empresas
-    cursor.execute("""
+    pk_type = "SERIAL PRIMARY KEY" if IS_POSTGRES else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    real_type = "DOUBLE PRECISION" if IS_POSTGRES else "REAL"
+
+    # Tabela da Empresa (Empregador - Registro Tipo 1 AFD)
+    cursor.execute(f"""
     CREATE TABLE IF NOT EXISTS empresas (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id {pk_type},
         razao_social TEXT NOT NULL,
         cnpj TEXT NOT NULL UNIQUE,
         cnae TEXT,
-        local_trabalho TEXT NOT NULL,
-        lat_sede REAL,
-        lng_sede REAL,
-        raio_tolerancia_metros REAL DEFAULT 200.0
+        local_trabalho TEXT,
+        lat_sede {real_type},
+        lng_sede {real_type},
+        raio_tolerancia_metros {real_type} DEFAULT 200.0
     );
     """)
 
-    # Tabela de Colaboradores (inclui gestor_id para RBAC hierárquico)
-    cursor.execute("""
+    # Tabela de Colaboradores e Escalas Contratuais
+    cursor.execute(f"""
     CREATE TABLE IF NOT EXISTS colaboradores (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id {pk_type},
         empresa_id INTEGER NOT NULL,
-        gestor_id INTEGER, -- Supervisor direto
+        gestor_id INTEGER,
         nome TEXT NOT NULL,
         cpf TEXT NOT NULL UNIQUE,
         pis TEXT,
-        matricula TEXT NOT NULL,
+        matricula TEXT NOT NULL UNIQUE,
         cargo TEXT NOT NULL,
         departamento TEXT NOT NULL,
-        escala_tipo TEXT DEFAULT '5x2', -- 5x2, 6x1, 12x36
-        jornada_diaria_minutos INTEGER DEFAULT 480, -- 8 horas
+        escala_tipo TEXT DEFAULT '5x2',
+        jornada_diaria_minutos INTEGER DEFAULT 480,
         horario_entrada TEXT DEFAULT '08:00',
         horario_saida_intervalo TEXT DEFAULT '12:00',
         horario_retorno_intervalo TEXT DEFAULT '13:00',
         horario_saida TEXT DEFAULT '17:00',
-        isento_ponto BOOLEAN DEFAULT 0,
-        banco_horas_ativo BOOLEAN DEFAULT 1,
+        tolerancia_diaria_minutos INTEGER DEFAULT 10,
+        banco_horas_ativo INTEGER DEFAULT 1,
         saldo_banco_minutos INTEGER DEFAULT 0,
-        FOREIGN KEY(empresa_id) REFERENCES empresas(id),
-        FOREIGN KEY(gestor_id) REFERENCES colaboradores(id)
+        isento_ponto INTEGER DEFAULT 0,
+        FOREIGN KEY(empresa_id) REFERENCES empresas(id)
     );
     """)
 
-    # Tabela de Usuários e Credenciais (RBAC & LGPD)
-    cursor.execute("""
+    # Tabela de Usuários e Credenciais (RBAC & Autenticação)
+    cursor.execute(f"""
     CREATE TABLE IF NOT EXISTS usuarios (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id {pk_type},
         colaborador_id INTEGER UNIQUE,
         email TEXT NOT NULL UNIQUE,
         senha_hash TEXT NOT NULL,
-        role TEXT NOT NULL CHECK(role IN ('admin', 'gestor', 'colaborador')),
-        termo_lgpd_aceito BOOLEAN DEFAULT 0,
+        role TEXT NOT NULL,
+        ativo INTEGER DEFAULT 1,
+        termo_lgpd_aceito INTEGER DEFAULT 0,
         termo_lgpd_data TEXT,
-        ativo BOOLEAN DEFAULT 1,
         criado_em TEXT NOT NULL,
         FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id)
     );
     """)
 
-    # Tabela de Termos de Consentimento e Privacidade (LGPD)
-    cursor.execute("""
+    # Tabela de Logs de Consentimento LGPD (Auditoria Legal)
+    cursor.execute(f"""
     CREATE TABLE IF NOT EXISTS termos_consentimento_lgpd (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id {pk_type},
         usuario_id INTEGER NOT NULL,
         versao_termo TEXT NOT NULL,
         conteudo_resumo TEXT NOT NULL,
@@ -82,100 +231,97 @@ def init_db():
     );
     """)
 
-    # Tabela de Marcações Brutas (AFD - Portaria 671 REP-P)
-    cursor.execute("""
+    # Tabela de Marcações Brutas (REP-P - Imutável com NSR e Hash SHA-256 encadeado)
+    cursor.execute(f"""
     CREATE TABLE IF NOT EXISTS marcacoes (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        nsr INTEGER NOT NULL UNIQUE, -- Número Sequencial de Registro (crescente)
+        id {pk_type},
+        nsr INTEGER NOT NULL UNIQUE,
         colaborador_id INTEGER NOT NULL,
         cpf TEXT NOT NULL,
-        data_hora_marcacao TEXT NOT NULL, -- ISO-8601 ex: 2026-11-03T08:00:00-03:00
+        data_hora_marcacao TEXT NOT NULL,
         data_hora_gravacao TEXT NOT NULL,
-        tipo_coletor TEXT NOT NULL, -- 01: Mobile, 02: Browser, 03: Desktop, 04: REP Físico, 05: Totem
-        indicador_conexao TEXT NOT NULL DEFAULT '0', -- 0: Online, 1: Offline sincronizado
-        latitude REAL,
-        longitude REAL,
-        precisao_gps REAL,
-        distancia_sede_metros REAL,
+        tipo_coletor TEXT NOT NULL,
+        indicador_conexao TEXT NOT NULL,
+        latitude {real_type},
+        longitude {real_type},
+        precisao_gps {real_type},
+        distancia_sede_metros {real_type},
         foto_base64 TEXT,
-        reconhecimento_facial_score REAL,
-        hash_sha256 TEXT NOT NULL, -- Hash encadeado com registro anterior
+        reconhecimento_facial_score {real_type},
+        hash_sha256 TEXT NOT NULL,
         hash_anterior TEXT NOT NULL,
-        device_id TEXT,
         idempotency_key TEXT,
-        alerta_auditoria TEXT, -- Ex: 'DESVIO_RELOGIO_DETECTADO', 'FORA_GEOFENCE'
-        marcador_monotonico TEXT, -- Marcador de tempo monotônico ou contador do dispositivo offline
-        desconsiderada BOOLEAN DEFAULT 0,
+        alerta_auditoria TEXT,
+        marcador_monotonico TEXT,
+        device_id TEXT,
+        desconsiderada INTEGER DEFAULT 0,
         motivo_desconsideracao TEXT,
         FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id)
     );
     """)
 
-    # Tabela de Ajustes / Justificativas do Gestor (PTRP)
-    cursor.execute("""
+    # Tabela de Ajustes e Tratamento de Ponto (PTRP - Separado da marcação original conforme Portaria 671)
+    cursor.execute(f"""
     CREATE TABLE IF NOT EXISTS ajustes (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id {pk_type},
         colaborador_id INTEGER NOT NULL,
-        data_ajuste TEXT NOT NULL, -- AAAA-MM-DD
-        hora_ajuste TEXT NOT NULL, -- HH:MM
-        tipo_ajuste TEXT NOT NULL, -- 'INCLUSAO_PONTO', 'ABONO_ATESTADO', 'DESCONSIDERAR_PONTO'
+        data_ajuste TEXT NOT NULL,
+        hora_ajuste TEXT NOT NULL DEFAULT '00:00',
+        tipo_ajuste TEXT NOT NULL,
         marcacao_id INTEGER,
         justificativa TEXT NOT NULL,
-        motivo_legal TEXT, -- Falta Justificada, Artigo 473 CLT, Atestado Médico CID
+        motivo_legal TEXT DEFAULT 'Artigo 473 CLT / Solicitação de Ajuste',
         anexo_nome TEXT,
-        status TEXT DEFAULT 'APROVADO', -- PENDENTE, APROVADO, REJEITADO
+        status TEXT DEFAULT 'PENDENTE',
         aprovado_por TEXT,
         aprovador_usuario_id INTEGER,
+        justificativa_decisao TEXT,
         data_aprovacao TEXT,
-        FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id),
-        FOREIGN KEY(marcacao_id) REFERENCES marcacoes(id),
-        FOREIGN KEY(aprovador_usuario_id) REFERENCES usuarios(id)
-    );
-    """)
-
-    # Tabela de Espelho de Ponto Fechado Mensal
-    cursor.execute("""
-    CREATE TABLE IF NOT EXISTS espelho_mensal (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        colaborador_id INTEGER NOT NULL,
-        mes_ano TEXT NOT NULL, -- '2026-11'
-        versao INTEGER DEFAULT 1,
-        total_trabalhado_minutos INTEGER DEFAULT 0,
-        total_previsto_minutos INTEGER DEFAULT 0,
-        horas_extras_50_minutos INTEGER DEFAULT 0,
-        horas_extras_100_minutos INTEGER DEFAULT 0,
-        adicional_noturno_minutos INTEGER DEFAULT 0,
-        atrasos_minutos INTEGER DEFAULT 0,
-        faltas_dias INTEGER DEFAULT 0,
-        saldo_banco_periodo_minutos INTEGER DEFAULT 0,
-        assinado_colaborador BOOLEAN DEFAULT 0,
-        data_assinatura TEXT,
-        ip_assinatura TEXT,
-        hash_integridade_espelho TEXT,
-        status TEXT DEFAULT 'ABERTO', -- ABERTO, FECHADO, ENVIADO_FOLHA
         FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id)
     );
     """)
 
-    # Tabela de Competências Mensais (Ciclo de Vida e Versionamento Imutável)
-    cursor.execute("""
+    # Tabela de Fechamento e Assinatura Eletrônica do Espelho Mensal
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS espelho_mensal (
+        id {pk_type},
+        colaborador_id INTEGER NOT NULL,
+        mes_ano TEXT NOT NULL,
+        versao INTEGER DEFAULT 1,
+        total_horas_trabalhadas TEXT,
+        total_horas_extras_50 TEXT,
+        total_horas_extras_100 TEXT,
+        total_adicional_noturno TEXT,
+        saldo_mes_minutos INTEGER DEFAULT 0,
+        assinado_colaborador INTEGER DEFAULT 0,
+        data_assinatura TEXT,
+        ip_assinatura TEXT,
+        hash_integridade_espelho TEXT,
+        status TEXT DEFAULT 'ABERTO',
+        FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id)
+    );
+    """)
+
+    # Tabela de Competências (Ciclo de Vida Mensal: ABERTO -> FECHADO -> Reabertura com Versionamento)
+    cursor.execute(f"""
     CREATE TABLE IF NOT EXISTS competencias (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        mes_ano TEXT NOT NULL UNIQUE, -- '2026-11'
-        status TEXT NOT NULL DEFAULT 'ABERTO', -- 'ABERTO', 'FECHADO'
-        versao_atual INTEGER DEFAULT 1,
-        fechado_em TEXT,
+        id {pk_type},
+        empresa_id INTEGER NOT NULL DEFAULT 1,
+        mes_ano TEXT NOT NULL UNIQUE,
+        status TEXT NOT NULL DEFAULT 'ABERTO',
+        versao_atual INTEGER NOT NULL DEFAULT 1,
         fechado_por TEXT,
-        reaberto_em TEXT,
+        fechado_em TEXT,
         reaberto_por TEXT,
+        reaberto_em TEXT,
         motivo_reabertura TEXT
     );
     """)
 
     # Tabela de Auditoria LGPD e Fiscal (FR-025 / Seção 7)
-    cursor.execute("""
+    cursor.execute(f"""
     CREATE TABLE IF NOT EXISTS auditoria_lgpd (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id {pk_type},
         usuario_id INTEGER,
         acao TEXT NOT NULL,
         tipo_recurso TEXT NOT NULL,
@@ -188,71 +334,16 @@ def init_db():
     """)
 
     # Tabela de Rubricas de Folha de Pagamento (FR-024 / H7)
-    cursor.execute("""
+    cursor.execute(f"""
     CREATE TABLE IF NOT EXISTS rubricas_folha (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id {pk_type},
         empresa_id INTEGER NOT NULL,
-        tipo_evento TEXT NOT NULL, -- 'HORAS_NORMAIS', 'HORAS_EXTRAS_50', 'HORAS_EXTRAS_100', 'ADICIONAL_NOTURNO', 'ATRASOS', 'FALTAS', 'BANCO_HORAS'
+        tipo_evento TEXT NOT NULL,
         codigo_rubrica TEXT NOT NULL,
         descricao TEXT NOT NULL,
         FOREIGN KEY(empresa_id) REFERENCES empresas(id)
     );
     """)
-
-    cursor.execute("""
-    CREATE VIEW IF NOT EXISTS auditoria_acesso_lgpd AS SELECT * FROM auditoria_lgpd;
-    """)
-
-    # Migrações caso colunas não existam em tabelas legadas
-    try:
-        cursor.execute("ALTER TABLE colaboradores ADD COLUMN gestor_id INTEGER")
-    except sqlite3.OperationalError:
-        pass
-
-    try:
-        cursor.execute("ALTER TABLE colaboradores ADD COLUMN isento_ponto BOOLEAN DEFAULT 0")
-    except sqlite3.OperationalError:
-        pass
-
-    try:
-        cursor.execute("ALTER TABLE marcacoes ADD COLUMN device_id TEXT")
-    except sqlite3.OperationalError:
-        pass
-
-    try:
-        cursor.execute("ALTER TABLE marcacoes ADD COLUMN alerta_auditoria TEXT")
-    except sqlite3.OperationalError:
-        pass
-
-    try:
-        cursor.execute("ALTER TABLE marcacoes ADD COLUMN idempotency_key TEXT")
-    except sqlite3.OperationalError:
-        pass
-
-    try:
-        cursor.execute("ALTER TABLE marcacoes ADD COLUMN marcador_monotonico TEXT")
-    except sqlite3.OperationalError:
-        pass
-
-    try:
-        cursor.execute("ALTER TABLE ajustes ADD COLUMN aprovador_usuario_id INTEGER")
-    except sqlite3.OperationalError:
-        pass
-
-    try:
-        cursor.execute("ALTER TABLE ajustes ADD COLUMN justificativa_decisao TEXT")
-    except sqlite3.OperationalError:
-        pass
-
-    try:
-        cursor.execute("ALTER TABLE espelho_mensal ADD COLUMN versao INTEGER DEFAULT 1")
-    except sqlite3.OperationalError:
-        pass
-
-    try:
-        cursor.execute("ALTER TABLE espelho_mensal ADD COLUMN ip_assinatura TEXT")
-    except sqlite3.OperationalError:
-        pass
 
     # Inserir dados padrão caso o banco esteja vazio
     cursor.execute("SELECT COUNT(*) as count FROM empresas")
@@ -275,25 +366,21 @@ def init_db():
     cursor.execute("SELECT COUNT(*) as count FROM usuarios")
     if cursor.fetchone()["count"] == 0:
         now_iso = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        # 1. Admin
         cursor.execute("""
         INSERT INTO usuarios (colaborador_id, email, senha_hash, role, termo_lgpd_aceito, termo_lgpd_data, criado_em)
         VALUES (NULL, 'admin@tangerino.com.br', ?, 'admin', 1, ?, ?)
         """, (SecurityEngine.hash_password("admin123"), now_iso, now_iso))
 
-        # 2. Gestor (Mariana Costa - ID 2)
         cursor.execute("""
         INSERT INTO usuarios (colaborador_id, email, senha_hash, role, termo_lgpd_aceito, termo_lgpd_data, criado_em)
         VALUES (2, 'gestor@tangerino.com.br', ?, 'gestor', 1, ?, ?)
         """, (SecurityEngine.hash_password("gestor123"), now_iso, now_iso))
 
-        # 3. Colaborador (Victor Lacerda - ID 1)
         cursor.execute("""
         INSERT INTO usuarios (colaborador_id, email, senha_hash, role, termo_lgpd_aceito, termo_lgpd_data, criado_em)
         VALUES (1, 'colaborador@tangerino.com.br', ?, 'colaborador', 1, ?, ?)
         """, (SecurityEngine.hash_password("colab123"), now_iso, now_iso))
 
-        # 4. Colaborador 2 (Carlos Rocha - ID 3)
         cursor.execute("""
         INSERT INTO usuarios (colaborador_id, email, senha_hash, role, termo_lgpd_aceito, termo_lgpd_data, criado_em)
         VALUES (3, 'carlos@tangerino.com.br', ?, 'colaborador', 0, NULL, ?)
@@ -317,6 +404,7 @@ def init_db():
     conn.commit()
     conn.close()
 
+
 if __name__ == "__main__":
     init_db()
-    print("Banco de dados atualizado com segurança RBAC e LGPD!")
+    print(f"Banco de dados inicializado com sucesso via SQLAlchemy ({'PostgreSQL 18' if IS_POSTGRES else 'SQLite'})!")

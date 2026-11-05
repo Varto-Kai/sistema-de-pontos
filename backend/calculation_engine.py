@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, time
+from datetime import datetime, timedelta, time, timezone
 import math
 
 class CalculationEngine:
@@ -11,17 +11,20 @@ class CalculationEngine:
     TOLERANCIA_BATIDA_MINUTOS = 5
     FATOR_HORA_NOTURNA = 60.0 / 52.5 # ~1.142857 (Art. 73 § 1º da CLT)
     LIMITE_HE_DIARIA_MINUTOS = 120 # 2 horas diárias (Art. 59 CLT)
+    FUSO_ESTABELECIMENTO = timezone(timedelta(hours=-3))
 
     @staticmethod
     def parse_iso_datetime(dt_str: str) -> datetime:
-        """Suporta ISO com ou sem fuso horário."""
-        clean = dt_str.replace("Z", "+00:00")
-        if "+" in clean:
-            clean = clean.split("+")[0]
-        elif clean.count("-") > 2:
-            parts = clean.rsplit("-", 1)
-            clean = parts[0]
-        return datetime.fromisoformat(clean)
+        """
+        Suporta ISO com ou sem fuso horário.
+        Se contiver offset explícito (Z, +00:00, -04:00, etc.), normaliza para o fuso
+        do estabelecimento (-03:00) e retorna datetime naive local para cálculos consistentes.
+        """
+        raw = dt_str.strip().replace("Z", "+00:00")
+        dt = datetime.fromisoformat(raw)
+        if dt.tzinfo is not None:
+            dt = dt.astimezone(CalculationEngine.FUSO_ESTABELECIMENTO).replace(tzinfo=None)
+        return dt
 
     @staticmethod
     def minutos_entre(dt_inicio: datetime, dt_fim: datetime) -> int:
@@ -207,8 +210,9 @@ class CalculationEngine:
         )
 
         inconsistencias = []
-        if len(batidas_dts) % 2 != 0:
-            inconsistencias.append("Número ímpar de batidas (possível esquecimento de registro)")
+        marcacao_impar = (len(batidas_dts) % 2 != 0)
+        if marcacao_impar:
+            inconsistencias.append("MARCACAO_IMPAR: Número ímpar de batidas (possível esquecimento de registro)")
 
         # Obter horários previstos da escala
         horarios_previstos = CalculationEngine.obter_horarios_previstos(colaborador, data_str)
@@ -278,7 +282,7 @@ class CalculationEngine:
         tolerancia_diaria = colaborador.get("tolerancia_diaria_minutos", CalculationEngine.TOLERANCIA_MAX_DIARIA_MINUTOS)
 
         desvios = []
-        if len(horarios_previstos) > 0 and len(batidas_dts) > 0 and len(batidas_dts) % 2 == 0:
+        if len(horarios_previstos) > 0 and len(batidas_dts) > 0 and not marcacao_impar:
             if len(batidas_dts) == len(horarios_previstos):
                 for b_dt, p_dt in zip(batidas_dts, horarios_previstos):
                     desvios.append(CalculationEngine.minutos_entre(p_dt, b_dt))
@@ -288,7 +292,7 @@ class CalculationEngine:
                 desvios.append(CalculationEngine.minutos_entre(horarios_previstos[-1], batidas_dts[1]))
             else:
                 desvios.append(minutos_trabalhados - jornada_prevista_minutos)
-        elif len(batidas_dts) > 0:
+        elif len(batidas_dts) > 0 and not marcacao_impar:
             desvios.append(minutos_trabalhados - jornada_prevista_minutos)
 
         excedeu_batida = any(abs(d) > tolerancia_batida for d in desvios)
@@ -296,7 +300,8 @@ class CalculationEngine:
         excedeu_diario = soma_modulo_desvios > tolerancia_diaria
 
         dentro_tolerancia = (
-            not excedeu_batida
+            not marcacao_impar
+            and not excedeu_batida
             and not excedeu_diario
             and jornada_prevista_minutos > 0
             and len(batidas_dts) > 0
@@ -307,7 +312,12 @@ class CalculationEngine:
         horas_extras_100 = 0
         atraso_minutos = 0
 
-        if dentro_tolerancia:
+        if marcacao_impar:
+            # Seção 4 da Spec: Marcações ímpares sinalizam MARCACAO_IMPAR / INCONSISTENCIA e
+            # NÃO geram apuração definitiva de atraso ou débito em banco de horas até regularização.
+            minutos_trabalhados_ajustados = minutos_trabalhados
+            saldo_dia = 0
+        elif dentro_tolerancia:
             # Dentro dos limites legais: apura a jornada prevista exata (sem atrasos e sem extras)
             minutos_trabalhados_ajustados = jornada_prevista_minutos
             saldo_dia = 0
@@ -327,7 +337,7 @@ class CalculationEngine:
 
         # Regra de banco de horas vs folha
         usa_banco = colaborador.get("banco_horas_ativo", 1)
-        credito_banco = saldo_dia if (usa_banco and not eh_falta) else 0
+        credito_banco = saldo_dia if (usa_banco and not eh_falta and not marcacao_impar) else 0
 
         # Alerta legal se as horas extras do dia passarem de 2 horas (Art. 59 da CLT)
         total_extras_dia = (horas_extras_50 + horas_extras_100) if not usa_banco else (saldo_dia if saldo_dia > 0 else 0)
@@ -419,18 +429,33 @@ class CalculationEngine:
             jornadas[data_inicio_jornada].append(curr_item["raw"])
             eh_entrada = (len(jornadas[data_inicio_jornada]) % 2 == 1)
 
-            # Se for batida de entrada noturna (ex: hora >= 18 ou escala noturna),
-            # verificar se a próxima batida de saída é na madrugada do dia seguinte
-            if eh_entrada and curr_item["dt"].hour >= 18 and i + 1 < len(itens):
-                next_item = itens[i + 1]
-                diff_horas = (next_item["dt"] - curr_item["dt"]).total_seconds() / 3600.0
-                dia_seguinte = curr_item["dt"].date() + timedelta(days=1)
+            # Se for batida de ENTRADA noturna (iniciada >= 18h),
+            # agrupar as batidas subsequentes daquele turno que cruzam a meia-noite (até 12:00 do dia seguinte e dentro de 14h da entrada),
+            # suportando tanto turno direto (2 batidas) quanto turno noturno com intervalo na madrugada (4 batidas).
+            if eh_entrada and curr_item["dt"].hour >= 18:
+                dt_inicio_turno = curr_item["dt"]
+                dia_seguinte = dt_inicio_turno.date() + timedelta(days=1)
+                j = i + 1
+                while j < len(itens) and len(jornadas[data_inicio_jornada]) < 4:
+                    cand = itens[j]
+                    prev_dt = itens[j - 1]["dt"]
+                    diff_desde_inicio = (cand["dt"] - dt_inicio_turno).total_seconds() / 3600.0
+                    gap_desde_anterior = (cand["dt"] - prev_dt).total_seconds() / 3600.0
 
-                # Se a próxima batida ocorrer no dia seguinte até o meio-dia e dentro de 16h da entrada
-                if next_item["dt"].date() == dia_seguinte and next_item["dt"].hour <= 12 and diff_horas <= 16:
-                    jornadas[data_inicio_jornada].append(next_item["raw"])
-                    i += 2
-                    continue
+                    # Se precisamos fechar um par aberto (ímpar) ou se é retorno de intervalo curto (<= 2h) na madrugada
+                    precisa_fechar_par = (len(jornadas[data_inicio_jornada]) % 2 == 1)
+                    eh_intervalo_curto_madrugada = (not precisa_fechar_par and gap_desde_anterior <= 2.5)
+
+                    if (precisa_fechar_par or eh_intervalo_curto_madrugada) and (
+                        cand["dt"].date() == dt_inicio_turno.date()
+                        or (cand["dt"].date() == dia_seguinte and cand["dt"].hour <= 12 and diff_desde_inicio <= 15)
+                    ):
+                        jornadas[data_inicio_jornada].append(cand["raw"])
+                        j += 1
+                    else:
+                        break
+                i = j
+                continue
 
             i += 1
 

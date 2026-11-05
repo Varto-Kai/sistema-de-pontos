@@ -1212,30 +1212,13 @@ async function atualizarStatusJornadaColaborador() {
 
     const cardJust = document.getElementById('card-justificativa-divergencia');
     const btnRegistro = document.getElementById('btn-registrar-ponto');
-    const descJust = document.getElementById('justificativa-alerta-desc');
 
-    if (data.limite_atingido) {
-      if (cardJust) cardJust.classList.add('hidden');
-      if (btnRegistro) {
-        btnRegistro.disabled = true;
-        btnRegistro.className = "w-full bg-slate-200 text-slate-500 font-bold py-3.5 px-5 rounded-xl cursor-not-allowed flex items-center justify-center space-x-2 text-xs";
-        btnRegistro.innerHTML = `<i class="fa-solid fa-check"></i><span>JORNADA DIÁRIA CONCLUÍDA (4/4 BATIDAS)</span>`;
-      }
-    } else {
-      const exigeJust = data.proxima_etapa && data.proxima_etapa.exige_justificativa;
-      if (exigeJust) {
-        if (cardJust) cardJust.classList.remove('hidden');
-        if (descJust) {
-          descJust.innerHTML = `Horário atual diverge do previsto (<strong>${data.proxima_etapa.horario_previsto}</strong> para <em>${data.proxima_etapa.nome}</em> &bull; desvio de <strong>${data.proxima_etapa.desvio_minutos} min</strong>). Justificativa facultativa ou obrigatória conforme política:`;
-        }
-      } else {
-        if (cardJust) cardJust.classList.add('hidden');
-      }
-      if (btnRegistro) {
-        btnRegistro.disabled = false;
-        btnRegistro.className = "w-full bg-[#FF4800] hover:bg-[#E03E00] text-white font-bold py-3.5 px-5 rounded-xl shadow-md shadow-[#FF4800]/20 transition flex items-center justify-center space-x-2.5 text-xs";
-        btnRegistro.innerHTML = `<i class="fa-solid fa-fingerprint text-base"></i><span>REGISTRAR MARCAÇÃO OFICIAL (TIPO 7)</span>`;
-      }
+    // Portaria 671/2021: O REP-P jamais bloqueia ou restringe marcações por quantidade ou horário
+    if (cardJust) cardJust.classList.add('hidden');
+    if (btnRegistro) {
+      btnRegistro.disabled = false;
+      btnRegistro.className = "w-full bg-[#FF4800] hover:bg-[#E03E00] text-white font-bold py-3.5 px-5 rounded-xl shadow-md shadow-[#FF4800]/20 transition flex items-center justify-center space-x-2.5 text-xs";
+      btnRegistro.innerHTML = `<i class="fa-solid fa-fingerprint text-base"></i><span>REGISTRAR MARCAÇÃO OFICIAL (TIPO 7)</span>`;
     }
 
   } catch (err) {
