@@ -67,18 +67,22 @@ class Portaria671AFD:
         return f"{nsr_str}7{dh_marcacao}{cpf_clean}{dh_gravacao}{coletor}{conexao}{h_str}"
 
     @staticmethod
-    def verificar_integridade_cadeia(conn) -> dict:
+    def verificar_integridade_cadeia(conn_or_marcacoes) -> dict:
         """
         Audita e valida a integridade criptográfica da cadeia de registros do REP-P (FR-018 / Portaria 671).
+        Aceita uma lista pura de registros em memória (Clean Architecture) ou uma conexão DB-API.
         Regra imutável: JAMAIS corrige ou remove registros automaticamente. Apenas audita e alerta.
         Valida:
         1. Sequência estrita do NSR sem lacunas e sem duplicações (NSR_{i+1} = NSR_i + 1).
         2. Recálculo do digest SHA-256 de cada batida usando calcular_hash_registro_tipo_7.
         3. Encadeamento estrito do hash_anterior com hash_sha256 do registro anterior (ou GENESIS_HASH).
         """
-        c = conn.cursor()
-        c.execute("SELECT * FROM marcacoes ORDER BY nsr ASC")
-        rows = [dict(r) for r in c.fetchall()]
+        if isinstance(conn_or_marcacoes, list):
+            rows = [dict(r) for r in conn_or_marcacoes]
+        else:
+            c = conn_or_marcacoes.cursor()
+            c.execute("SELECT * FROM marcacoes ORDER BY nsr ASC")
+            rows = [dict(r) for r in c.fetchall()]
 
         if not rows:
             return {

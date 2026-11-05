@@ -18,7 +18,9 @@ Single-context repo (most repos):
 /
 ├── GLOSSARY.md
 ├── docs/adr/
+│   ├── ADR-001-stack-tecnologica.md
 │   ├── ADR-002-arquitetura-monolito-modular.md
+│   └── ADR-003-clean-architecture-dip-ports.md
 └── backend/
 ```
 

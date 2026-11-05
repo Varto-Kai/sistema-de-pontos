@@ -1,0 +1,924 @@
+"""
+Camada Interface Adapters — Gateways / Repositórios SQL Concretos (`backend/repositories/`).
+
+Implementa os contratos `typing.Protocol` definidos em `backend/core/ports.py`
+utilizando a engine SQLAlchemy / PostgreSQL 18 (`backend/database.py`).
+"""
+from datetime import datetime
+from typing import Optional, List
+from ..database import get_connection
+
+
+class SqlIdentidadeRepository:
+    """Implementação SQL concreta de `IdentidadeRepositoryPort`."""
+
+    def buscar_usuario_por_id(self, user_id: int) -> Optional[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            SELECT u.*, c.nome as colaborador_nome, c.matricula, c.cargo, c.gestor_id
+            FROM usuarios u
+            LEFT JOIN colaboradores c ON u.colaborador_id = c.id
+            WHERE u.id = ? AND u.ativo = 1
+            """, (user_id,))
+            row = c.fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
+
+    def buscar_usuario_por_email(self, email: str) -> Optional[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            SELECT u.*, c.nome as colaborador_nome, c.matricula, c.cargo, c.gestor_id
+            FROM usuarios u
+            LEFT JOIN colaboradores c ON u.colaborador_id = c.id
+            WHERE u.email = ? AND u.ativo = 1
+            """, (email.lower().strip(),))
+            row = c.fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
+
+    def registrar_consentimento_lgpd(
+        self, usuario_id: int, versao_termo: str, ip_origem: str, aceito_em: str
+    ) -> None:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            INSERT INTO termos_consentimento_lgpd (usuario_id, versao_termo, conteudo_resumo, ip_origem, aceito_em)
+            VALUES (?, ?, 'Termo de Ciência de Coleta de Ponto e Biometria Facial para Fins Trabalhistas (Art. 7, II e Art. 11, II, a da LGPD)', ?, ?)
+            """, (usuario_id, versao_termo, ip_origem, aceito_em))
+
+            c.execute("""
+            UPDATE usuarios 
+            SET termo_lgpd_aceito = 1, termo_lgpd_data = ? 
+            WHERE id = ?
+            """, (aceito_em, usuario_id))
+            conn.commit()
+        finally:
+            conn.close()
+
+    def registrar_auditoria_lgpd(
+        self,
+        usuario_id: Optional[int],
+        acao: str,
+        tipo_recurso: str,
+        recurso_id: Optional[str] = None,
+        detalhes: Optional[str] = None,
+        ip_origem: str = "127.0.0.1"
+    ) -> None:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            c.execute("""
+            INSERT INTO auditoria_lgpd (usuario_id, acao, tipo_recurso, recurso_id, ip_origem, detalhes, criado_em)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (
+                usuario_id,
+                acao,
+                tipo_recurso,
+                str(recurso_id) if recurso_id is not None else None,
+                ip_origem,
+                detalhes,
+                now_str
+            ))
+            conn.commit()
+        finally:
+            conn.close()
+
+    def listar_auditoria_lgpd(self) -> List[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT * FROM auditoria_lgpd ORDER BY id DESC")
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            conn.close()
+
+    def obter_contadores_sistema(self) -> dict:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT COUNT(*) as total FROM marcacoes")
+            tot_marcacoes = c.fetchone()["total"]
+            c.execute("SELECT COUNT(*) as total FROM colaboradores")
+            tot_colaboradores = c.fetchone()["total"]
+            c.execute("SELECT COUNT(*) as total FROM ajustes WHERE status='PENDENTE'")
+            tot_ajustes = c.fetchone()["total"]
+            return {
+                "total_colaboradores": tot_colaboradores,
+                "total_marcacoes": tot_marcacoes,
+                "ajustes_pendentes": tot_ajustes
+            }
+        finally:
+            conn.close()
+
+    def obter_empresa_padrao(self) -> dict:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT * FROM empresas LIMIT 1")
+            row = c.fetchone()
+            return dict(row) if row else {}
+        finally:
+            conn.close()
+
+    def listar_colaboradores_visiveis(self, role: str, colaborador_id: Optional[int]) -> List[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            if role == "admin":
+                c.execute("SELECT * FROM colaboradores ORDER BY nome")
+            elif role == "gestor":
+                c.execute(
+                    "SELECT * FROM colaboradores WHERE gestor_id = ? OR id = ? ORDER BY nome",
+                    (colaborador_id, colaborador_id)
+                )
+            else:
+                c.execute("SELECT * FROM colaboradores WHERE id = ?", (colaborador_id,))
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            conn.close()
+
+
+class SqlRepPRepository:
+    """Implementação SQL concreta de `RepPRepositoryPort`."""
+
+    def __init__(self):
+        self._conn = None
+
+    def _get_conn(self):
+        if self._conn is None:
+            self._conn = get_connection()
+        return self._conn
+
+    def fechar(self) -> None:
+        if self._conn is not None:
+            try:
+                self._conn.close()
+            finally:
+                self._conn = None
+
+    def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
+        c = self._get_conn().cursor()
+        c.execute("SELECT * FROM colaboradores WHERE id = ?", (colaborador_id,))
+        row = c.fetchone()
+        return dict(row) if row else None
+
+    def buscar_empresa_por_id(self, empresa_id: int) -> dict:
+        c = self._get_conn().cursor()
+        c.execute("SELECT * FROM empresas WHERE id = ?", (empresa_id,))
+        row = c.fetchone()
+        return dict(row) if row else {}
+
+    def buscar_marcacao_por_idempotency_key(
+        self, colaborador_id: int, idempotency_key: str
+    ) -> Optional[dict]:
+        c = self._get_conn().cursor()
+        c.execute("""
+        SELECT m.*, c.nome as colaborador_nome, c.cpf as colaborador_cpf
+        FROM marcacoes m
+        JOIN colaboradores c ON m.colaborador_id = c.id
+        WHERE m.colaborador_id = ? AND m.idempotency_key = ?
+        LIMIT 1
+        """, (colaborador_id, idempotency_key))
+        row = c.fetchone()
+        return dict(row) if row else None
+
+    def verificar_dispositivo_conhecido(self, colaborador_id: int, device_id: str) -> bool:
+        c = self._get_conn().cursor()
+        c.execute("""
+        SELECT 1 FROM marcacoes 
+        WHERE colaborador_id = ? AND device_id = ? 
+        LIMIT 1
+        """, (colaborador_id, device_id))
+        return c.fetchone() is not None
+
+    def buscar_ultima_marcacao_colaborador(self, colaborador_id: int) -> Optional[dict]:
+        c = self._get_conn().cursor()
+        c.execute("""
+        SELECT data_hora_marcacao, data_hora_gravacao FROM marcacoes 
+        WHERE colaborador_id = ? ORDER BY nsr DESC LIMIT 1
+        """, (colaborador_id,))
+        row = c.fetchone()
+        return dict(row) if row else None
+
+    def iniciar_transacao_nsr(self) -> None:
+        c = self._get_conn().cursor()
+        c.execute("BEGIN IMMEDIATE")
+
+    def obter_ultimo_registro_cadeia(self) -> Optional[dict]:
+        c = self._get_conn().cursor()
+        c.execute("SELECT nsr, hash_sha256 FROM marcacoes ORDER BY nsr DESC LIMIT 1")
+        row = c.fetchone()
+        return dict(row) if row else None
+
+    def inserir_marcacao(
+        self, registro: dict, justificativa_voluntaria: Optional[str] = None
+    ) -> None:
+        c = self._get_conn().cursor()
+        c.execute("""
+        INSERT INTO marcacoes (
+            nsr, colaborador_id, cpf, data_hora_marcacao, data_hora_gravacao,
+            tipo_coletor, indicador_conexao, latitude, longitude, precisao_gps,
+            distancia_sede_metros, foto_base64, reconhecimento_facial_score,
+            hash_sha256, hash_anterior, idempotency_key, alerta_auditoria,
+            marcador_monotonico, device_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            registro["nsr"],
+            registro["colaborador_id"],
+            registro["cpf"],
+            registro["data_hora_marcacao"],
+            registro["data_hora_gravacao"],
+            registro["tipo_coletor"],
+            registro["indicador_conexao"],
+            registro["latitude"],
+            registro["longitude"],
+            registro["precisao_gps"],
+            registro["distancia_sede_metros"],
+            registro["foto_base64"],
+            registro["reconhecimento_facial_score"],
+            registro["hash_sha256"],
+            registro["hash_anterior"],
+            registro["idempotency_key"],
+            registro["alerta_auditoria"],
+            registro["marcador_monotonico"],
+            registro["device_id"]
+        ))
+
+        if justificativa_voluntaria and justificativa_voluntaria.strip():
+            dt_marcacao = registro["data_hora_marcacao"]
+            data_hoje = dt_marcacao[:10]
+            hora_batida_str = dt_marcacao[11:16]
+            c.execute("""
+            INSERT INTO ajustes (
+                colaborador_id, data_ajuste, hora_ajuste, tipo_ajuste,
+                marcacao_id, justificativa, motivo_legal, status
+            ) VALUES (?, ?, ?, 'INCLUSAO_PONTO', ?, ?, 'Observação voluntária do colaborador', 'PENDENTE')
+            """, (
+                registro["colaborador_id"],
+                data_hoje,
+                hora_batida_str,
+                registro["nsr"],
+                justificativa_voluntaria.strip()
+            ))
+
+    def confirmar_transacao(self) -> None:
+        self._get_conn().commit()
+
+    def listar_marcacoes(self, colaborador_id: Optional[int], limite: int) -> List[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            if colaborador_id:
+                c.execute("""
+                SELECT m.id, m.nsr, m.colaborador_id, m.data_hora_marcacao, m.data_hora_gravacao,
+                       m.tipo_coletor, m.indicador_conexao, m.latitude, m.longitude,
+                       m.distancia_sede_metros, m.reconhecimento_facial_score, m.hash_sha256,
+                       m.alerta_auditoria, m.desconsiderada, c.nome as colaborador_nome, c.matricula, c.cpf
+                FROM marcacoes m 
+                JOIN colaboradores c ON m.colaborador_id = c.id
+                WHERE m.colaborador_id = ?
+                ORDER BY m.nsr DESC LIMIT ?
+                """, (colaborador_id, limite))
+            else:
+                c.execute("""
+                SELECT m.id, m.nsr, m.colaborador_id, m.data_hora_marcacao, m.data_hora_gravacao,
+                       m.tipo_coletor, m.indicador_conexao, m.latitude, m.longitude,
+                       m.distancia_sede_metros, m.reconhecimento_facial_score, m.hash_sha256,
+                       m.alerta_auditoria, m.desconsiderada, c.nome as colaborador_nome, c.matricula, c.cpf
+                FROM marcacoes m 
+                JOIN colaboradores c ON m.colaborador_id = c.id
+                ORDER BY m.nsr DESC LIMIT ?
+                """, (limite,))
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            conn.close()
+
+    def listar_marcacoes_dia(self, colaborador_id: int, data_iso: str) -> List[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            SELECT nsr, data_hora_marcacao, tipo_coletor 
+            FROM marcacoes 
+            WHERE colaborador_id = ? AND data_hora_marcacao LIKE ? AND desconsiderada = 0
+            ORDER BY nsr ASC
+            """, (colaborador_id, f"{data_iso}%"))
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            conn.close()
+
+
+class SqlCltRepository:
+    """Implementação SQL concreta de `CltRepositoryPort`."""
+
+    def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT * FROM colaboradores WHERE id = ?", (colaborador_id,))
+            row = c.fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
+
+    def listar_marcacoes_periodo(self, colaborador_id: int, mes_ano: str) -> List[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            SELECT * FROM marcacoes 
+            WHERE colaborador_id = ? AND data_hora_marcacao LIKE ?
+            ORDER BY data_hora_marcacao ASC
+            """, (colaborador_id, f"{mes_ano}%"))
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            conn.close()
+
+    def listar_ajustes_periodo(self, colaborador_id: int, mes_ano: str) -> List[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            SELECT * FROM ajustes 
+            WHERE colaborador_id = ? AND data_ajuste LIKE ?
+            """, (colaborador_id, f"{mes_ano}%"))
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            conn.close()
+
+    def buscar_espelho_mensal(self, colaborador_id: int, mes_ano: str) -> Optional[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            SELECT assinado_colaborador, data_assinatura, ip_assinatura, hash_integridade_espelho, versao, status 
+            FROM espelho_mensal 
+            WHERE colaborador_id = ? AND mes_ano = ?
+            ORDER BY versao DESC LIMIT 1
+            """, (colaborador_id, mes_ano))
+            row = c.fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
+
+
+class SqlPtrpRepository:
+    """Implementação SQL concreta de `PtrpRepositoryPort`."""
+
+    def obter_competencia(self, mes_ano: str) -> Optional[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT * FROM competencias WHERE mes_ano = ?", (mes_ano,))
+            row = c.fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
+
+    def inserir_ajuste(
+        self, dados_ajuste: dict, desconsiderar_marcacao_id: Optional[int] = None
+    ) -> int:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            INSERT INTO ajustes (
+                colaborador_id, data_ajuste, hora_ajuste, tipo_ajuste, 
+                marcacao_id, justificativa, motivo_legal, anexo_nome, 
+                status, aprovado_por, aprovador_usuario_id, data_aprovacao
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                dados_ajuste["colaborador_id"],
+                dados_ajuste["data_ajuste"],
+                dados_ajuste["hora_ajuste"],
+                dados_ajuste["tipo_ajuste"],
+                dados_ajuste["marcacao_id"],
+                dados_ajuste["justificativa"],
+                dados_ajuste["motivo_legal"],
+                dados_ajuste["anexo_nome"],
+                dados_ajuste["status"],
+                dados_ajuste["aprovado_por"],
+                dados_ajuste["aprovador_usuario_id"],
+                dados_ajuste["data_aprovacao"]
+            ))
+            ajuste_id = c.lastrowid
+
+            if desconsiderar_marcacao_id:
+                c.execute("""
+                UPDATE marcacoes 
+                SET desconsiderada = 1, motivo_desconsideracao = ? 
+                WHERE id = ?
+                """, (dados_ajuste["justificativa"], desconsiderar_marcacao_id))
+
+            conn.commit()
+            return ajuste_id
+        finally:
+            conn.close()
+
+    def listar_ajustes(self, colaborador_id: Optional[int] = None) -> List[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            if colaborador_id:
+                c.execute("""
+                SELECT a.*, c.nome as colaborador_nome, c.matricula 
+                FROM ajustes a
+                JOIN colaboradores c ON a.colaborador_id = c.id
+                WHERE a.colaborador_id = ?
+                ORDER BY a.id DESC
+                """, (colaborador_id,))
+            else:
+                c.execute("""
+                SELECT a.*, c.nome as colaborador_nome, c.matricula 
+                FROM ajustes a
+                JOIN colaboradores c ON a.colaborador_id = c.id
+                ORDER BY a.id DESC
+                """)
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            conn.close()
+
+    def buscar_ajuste_por_id(self, ajuste_id: int) -> Optional[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            SELECT a.*, c.nome as colaborador_nome, c.matricula
+            FROM ajustes a
+            JOIN colaboradores c ON a.colaborador_id = c.id
+            WHERE a.id = ?
+            """, (ajuste_id,))
+            row = c.fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
+
+    def atualizar_decisao_ajuste(
+        self,
+        ajuste_id: int,
+        status: str,
+        aprovado_por: str,
+        aprovador_usuario_id: int,
+        justificativa_decisao: str,
+        data_aprovacao: str,
+        desconsiderar_marcacao_id: Optional[int] = None,
+        motivo_desconsideracao: Optional[str] = None
+    ) -> None:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            UPDATE ajustes 
+            SET status = ?, 
+                aprovado_por = ?, 
+                aprovador_usuario_id = ?,
+                justificativa_decisao = ?,
+                data_aprovacao = ? 
+            WHERE id = ?
+            """, (status, aprovado_por, aprovador_usuario_id, justificativa_decisao, data_aprovacao, ajuste_id))
+
+            if desconsiderar_marcacao_id:
+                c.execute("""
+                UPDATE marcacoes 
+                SET desconsiderada = 1, motivo_desconsideracao = ? 
+                WHERE id = ?
+                """, (motivo_desconsideracao or justificativa_decisao, desconsiderar_marcacao_id))
+
+            conn.commit()
+        finally:
+            conn.close()
+
+    def listar_liderados_gestor(self, role: str, colaborador_id: Optional[int]) -> List[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            if role == "admin":
+                c.execute("SELECT * FROM colaboradores ORDER BY nome ASC")
+                return [dict(r) for r in c.fetchall()]
+            else:
+                c.execute(
+                    "SELECT * FROM colaboradores WHERE gestor_id = ? ORDER BY nome ASC",
+                    (colaborador_id,)
+                )
+                rows = c.fetchall()
+                if not rows:
+                    c.execute(
+                        "SELECT * FROM colaboradores WHERE id != ? ORDER BY nome ASC",
+                        (colaborador_id or 0,)
+                    )
+                    rows = c.fetchall()
+                return [dict(r) for r in rows]
+        finally:
+            conn.close()
+
+    def listar_ajustes_pendentes_equipe(self, liderados_ids: List[int]) -> List[dict]:
+        if not liderados_ids:
+            return []
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            placeholders = ",".join("?" for _ in liderados_ids)
+            c.execute(f"""
+            SELECT a.id, a.colaborador_id, a.data_ajuste, a.hora_ajuste, a.tipo_ajuste, 
+                   a.justificativa, a.status, c.nome as colaborador_nome, c.cargo
+            FROM ajustes a
+            JOIN colaboradores c ON a.colaborador_id = c.id
+            WHERE a.status = 'PENDENTE' AND a.colaborador_id IN ({placeholders})
+            ORDER BY a.id DESC
+            """, liderados_ids)
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            conn.close()
+
+    def contar_marcacoes_dia(self, colaborador_id: int, data_iso: str) -> int:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            SELECT COUNT(*) as qtd FROM marcacoes 
+            WHERE colaborador_id = ? AND data_hora_marcacao LIKE ?
+            """, (colaborador_id, f"{data_iso}%"))
+            return c.fetchone()["qtd"]
+        finally:
+            conn.close()
+
+    def listar_todos_colaboradores(self) -> List[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT * FROM colaboradores ORDER BY id ASC")
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            conn.close()
+
+    def salvar_fechamento_competencia(
+        self,
+        mes_ano: str,
+        versao_atual: int,
+        fechado_em: str,
+        fechado_por: str,
+        espelhos_calculados: List[dict]
+    ) -> None:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT id FROM competencias WHERE mes_ano = ?", (mes_ano,))
+            comp = c.fetchone()
+            if comp:
+                c.execute("""
+                UPDATE competencias 
+                SET status = 'FECHADO', fechado_em = ?, fechado_por = ?
+                WHERE mes_ano = ?
+                """, (fechado_em, fechado_por, mes_ano))
+            else:
+                c.execute("""
+                INSERT INTO competencias (mes_ano, status, versao_atual, fechado_em, fechado_por)
+                VALUES (?, 'FECHADO', ?, ?, ?)
+                """, (mes_ano, versao_atual, fechado_em, fechado_por))
+
+            for esp in espelhos_calculados:
+                cid = esp["colaborador_id"]
+                tot = esp["totais"]
+                c.execute("""
+                SELECT id FROM espelho_mensal 
+                WHERE colaborador_id = ? AND mes_ano = ? AND versao = ?
+                """, (cid, mes_ano, versao_atual))
+                esp_row = c.fetchone()
+
+                if esp_row:
+                    c.execute("""
+                    UPDATE espelho_mensal 
+                    SET total_horas_trabalhadas = ?,
+                        total_horas_extras_50 = ?,
+                        total_horas_extras_100 = ?,
+                        total_adicional_noturno = ?,
+                        saldo_mes_minutos = ?,
+                        status = 'FECHADO'
+                    WHERE id = ?
+                    """, (
+                        tot["trabalhado_formatado"],
+                        tot["he_50_formatado"],
+                        tot["he_100_formatado"],
+                        tot["noturno_formatado"],
+                        tot["saldo_banco_minutos"],
+                        esp_row["id"]
+                    ))
+                else:
+                    c.execute("""
+                    INSERT INTO espelho_mensal (
+                        colaborador_id, mes_ano, versao,
+                        total_horas_trabalhadas, total_horas_extras_50,
+                        total_horas_extras_100, total_adicional_noturno,
+                        saldo_mes_minutos, assinado_colaborador, status
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 'FECHADO')
+                    """, (
+                        cid, mes_ano, versao_atual,
+                        tot["trabalhado_formatado"],
+                        tot["he_50_formatado"],
+                        tot["he_100_formatado"],
+                        tot["noturno_formatado"],
+                        tot["saldo_banco_minutos"]
+                    ))
+
+            conn.commit()
+        finally:
+            conn.close()
+
+    def salvar_reabertura_competencia(
+        self,
+        mes_ano: str,
+        nova_versao: int,
+        reaberto_em: str,
+        reaberto_por: str,
+        motivo: str
+    ) -> None:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            UPDATE competencias 
+            SET status = 'ABERTO', 
+                versao_atual = ?, 
+                reaberto_em = ?, 
+                reaberto_por = ?,
+                motivo_reabertura = ?
+            WHERE mes_ano = ?
+            """, (nova_versao, reaberto_em, reaberto_por, motivo, mes_ano))
+
+            c.execute("SELECT id FROM colaboradores ORDER BY id ASC")
+            colaboradores_ids = [r["id"] for r in c.fetchall()]
+
+            for cid in colaboradores_ids:
+                c.execute("""
+                SELECT id FROM espelho_mensal 
+                WHERE colaborador_id = ? AND mes_ano = ? AND versao = ?
+                """, (cid, mes_ano, nova_versao))
+                if not c.fetchone():
+                    c.execute("""
+                    INSERT INTO espelho_mensal (
+                        colaborador_id, mes_ano, versao, assinado_colaborador, status
+                    ) VALUES (?, ?, ?, 0, 'ABERTO')
+                    """, (cid, mes_ano, nova_versao))
+
+            conn.commit()
+        finally:
+            conn.close()
+
+    def listar_historico_espelhos_competencia(self, mes_ano: str) -> List[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            SELECT e.*, c.nome as colaborador_nome 
+            FROM espelho_mensal e
+            JOIN colaboradores c ON e.colaborador_id = c.id
+            WHERE e.mes_ano = ?
+            ORDER BY e.colaborador_id ASC, e.versao ASC
+            """, (mes_ano,))
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            conn.close()
+
+    def buscar_ultimo_espelho_colaborador(self, colaborador_id: int, mes_ano: str) -> Optional[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            SELECT status, versao FROM espelho_mensal 
+            WHERE colaborador_id = ? AND mes_ano = ? 
+            ORDER BY versao DESC LIMIT 1
+            """, (colaborador_id, mes_ano))
+            row = c.fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
+
+    def salvar_assinatura_espelho(
+        self,
+        colaborador_id: int,
+        mes_ano: str,
+        versao: int,
+        data_assinatura: str,
+        ip_assinatura: str,
+        hash_espelho: str
+    ) -> None:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            SELECT id FROM espelho_mensal 
+            WHERE colaborador_id = ? AND mes_ano = ? AND versao = ?
+            """, (colaborador_id, mes_ano, versao))
+            existente = c.fetchone()
+
+            if existente:
+                c.execute("""
+                UPDATE espelho_mensal 
+                SET assinado_colaborador = 1,
+                    data_assinatura = ?,
+                    ip_assinatura = ?,
+                    hash_integridade_espelho = ?,
+                    status = 'FECHADO'
+                WHERE id = ?
+                """, (data_assinatura, ip_assinatura, hash_espelho, existente["id"]))
+            else:
+                c.execute("""
+                INSERT INTO espelho_mensal (
+                    colaborador_id, mes_ano, versao, 
+                    assinado_colaborador, data_assinatura, ip_assinatura, 
+                    hash_integridade_espelho, status
+                ) VALUES (?, ?, ?, 1, ?, ?, ?, 'FECHADO')
+                """, (colaborador_id, mes_ano, versao, data_assinatura, ip_assinatura, hash_espelho))
+
+            conn.commit()
+        finally:
+            conn.close()
+
+    def registrar_auditoria_lgpd(
+        self,
+        usuario_id: Optional[int],
+        acao: str,
+        tipo_recurso: str,
+        recurso_id: Optional[str] = None,
+        detalhes: Optional[str] = None,
+        ip_origem: str = "127.0.0.1"
+    ) -> None:
+        SqlIdentidadeRepository().registrar_auditoria_lgpd(
+            usuario_id=usuario_id,
+            acao=acao,
+            tipo_recurso=tipo_recurso,
+            recurso_id=recurso_id,
+            detalhes=detalhes,
+            ip_origem=ip_origem
+        )
+
+
+class SqlFiscalRepository:
+    """Implementação SQL concreta de `FiscalRepositoryPort`."""
+
+    def listar_todas_marcacoes_ordenadas(self) -> List[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            SELECT nsr, cpf, data_hora_marcacao, data_hora_gravacao,
+                   tipo_coletor, indicador_conexao, hash_sha256, hash_anterior
+            FROM marcacoes
+            ORDER BY nsr ASC
+            """)
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            conn.close()
+
+    def obter_empresa_padrao(self) -> dict:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT * FROM empresas LIMIT 1")
+            row = c.fetchone()
+            return dict(row) if row else {"cnpj": "00000000000000", "razao_social": "EMPRESA EXEMPLO"}
+        finally:
+            conn.close()
+
+    def buscar_empresa_por_id(self, empresa_id: int) -> dict:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT * FROM empresas WHERE id = ?", (empresa_id,))
+            row = c.fetchone()
+            if not row:
+                c.execute("SELECT * FROM empresas LIMIT 1")
+                row = c.fetchone()
+            return dict(row) if row else {"id": empresa_id, "razao_social": "EMPRESA PADRÃO", "cnpj": "00.000.000/0001-00"}
+        finally:
+            conn.close()
+
+    def listar_marcacoes_intervalo(
+        self,
+        data_inicio: Optional[str],
+        data_fim: Optional[str],
+        colaborador_id: Optional[int] = None
+    ) -> List[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            query = "SELECT * FROM marcacoes WHERE 1=1"
+            params = []
+            if colaborador_id is not None:
+                query += " AND colaborador_id = ?"
+                params.append(colaborador_id)
+            if data_inicio:
+                query += " AND substr(data_hora_marcacao, 1, 10) >= ?"
+                params.append(data_inicio)
+            if data_fim:
+                query += " AND substr(data_hora_marcacao, 1, 10) <= ?"
+                params.append(data_fim)
+            query += " ORDER BY nsr ASC"
+            c.execute(query, params)
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            conn.close()
+
+    def listar_colaboradores_fiscal(
+        self,
+        role: str,
+        usuario_colaborador_id: Optional[int],
+        filtro_colaborador_id: Optional[int] = None,
+        empresa_id: Optional[int] = None
+    ) -> List[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            if filtro_colaborador_id is not None:
+                c.execute("SELECT * FROM colaboradores WHERE id = ?", (filtro_colaborador_id,))
+            elif empresa_id is not None:
+                if role == "admin":
+                    c.execute("SELECT * FROM colaboradores WHERE empresa_id = ? ORDER BY nome ASC", (empresa_id,))
+                else:
+                    c.execute(
+                        "SELECT * FROM colaboradores WHERE empresa_id = ? AND (gestor_id = ? OR id = ?) ORDER BY nome ASC",
+                        (empresa_id, usuario_colaborador_id, usuario_colaborador_id)
+                    )
+            else:
+                if role == "admin":
+                    c.execute("SELECT * FROM colaboradores ORDER BY id ASC")
+                else:
+                    c.execute(
+                        "SELECT * FROM colaboradores WHERE gestor_id = ? OR id = ? ORDER BY id ASC",
+                        (usuario_colaborador_id, usuario_colaborador_id)
+                    )
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            conn.close()
+
+    def listar_ajustes_intervalo(
+        self,
+        colaborador_id: int,
+        data_inicio: str,
+        data_fim: str,
+        apenas_inclusao: Optional[bool] = None
+    ) -> List[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            if apenas_inclusao is True:
+                c.execute("""
+                SELECT id, tipo_ajuste, data_ajuste, hora_ajuste, justificativa, aprovado_por, status, data_aprovacao
+                FROM ajustes
+                WHERE colaborador_id = ? AND data_ajuste >= ? AND data_ajuste <= ? AND tipo_ajuste = 'INCLUSAO_PONTO'
+                ORDER BY data_ajuste ASC, hora_ajuste ASC
+                """, (colaborador_id, data_inicio, data_fim))
+            elif apenas_inclusao is False:
+                c.execute("""
+                SELECT id, tipo_ajuste, data_ajuste, hora_ajuste, justificativa, motivo_legal, anexo_nome, aprovado_por, status, data_aprovacao
+                FROM ajustes
+                WHERE colaborador_id = ? AND data_ajuste >= ? AND data_ajuste <= ? AND tipo_ajuste != 'INCLUSAO_PONTO'
+                ORDER BY data_ajuste ASC
+                """, (colaborador_id, data_inicio, data_fim))
+            else:
+                c.execute("""
+                SELECT * FROM ajustes
+                WHERE colaborador_id = ? AND data_ajuste >= ? AND data_ajuste <= ?
+                ORDER BY data_ajuste ASC
+                """, (colaborador_id, data_inicio, data_fim))
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            conn.close()
+
+    def obter_competencia(self, mes_ano: str) -> Optional[dict]:
+        return SqlPtrpRepository().obter_competencia(mes_ano)
+
+    def listar_rubricas_empresa(self, empresa_id: int) -> dict:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT * FROM rubricas_folha WHERE empresa_id = ?", (empresa_id,))
+            return {r["tipo_evento"]: dict(r) for r in c.fetchall()}
+        finally:
+            conn.close()
+
+    def registrar_auditoria_lgpd(
+        self,
+        usuario_id: Optional[int],
+        acao: str,
+        tipo_recurso: str,
+        recurso_id: Optional[str] = None,
+        detalhes: Optional[str] = None,
+        ip_origem: str = "127.0.0.1"
+    ) -> None:
+        SqlIdentidadeRepository().registrar_auditoria_lgpd(
+            usuario_id=usuario_id,
+            acao=acao,
+            tipo_recurso=tipo_recurso,
+            recurso_id=recurso_id,
+            detalhes=detalhes,
+            ip_origem=ip_origem
+        )

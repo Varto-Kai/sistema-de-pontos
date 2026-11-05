@@ -1,0 +1,75 @@
+"""
+Camada Interface Adapters — Provedores de Injeção de Dependência FastAPI (`Depends`).
+
+Conecta os Controllers HTTP (`backend/routers/`) aos Casos de Uso (`backend/domains/`)
+injetando as implementações concretas dos Repositórios SQL (`backend/repositories/`).
+"""
+from typing import Optional, List
+from fastapi import Depends, Header, Request
+
+from ..core.ports import (
+    IdentidadeRepositoryPort,
+    RepPRepositoryPort,
+    CltRepositoryPort,
+    PtrpRepositoryPort,
+    FiscalRepositoryPort,
+)
+from ..repositories import (
+    SqlIdentidadeRepository,
+    SqlRepPRepository,
+    SqlCltRepository,
+    SqlPtrpRepository,
+    SqlFiscalRepository,
+)
+from ..domains.identidade import validar_sessao_token, verificar_permissao_rbac
+
+
+def get_identidade_repo() -> IdentidadeRepositoryPort:
+    return SqlIdentidadeRepository()
+
+
+def get_rep_p_repo() -> RepPRepositoryPort:
+    return SqlRepPRepository()
+
+
+def get_clt_repo() -> CltRepositoryPort:
+    return SqlCltRepository()
+
+
+def get_ptrp_repo() -> PtrpRepositoryPort:
+    return SqlPtrpRepository()
+
+
+def get_fiscal_repo() -> FiscalRepositoryPort:
+    return SqlFiscalRepository()
+
+
+def extract_client_ip(request: Request) -> str:
+    x_forwarded_for = request.headers.get("X-Forwarded-For")
+    if x_forwarded_for:
+        return x_forwarded_for.split(",")[0].strip()
+    return request.client.host if request.client else "127.0.0.1"
+
+
+def get_current_user(
+    request: Request,
+    authorization: Optional[str] = Header(None),
+    repo: IdentidadeRepositoryPort = Depends(get_identidade_repo)
+) -> dict:
+    """
+    Adapter HTTP FastAPI que extrai o token JWT de `Authorization: Bearer` ou cookie
+    e delega a validação de sessão ao Caso de Uso `validar_sessao_token`.
+    """
+    token = None
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization.split(" ", 1)[1].strip()
+    elif "access_token" in request.cookies:
+        token = request.cookies.get("access_token")
+
+    return validar_sessao_token(token=token, repo=repo)
+
+
+def require_role(allowed_roles: List[str]):
+    def role_checker(user: dict = Depends(get_current_user)):
+        return verificar_permissao_rbac(user=user, allowed_roles=allowed_roles)
+    return role_checker

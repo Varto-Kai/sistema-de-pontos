@@ -1,10 +1,21 @@
+"""
+Domínio 1 — Coleta REP-P, Cadeia SHA-256 & Sincronização Offline (Camada Use Cases).
+
+100% isolado de frameworks web (FastAPI) e drivers de banco de dados (SQLAlchemy/PostgreSQL).
+Depende exclusivamente de `RepPRepositoryPort`, `Portaria671AFD`, `CalculationEngine` e `SecurityEngine`.
+"""
 import math
 from datetime import datetime, date
 from typing import Optional, List, Union
-from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from ..database import get_connection
+from ..core.exceptions import (
+    BusinessRuleError,
+    UnauthorizedError,
+    ForbiddenError,
+    ResourceNotFoundError,
+)
+from ..core.ports import RepPRepositoryPort
 from ..portaria671 import Portaria671AFD
 from ..calculation_engine import CalculationEngine
 from ..security import SecurityEngine
@@ -100,45 +111,37 @@ def _montar_comprovante(
 
 
 def _gravar_ponto_core(
-    conn,
+    repo: RepPRepositoryPort,
     colab: dict,
     empresa: dict,
     req: RegistroPontoRequest,
     default_indicador_conexao: Optional[str] = None
 ) -> dict:
-    c = conn.cursor()
     indicador_conexao = "1" if default_indicador_conexao == "1" else (req.indicador_conexao or "0")
 
-    # Cenário 1.3: Verificação de Idempotência
+    # Cenário 1.3: Verificação de Idempotência via Porta de Repositório
     if req.idempotency_key:
-        c.execute("""
-        SELECT m.*, c.nome as colaborador_nome, c.cpf as colaborador_cpf
-        FROM marcacoes m
-        JOIN colaboradores c ON m.colaborador_id = c.id
-        WHERE m.colaborador_id = ? AND m.idempotency_key = ?
-        LIMIT 1
-        """, (colab["id"], req.idempotency_key))
-        existente = c.fetchone()
+        existente = repo.buscar_marcacao_por_idempotency_key(colab["id"], req.idempotency_key)
         if existente:
-            alerta_exist = existente["alerta_auditoria"] or ""
+            alerta_exist = existente.get("alerta_auditoria") or ""
             return {
                 "sucesso": True,
                 "mensagem": "Ponto já registrado anteriormente (resposta idempotente).",
-                "alerta_auditoria": existente["alerta_auditoria"],
+                "alerta_auditoria": existente.get("alerta_auditoria"),
                 "comprovante": _montar_comprovante(
                     nsr=existente["nsr"],
                     colaborador_nome=existente["colaborador_nome"],
                     cpf=existente["colaborador_cpf"],
                     dt_marcacao=existente["data_hora_marcacao"],
                     dt_gravacao=existente["data_hora_gravacao"],
-                    marcador_monotonico=existente["marcador_monotonico"],
+                    marcador_monotonico=existente.get("marcador_monotonico"),
                     tipo_coletor=existente["tipo_coletor"],
                     indicador_conexao=existente["indicador_conexao"],
-                    latitude=existente["latitude"],
-                    longitude=existente["longitude"],
-                    distancia=existente["distancia_sede_metros"],
+                    latitude=existente.get("latitude"),
+                    longitude=existente.get("longitude"),
+                    distancia=existente.get("distancia_sede_metros"),
                     dentro_da_cerca=("FORA_GEOFENCE" not in alerta_exist),
-                    tem_foto=bool(existente["foto_base64"]),
+                    tem_foto=bool(existente.get("foto_base64")),
                     hash_sha256=existente["hash_sha256"],
                     hash_anterior=existente["hash_anterior"]
                 )
@@ -158,7 +161,7 @@ def _gravar_ponto_core(
         distancia = calcular_distancia_haversine(
             lat_efetiva, lng_efetiva, empresa["lat_sede"], empresa["lng_sede"]
         )
-        if distancia > empresa["raio_tolerancia_metros"]:
+        if distancia > empresa.get("raio_tolerancia_metros", 150.0):
             dentro_da_cerca = False
             alertas_lista.append("FORA_GEOFENCE")
 
@@ -168,12 +171,7 @@ def _gravar_ponto_core(
 
     # Cenário 6.2: Dispositivo novo não vinculado anteriormente ao colaborador -> sinalizar sem bloquear
     if req.device_id:
-        c.execute("""
-        SELECT 1 FROM marcacoes 
-        WHERE colaborador_id = ? AND device_id = ? 
-        LIMIT 1
-        """, (colab["id"], req.device_id))
-        if not c.fetchone():
+        if not repo.verificar_dispositivo_conhecido(colab["id"], req.device_id):
             alertas_lista.append("DISPOSITIVO_NOVO")
 
     fuso = "-03:00"
@@ -200,11 +198,7 @@ def _gravar_ponto_core(
             dt_marcacao = dt_gravacao
 
     # Cenário 1.4: Detecção de batidas sucessivas em curto intervalo (< 60s)
-    c.execute("""
-    SELECT data_hora_marcacao, data_hora_gravacao FROM marcacoes 
-    WHERE colaborador_id = ? ORDER BY nsr DESC LIMIT 1
-    """, (colab["id"],))
-    ult_marcacao = c.fetchone()
+    ult_marcacao = repo.buscar_ultima_marcacao_colaborador(colab["id"])
     if ult_marcacao:
         try:
             if indicador_conexao == "1":
@@ -220,11 +214,10 @@ def _gravar_ponto_core(
 
     alerta_auditoria = "; ".join(alertas_lista) if alertas_lista else None
 
-    # Transação atômica para atribuição segura de NSR
-    c.execute("BEGIN IMMEDIATE")
+    # Transação atômica para atribuição sequencial de NSR e encadeamento SHA-256
+    repo.iniciar_transacao_nsr()
 
-    c.execute("SELECT nsr, hash_sha256 FROM marcacoes ORDER BY nsr DESC LIMIT 1")
-    ultimo = c.fetchone()
+    ultimo = repo.obter_ultimo_registro_cadeia()
     if ultimo:
         novo_nsr = ultimo["nsr"] + 1
         hash_anterior = ultimo["hash_sha256"]
@@ -244,36 +237,30 @@ def _gravar_ponto_core(
 
     score_facial = 0.98 if req.foto_base64 else None
 
-    c.execute("""
-    INSERT INTO marcacoes (
-        nsr, colaborador_id, cpf, data_hora_marcacao, data_hora_gravacao,
-        tipo_coletor, indicador_conexao, latitude, longitude, precisao_gps,
-        distancia_sede_metros, foto_base64, reconhecimento_facial_score,
-        hash_sha256, hash_anterior, idempotency_key, alerta_auditoria,
-        marcador_monotonico, device_id
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (
-        novo_nsr, colab["id"], colab["cpf"], dt_marcacao, dt_gravacao,
-        req.tipo_coletor, indicador_conexao, lat_efetiva, lng_efetiva,
-        precisao_efetiva, distancia, req.foto_base64, score_facial,
-        hash_registro, hash_anterior, req.idempotency_key, alerta_auditoria,
-        req.marcador_monotonico, req.device_id
-    ))
+    registro = {
+        "nsr": novo_nsr,
+        "colaborador_id": colab["id"],
+        "cpf": colab["cpf"],
+        "data_hora_marcacao": dt_marcacao,
+        "data_hora_gravacao": dt_gravacao,
+        "tipo_coletor": req.tipo_coletor,
+        "indicador_conexao": indicador_conexao,
+        "latitude": lat_efetiva,
+        "longitude": lng_efetiva,
+        "precisao_gps": precisao_efetiva,
+        "distancia_sede_metros": distancia,
+        "foto_base64": req.foto_base64,
+        "reconhecimento_facial_score": score_facial,
+        "hash_sha256": hash_registro,
+        "hash_anterior": hash_anterior,
+        "idempotency_key": req.idempotency_key,
+        "alerta_auditoria": alerta_auditoria,
+        "marcador_monotonico": req.marcador_monotonico,
+        "device_id": req.device_id
+    }
 
-    if req.justificativa and req.justificativa.strip():
-        data_hoje = dt_marcacao[:10]
-        hora_batida_str = dt_marcacao[11:16]
-        c.execute("""
-        INSERT INTO ajustes (
-            colaborador_id, data_ajuste, hora_ajuste, tipo_ajuste,
-            marcacao_id, justificativa, motivo_legal, status
-        ) VALUES (?, ?, ?, 'INCLUSAO_PONTO', ?, ?, 'Observação voluntária do colaborador', 'PENDENTE')
-        """, (
-            colab["id"], data_hoje, hora_batida_str, novo_nsr,
-            req.justificativa.strip()
-        ))
-
-    conn.commit()
+    repo.inserir_marcacao(registro=registro, justificativa_voluntaria=req.justificativa)
+    repo.confirmar_transacao()
 
     comprovante = _montar_comprovante(
         nsr=novo_nsr,
@@ -301,53 +288,57 @@ def _gravar_ponto_core(
     }
 
 
-def registrar_ponto_online(req: RegistroPontoRequest, user: dict) -> dict:
+class RegistrarPontoUseCase:
+    """Caso de Uso explícito para Registro de Ponto REP-P com Inversão de Dependência (DIP)."""
+
+    def __init__(self, repo: RepPRepositoryPort):
+        self.repo = repo
+
+    def execute(self, req: RegistroPontoRequest, user: dict) -> dict:
+        return registrar_ponto_online(req=req, user=user, repo=self.repo)
+
+
+def registrar_ponto_online(
+    req: RegistroPontoRequest,
+    user: dict,
+    repo: RepPRepositoryPort
+) -> dict:
     if not user.get("colaborador_id"):
-        raise HTTPException(
-            status_code=400,
-            detail="Usuário sem perfil de colaborador ativo para registro de jornada."
+        raise BusinessRuleError(
+            "Usuário sem perfil de colaborador ativo para registro de jornada."
         )
 
     if req.colaborador_id is not None and req.colaborador_id != user["colaborador_id"]:
-        raise HTTPException(
-            status_code=403,
-            detail="Bloqueio de Acesso Cruzado: É terminantemente proibido registrar ponto por terceiros. O colaborador logado só pode registrar o próprio ponto."
+        raise ForbiddenError(
+            "Bloqueio de Acesso Cruzado: É terminantemente proibido registrar ponto por terceiros. O colaborador logado só pode registrar o próprio ponto."
         )
 
     colaborador_id = user["colaborador_id"]
 
     if not SecurityEngine.verify_password(req.senha, user.get("senha_hash", "")):
-        raise HTTPException(
-            status_code=401,
-            detail="Senha incorreta. Confirme suas credenciais para registrar o ponto."
+        raise UnauthorizedError(
+            "Senha incorreta. Confirme suas credenciais para registrar o ponto."
         )
 
-    conn = get_connection()
     try:
-        c = conn.cursor()
-        c.execute("SELECT * FROM colaboradores WHERE id = ?", (colaborador_id,))
-        colab_row = c.fetchone()
-        if not colab_row:
-            raise HTTPException(status_code=404, detail="Colaborador não encontrado")
-        colab = dict(colab_row)
+        colab = repo.buscar_colaborador_por_id(colaborador_id)
+        if not colab:
+            raise ResourceNotFoundError("Colaborador não encontrado")
 
-        c.execute("SELECT * FROM empresas WHERE id = ?", (colab["empresa_id"],))
-        empresa_row = c.fetchone()
-        empresa = dict(empresa_row) if empresa_row else {}
-
-        return _gravar_ponto_core(conn, colab, empresa, req)
+        empresa = repo.buscar_empresa_por_id(colab["empresa_id"])
+        return _gravar_ponto_core(repo, colab, empresa, req)
     finally:
-        conn.close()
+        repo.fechar()
 
 
 def sincronizar_pontos_offline(
     payload: Union[SincronizarPontosRequest, List[RegistroPontoRequest]],
-    user: dict
+    user: dict,
+    repo: RepPRepositoryPort
 ) -> dict:
     if not user.get("colaborador_id"):
-        raise HTTPException(
-            status_code=400,
-            detail="Usuário sem perfil de colaborador ativo para sincronização de jornada."
+        raise BusinessRuleError(
+            "Usuário sem perfil de colaborador ativo para sincronização de jornada."
         )
 
     colaborador_id = user["colaborador_id"]
@@ -369,37 +360,29 @@ def sincronizar_pontos_offline(
 
     batidas_ordenadas = sorted(lista_batidas, key=sort_key)
 
-    conn = get_connection()
     try:
-        c = conn.cursor()
-        c.execute("SELECT * FROM colaboradores WHERE id = ?", (colaborador_id,))
-        colab_row = c.fetchone()
-        if not colab_row:
-            raise HTTPException(status_code=404, detail="Colaborador não encontrado")
-        colab = dict(colab_row)
+        colab = repo.buscar_colaborador_por_id(colaborador_id)
+        if not colab:
+            raise ResourceNotFoundError("Colaborador não encontrado")
 
-        c.execute("SELECT * FROM empresas WHERE id = ?", (colab["empresa_id"],))
-        empresa_row = c.fetchone()
-        empresa = dict(empresa_row) if empresa_row else {}
+        empresa = repo.buscar_empresa_por_id(colab["empresa_id"])
 
         resultados = []
         for batida in batidas_ordenadas:
             if batida.colaborador_id is not None and batida.colaborador_id != colaborador_id:
-                raise HTTPException(
-                    status_code=403,
-                    detail="Bloqueio de Acesso Cruzado: É terminantemente proibido sincronizar ponto por terceiros."
+                raise ForbiddenError(
+                    "Bloqueio de Acesso Cruzado: É terminantemente proibido sincronizar ponto por terceiros."
                 )
 
             if not SecurityEngine.verify_password(batida.senha, user.get("senha_hash", "")):
-                raise HTTPException(
-                    status_code=401,
-                    detail="Senha incorreta para a confirmação de presença da marcação offline."
+                raise UnauthorizedError(
+                    "Senha incorreta para a confirmação de presença da marcação offline."
                 )
 
-            res = _gravar_ponto_core(conn, colab, empresa, batida, default_indicador_conexao="1")
+            res = _gravar_ponto_core(repo, colab, empresa, batida, default_indicador_conexao="1")
             resultados.append(res)
     finally:
-        conn.close()
+        repo.fechar()
 
     comprovantes = [r["comprovante"] for r in resultados]
     return {
@@ -411,74 +394,44 @@ def sincronizar_pontos_offline(
     }
 
 
-def listar_marcacoes_dominio(colaborador_id: Optional[int], limite: int, user: dict) -> List[dict]:
-    conn = get_connection()
-    try:
-        c = conn.cursor()
-        if user["role"] == "colaborador":
-            colaborador_id = user["colaborador_id"]
+def listar_marcacoes_dominio(
+    colaborador_id: Optional[int],
+    limite: int,
+    user: dict,
+    repo: RepPRepositoryPort
+) -> List[dict]:
+    if user["role"] == "colaborador":
+        colaborador_id = user["colaborador_id"]
 
-        if colaborador_id:
-            c.execute("""
-            SELECT m.id, m.nsr, m.colaborador_id, m.data_hora_marcacao, m.data_hora_gravacao,
-                   m.tipo_coletor, m.indicador_conexao, m.latitude, m.longitude,
-                   m.distancia_sede_metros, m.reconhecimento_facial_score, m.hash_sha256,
-                   m.alerta_auditoria, m.desconsiderada, c.nome as colaborador_nome, c.matricula, c.cpf
-            FROM marcacoes m 
-            JOIN colaboradores c ON m.colaborador_id = c.id
-            WHERE m.colaborador_id = ?
-            ORDER BY m.nsr DESC LIMIT ?
-            """, (colaborador_id, limite))
-        else:
-            c.execute("""
-            SELECT m.id, m.nsr, m.colaborador_id, m.data_hora_marcacao, m.data_hora_gravacao,
-                   m.tipo_coletor, m.indicador_conexao, m.latitude, m.longitude,
-                   m.distancia_sede_metros, m.reconhecimento_facial_score, m.hash_sha256,
-                   m.alerta_auditoria, m.desconsiderada, c.nome as colaborador_nome, c.matricula, c.cpf
-            FROM marcacoes m 
-            JOIN colaboradores c ON m.colaborador_id = c.id
-            ORDER BY m.nsr DESC LIMIT ?
-            """, (limite,))
-
-        rows = []
-        for r in c.fetchall():
-            d = dict(r)
-            d["cpf_mascarado"] = SecurityEngine.mask_cpf(d["cpf"])
-            del d["cpf"]
-            rows.append(d)
-        return rows
-    finally:
-        conn.close()
+    registros = repo.listar_marcacoes(colaborador_id=colaborador_id, limite=limite)
+    rows = []
+    for r in registros:
+        d = dict(r)
+        d["cpf_mascarado"] = SecurityEngine.mask_cpf(d["cpf"])
+        del d["cpf"]
+        rows.append(d)
+    return rows
 
 
-def obter_status_dia_dominio(colaborador_id: int, user: dict) -> dict:
+def obter_status_dia_dominio(
+    colaborador_id: int,
+    user: dict,
+    repo: RepPRepositoryPort
+) -> dict:
     """
     Retorna o status informativo em tempo real da jornada diária do colaborador.
     Conforme Portaria 671/2021 (Premissas da Spec): o REP-P jamais restringe horário
     ou quantidade de batidas e não exige justificativa obrigatória para registrar ponto.
     """
     if user["role"] == "colaborador" and user["colaborador_id"] != colaborador_id:
-        raise HTTPException(status_code=403, detail="Acesso negado: Visualização restrita aos seus próprios registros.")
+        raise ForbiddenError("Acesso negado: Visualização restrita aos seus próprios registros.")
 
-    conn = get_connection()
-    try:
-        c = conn.cursor()
-        c.execute("SELECT * FROM colaboradores WHERE id = ?", (colaborador_id,))
-        colab_row = c.fetchone()
-        if not colab_row:
-            raise HTTPException(status_code=404, detail="Colaborador não encontrado")
-        colab = dict(colab_row)
+    colab = repo.buscar_colaborador_por_id(colaborador_id)
+    if not colab:
+        raise ResourceNotFoundError("Colaborador não encontrado")
 
-        hoje_str = date.today().strftime("%Y-%m-%d")
-        c.execute("""
-        SELECT nsr, data_hora_marcacao, tipo_coletor 
-        FROM marcacoes 
-        WHERE colaborador_id = ? AND data_hora_marcacao LIKE ? AND desconsiderada = 0
-        ORDER BY nsr ASC
-        """, (colaborador_id, f"{hoje_str}%"))
-        batidas_hoje = [dict(r) for r in c.fetchall()]
-    finally:
-        conn.close()
+    hoje_str = date.today().strftime("%Y-%m-%d")
+    batidas_hoje = repo.listar_marcacoes_dia(colaborador_id=colaborador_id, data_iso=hoje_str)
 
     qtd = len(batidas_hoje)
 
@@ -536,4 +489,3 @@ def obter_status_dia_dominio(colaborador_id: int, user: dict) -> dict:
         "etapas": etapas_detalhe,
         "proxima_etapa": proxima_info
     }
-
