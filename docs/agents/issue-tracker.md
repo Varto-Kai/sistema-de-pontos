@@ -10,6 +10,14 @@ For every implementation, feature, or bugfix executed in this repository:
 3. **Close/Resolve the Issue(s)** on GitHub once tests pass and the push succeeds.
 4. **Reset Demo Database:** If `pytest` was executed, always run `python reset_ambiente.py` afterward so `pontos.db` stays clean for external testers.
 
+### Enforced by hook (TASK-052)
+
+Step 2 is enforced mechanically by `.githooks/commit-msg`: commits without `closes|fixes|resolves|refs #N` are rejected (Git-generated Merge/Revert/fixup!/squash! are exempt). Activate once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
 ## Local Markdown Conventions (`.scratch/`)
 
 - One feature per directory: `.scratch/<feature-slug>/`

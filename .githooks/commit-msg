@@ -1,0 +1,7 @@
+#!/bin/sh
+# Guardrail de Governança Git (AGENTS.md §3 / TASK-052)
+# Ativação: git config core.hooksPath .githooks
+HOOK_DIR="$(dirname "$0")"
+if command -v python >/dev/null 2>&1; then PY=python; else PY=python3; fi
+exec "$PY" "$HOOK_DIR/commit_msg_check.py" "$1"
+

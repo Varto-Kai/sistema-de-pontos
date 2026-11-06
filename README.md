@@ -82,3 +82,14 @@ Para restaurar o banco de dados local para o estado **PRISTINE** (zerando batida
 ```bash
 python reset_ambiente.py
 ```
+
+
+---
+
+## 6. Para quem vai contribuir com código
+
+Todo commit precisa citar uma issue do GitHub (ex.: `closes #52`). Ative a verificação automática uma vez no seu clone:
+
+```bash
+git config core.hooksPath .githooks
+```
