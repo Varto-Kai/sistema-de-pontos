@@ -1,10 +1,10 @@
 import React from 'react';
-import { ShieldCheck, Clock, FileText, CheckCircle2, LogOut, LayoutDashboard } from 'lucide-react';
+import { ShieldCheck, Clock, FileText, CheckCircle2, LogOut, LayoutDashboard, WifiOff } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { Badge } from '@/components/ui/Badge';
 import { useAuthStore } from '@/core/auth/auth-store';
-import { useOfflineQueueStore } from '@/core/store/offline-queue-store';
+import { useOfflineQueueStore } from '@/core/offline/offline-queue-store';
 import { canAccess, homeFor, ROLE_LABEL } from '@/core/auth/rbac';
 
 const ALL_NAV_ITEMS = [
@@ -103,6 +103,19 @@ export const Header: React.FC = () => {
                 </div>
               </div>
             </div>
+          )}
+
+          {queueLength > 0 && (
+            <button
+              id="btn-header-sync-offline"
+              type="button"
+              onClick={() => useOfflineQueueStore.getState().syncQueue()}
+              title={`Sincronizar ${queueLength} marcação(ões) offline pendentes`}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-mono font-semibold bg-[#FF4800]/10 text-[#FF4800] border border-[#FF4800]/30 hover:bg-[#FF4800]/20 transition cursor-pointer animate-pulse"
+            >
+              <WifiOff className="w-3.5 h-3.5" />
+              <span id="header-offline-count-text">{queueLength} offline</span>
+            </button>
           )}
 
           <ThemeToggle />

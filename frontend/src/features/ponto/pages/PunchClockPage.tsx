@@ -1,293 +1,487 @@
-import React, { useState, useEffect } from 'react';
-import { Fingerprint, Eye, EyeOff, CheckCircle2, AlertTriangle, RefreshCw, Lock, AtSign, ShieldCheck } from 'lucide-react';
-import { useOfflineQueueStore } from '@/core/store/offline-queue-store';
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  Fingerprint,
+  CheckCircle2,
+  AlertTriangle,
+  RefreshCw,
+  Copy,
+} from 'lucide-react';
 import { useAuthStore, loadOfflineCredential } from '@/core/auth/auth-store';
+import { useOfflineQueueStore, nextMonotonicSequence } from '@/core/offline/offline-queue-store';
 import { apiClient, ApiError } from '@/core/api/client';
 import { getOrCreateDeviceId } from '@/core/offline/device-id';
-import { openSecret, canonicalOfflineMessage, signOfflineMessage } from '@/core/offline/offline-crypto';
+import {
+  openSecret,
+  canonicalOfflineMessage,
+  signOfflineMessage,
+} from '@/core/offline/offline-crypto';
 
-/**
- * Tela de Bater Ponto Minimalista (Spec 005 — RF-001..RF-006 & TASK-044/TASK-045).
- * Exibe exclusivamente: identificador do usuário logado, senha de confirmação,
- * data atual, horário ao vivo e o botão "Registrar". Sem comprovantes, hashes
- * ou telemetria fiscal (disponíveis apenas no espelho/auditoria).
- */
+import {
+  CollectorType,
+  StatusDiaResponse,
+  RegistroPontoResponse,
+} from '../types';
+import { useGpsLocation } from '../hooks/useGpsLocation';
+import { useNtpClock } from '../hooks/useNtpClock';
+import { GeofenceRadar } from '../components/GeofenceRadar';
+import { CollectorSelector } from '../components/CollectorSelector';
+import { NtpDigitalClock } from '../components/NtpDigitalClock';
+import { StageChips } from '../components/StageChips';
+import { PasswordConfirmModal } from '../components/PasswordConfirmModal';
+import { OfflineContingencyPanel } from '../components/OfflineContingencyPanel';
+import { ColaboradorProfileCard } from '../components/ColaboradorProfileCard';
+
 export const PunchClockPage: React.FC = () => {
   const user = useAuthStore((s) => s.user);
   const provisionOfflineCredential = useAuthStore((s) => s.provisionOfflineCredential);
-  const [time, setTime] = useState(new Date());
-  const [senha, setSenha] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{ text: string; provisional: boolean } | null>(null);
 
-  const { queue, isSyncing, syncError, addOfflinePunch, syncQueue } = useOfflineQueueStore();
+  // Estado do Relógio NTP institucional
+  const { currentDate, timeString, dateString, isSynced, isSkewed, offsetMs } =
+    useNtpClock();
+
+  // Estado do GPS e Perímetro 200m
+  const { location, setMode: setGpsMode } = useGpsLocation('sede');
+
+  // Coletor ativo da Portaria 671 ('01' App, '02' Web, '03' Desk)
+  const [collector, setCollector] = useState<CollectorType>('02');
+
+  // Estado de contingência offline
+  const { isOfflineMode, addOfflinePunch, syncQueue } = useOfflineQueueStore();
+  const storedCredential = user?.colaborador_id
+    ? loadOfflineCredential(user.colaborador_id)
+    : null;
+
+  // Status da Jornada do Colaborador (4 Etapas diárias)
+  const [statusDia, setStatusDia] = useState<StatusDiaResponse | null>(null);
+  const [isLoadingStatus, setIsLoadingStatus] = useState<boolean>(false);
+
+  // Modal de Não-Repúdio (Confirmação por Senha)
+  const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
+  const [modalLoading, setModalLoading] = useState<boolean>(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+
+  // Recibo do Último Registro / Feedback em Tela
+  const [lastReceipt, setLastReceipt] = useState<{
+    nsr?: number;
+    timestamp: string;
+    hash?: string;
+    isOffline: boolean;
+    alerta?: string | null;
+    mensagem: string;
+  } | null>(null);
+
+  const [copiedHash, setCopiedHash] = useState<boolean>(false);
+
+  // Carrega status da jornada a partir do backend
+  const carregarStatusDia = useCallback(async () => {
+    if (!user?.colaborador_id) return;
+    setIsLoadingStatus(true);
+    try {
+      const data = await apiClient<StatusDiaResponse>(
+        `/api/ponto/status-dia/${user.colaborador_id}`
+      );
+      setStatusDia(data);
+    } catch (err) {
+      console.warn('Não foi possível carregar status-dia do servidor:', err);
+    } finally {
+      setIsLoadingStatus(false);
+    }
+  }, [user?.colaborador_id]);
 
   useEffect(() => {
-    const timer = setInterval(() => setTime(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+    carregarStatusDia();
+  }, [carregarStatusDia]);
 
-  useEffect(() => {
-    if (!feedback) return;
-    const t = setTimeout(() => setFeedback(null), 5000);
-    return () => clearTimeout(t);
-  }, [feedback]);
-
-  // Sincronização automática quando o navegador volta a ficar online
+  // Sincronização automática quando a rede é restaurada
   useEffect(() => {
     const handleOnline = () => {
-      syncQueue().catch(() => {});
+      syncQueue().then((res) => {
+        if (res.success && res.synced > 0) {
+          carregarStatusDia();
+        }
+      });
     };
     window.addEventListener('online', handleOnline);
     return () => window.removeEventListener('online', handleOnline);
-  }, [syncQueue]);
+  }, [syncQueue, carregarStatusDia]);
 
-  const hhmm = (d: Date) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  // Abrir modal de não-repúdio
+  const handleOpenPunchModal = () => {
+    setModalError(null);
+    setIsModalOpen(true);
+  };
 
-  const handlePunch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!senha || loading) return;
+  // Enfileiramento offline com envelopamento e assinatura HMAC
+  const handlePunchOffline = async (senha: string, justificativa?: string) => {
+    if (!user?.colaborador_id) {
+      throw new Error('Usuário sem identificador de colaborador ativo.');
+    }
 
-    setLoading(true);
-    setErrorMessage(null);
-    setFeedback(null);
+    const cred = loadOfflineCredential(user.colaborador_id);
+    if (!cred) {
+      throw new Error(
+        'Dispositivo não provisionado para bater ponto offline. Conecte-se à internet uma vez para ativar a credencial.'
+      );
+    }
 
-    const agora = new Date();
+    // Tenta decifrar o segredo via WebCrypto AES-GCM (ADR-004)
+    // Se a senha estiver errada, openSecret lança erro imediatamente
+    const hmacKey = await openSecret(senha, cred.sealed);
+
     const pad = (n: number) => String(n).padStart(2, '0');
-    const isoLocal = `${agora.getFullYear()}-${pad(agora.getMonth() + 1)}-${pad(agora.getDate())}T${pad(agora.getHours())}:${pad(agora.getMinutes())}:${pad(agora.getSeconds())}-03:00`;
+    const agora = currentDate;
+    const isoLocal = `${agora.getFullYear()}-${pad(agora.getMonth() + 1)}-${pad(
+      agora.getDate()
+    )}T${pad(agora.getHours())}:${pad(agora.getMinutes())}:${pad(agora.getSeconds())}-03:00`;
+
     const deviceId = getOrCreateDeviceId();
+    const idempotencyKey = `punch_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    const marcadorMonotonico = nextMonotonicSequence();
 
-    const enqueueOffline = async () => {
-      if (!user?.colaborador_id) {
-        setErrorMessage('Usuário sem identificador de colaborador ativo.');
-        return;
-      }
-
-      const storedCred = loadOfflineCredential(user.colaborador_id);
-      if (!storedCred) {
-        setErrorMessage(
-          'Dispositivo não provisionado para bater ponto offline. Conecte-se à internet uma vez para ativar a credencial.'
-        );
-        return;
-      }
-
-      try {
-        // Valida localmente a senha e obtém a CryptoKey HMAC sem expor ou salvar a senha
-        const hmacKey = await openSecret(senha, storedCred.sealed);
-
-        const batidaBase = {
-          colaborador_id: user.colaborador_id,
-          tipo_coletor: '02',
-          indicador_conexao: '1',
-          latitude: null,
-          longitude: null,
-          precisao_gps: 10.0,
-          foto_base64: null,
-          idempotency_key: `punch_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
-          marcador_monotonico: String(Date.now()),
-          data_hora_marcacao: isoLocal,
-          device_id: storedCred.device_id,
-        };
-
-        const canonical = canonicalOfflineMessage(storedCred.credencial_id, batidaBase);
-        const assinatura = await signOfflineMessage(hmacKey, canonical);
-
-        // Enfileira batida assinada SEM senha em texto claro (TASK-044)
-        addOfflinePunch({
-          ...batidaBase,
-          credencial_offline_id: storedCred.credencial_id,
-          assinatura_offline: assinatura,
-        });
-
-        setFeedback({
-          text: `Sem conexão: marcação das ${hhmm(agora)} guardada com segurança e assinada digitalmente.`,
-          provisional: true,
-        });
-        setSenha('');
-      } catch (err: any) {
-        setErrorMessage(err.message || 'Senha incorreta para confirmação offline.');
-      }
+    const batidaBase = {
+      colaborador_id: user.colaborador_id,
+      tipo_coletor: collector,
+      tipo_marcador: collector,
+      indicador_conexao: '1',
+      latitude: location.lat,
+      longitude: location.lng,
+      precisao_gps: location.accuracy,
+      foto_base64: null,
+      justificativa: justificativa || null,
+      idempotency_key: idempotencyKey,
+      marcador_monotonico: marcadorMonotonico,
+      data_hora_marcacao: isoLocal,
+      device_id: cred.device_id || deviceId,
     };
 
-    if (!navigator.onLine) {
-      await enqueueOffline();
-      setLoading(false);
+    const canonical = canonicalOfflineMessage(cred.credencial_id, batidaBase);
+    const assinatura = await signOfflineMessage(hmacKey, canonical);
+
+    addOfflinePunch({
+      ...batidaBase,
+      credencial_offline_id: cred.credencial_id,
+      assinatura_offline: assinatura,
+    });
+
+    setLastReceipt({
+      timestamp: timeString,
+      isOffline: true,
+      alerta: !location.isInsidePerimeter ? 'FORA_GEOFENCE' : null,
+      mensagem: `Marcação retida em contingência offline e assinada digitalmente com HMAC-SHA256 (sequencial ${marcadorMonotonico}).`,
+    });
+
+    setIsModalOpen(false);
+  };
+
+  // Submissão da confirmação de senha do modal
+  const handleConfirmPunch = async (senha: string, justificativa?: string) => {
+    setModalLoading(true);
+    setModalError(null);
+
+    const isEffectivelyOffline = isOfflineMode || (typeof navigator !== 'undefined' && !navigator.onLine);
+
+    if (isEffectivelyOffline) {
+      try {
+        await handlePunchOffline(senha, justificativa);
+      } catch (err: any) {
+        setModalError(err.message || 'Falha ao autenticar batida offline.');
+      } finally {
+        setModalLoading(false);
+      }
       return;
     }
 
+    // Fluxo Online Oficial
     try {
-      await apiClient('/api/ponto/registrar', {
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const agora = currentDate;
+      const isoLocal = `${agora.getFullYear()}-${pad(agora.getMonth() + 1)}-${pad(
+        agora.getDate()
+      )}T${pad(agora.getHours())}:${pad(agora.getMinutes())}:${pad(agora.getSeconds())}-03:00`;
+
+      const deviceId = getOrCreateDeviceId();
+      const idempotencyKey = `punch_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+      const marcadorMonotonico = nextMonotonicSequence();
+
+      const response = await apiClient<RegistroPontoResponse>('/api/ponto/registrar', {
         method: 'POST',
         body: JSON.stringify({
           colaborador_id: user?.colaborador_id ?? null,
           senha,
-          tipo_coletor: '02',
+          tipo_coletor: collector,
+          tipo_marcador: collector,
           indicador_conexao: '0',
-          latitude: null,
-          longitude: null,
-          precisao_gps: 10.0,
+          latitude: location.lat,
+          longitude: location.lng,
+          precisao_gps: location.accuracy,
           foto_base64: null,
-          idempotency_key: `punch_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
-          marcador_monotonico: String(Date.now()),
+          idempotency_key: idempotencyKey,
+          marcador_monotonico: marcadorMonotonico,
           data_hora_marcacao: isoLocal,
+          justificativa: justificativa || null,
           device_id: deviceId,
         }),
       });
 
-      // Atualiza / renova credencial offline em background com a senha validada
+      // Renova / atualiza credencial offline em background com a senha autorizada
       provisionOfflineCredential(senha).catch(() => {});
 
-      setFeedback({ text: `Ponto registrado com sucesso às ${hhmm(agora)}`, provisional: false });
-      setSenha('');
+      // Atualiza status do dia
+      await carregarStatusDia();
+
+      const recibo = response.recibo;
+      setLastReceipt({
+        nsr: recibo?.nsr,
+        timestamp: timeString,
+        hash: recibo?.hash_registro_sha256,
+        isOffline: false,
+        alerta: response.alerta_auditoria || recibo?.alerta_auditoria,
+        mensagem: 'Marcação registrada e selada com sucesso no razão REP-P Tipo 7!',
+      });
+
+      setIsModalOpen(false);
     } catch (err: any) {
       const isNetworkFailure =
         !(err instanceof ApiError) || [502, 503, 504].includes(err.status);
+
       if (isNetworkFailure) {
-        await enqueueOffline();
+        try {
+          await handlePunchOffline(senha, justificativa);
+        } catch (offlineErr: any) {
+          setModalError(offlineErr.message || 'Falha de rede e impossibilidade de assinar offline.');
+        }
       } else {
-        setErrorMessage(err.message);
+        setModalError(
+          err.message || 'Senha incorreta. Confirme suas credenciais para registrar o ponto.'
+        );
       }
     } finally {
-      setLoading(false);
+      setModalLoading(false);
     }
   };
 
-  const handleSync = async () => {
-    const res = await syncQueue();
-    if (res.success && res.synced > 0) {
-      setFeedback({ text: `${res.synced} marcação(ões) sincronizada(s) com sucesso.`, provisional: false });
+  const copyHashToClipboard = () => {
+    if (lastReceipt?.hash) {
+      navigator.clipboard.writeText(lastReceipt.hash);
+      setCopiedHash(true);
+      setTimeout(() => setCopiedHash(false), 2000);
     }
   };
+
+  const batidasRealizadasCount = statusDia?.batidas_realizadas ?? 0;
+  const isOnline = typeof navigator !== 'undefined' ? navigator.onLine && !isOfflineMode : true;
 
   return (
-    <div className="min-h-[calc(100vh-14rem)] flex items-center justify-center">
-      <div className="w-full max-w-md space-y-4">
-        {queue.length > 0 && (
-          <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300 text-xs font-medium">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>
-                <strong>{queue.length}</strong> marcação(ões) aguardando conexão
-              </span>
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 py-8 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto space-y-8">
+        {/* Header da Página */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b border-slate-200/80 dark:border-slate-800">
+          <div>
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#FF4800] to-[#FF671C] flex items-center justify-center text-white font-black text-xl shadow-lg shadow-orange-500/20">
+                <Fingerprint className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="font-display font-extrabold text-2xl sm:text-3xl tracking-tight text-slate-900 dark:text-white">
+                  Terminal de Ponto & Portaria 671
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-500 font-mono mt-0.5">
+                  REP-P Homologado • Telemetria Criptográfica SHA-256 • Art. 74 CLT
+                </p>
+              </div>
             </div>
+          </div>
+
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={handleSync}
-              disabled={isSyncing}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white transition cursor-pointer"
+              onClick={carregarStatusDia}
+              disabled={isLoadingStatus}
+              title="Atualizar status diário"
+              className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:text-[#FF4800] transition cursor-pointer"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-              {isSyncing ? 'Enviando…' : 'Sincronizar'}
+              <RefreshCw className={`w-4 h-4 ${isLoadingStatus ? 'animate-spin' : ''}`} />
             </button>
           </div>
-        )}
+        </div>
 
-        {syncError && (
-          <div className="p-3 text-xs rounded-xl bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
-            {syncError}
-          </div>
-        )}
+        {/* Bento Grid Principal (12 Colunas) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Coluna Esquerda: Perfil, Coletores 671 & Radar Geofence 200m (5 colunas) */}
+          <div className="lg:col-span-5 space-y-6">
+            {/* Card de Identificação Funcional do Colaborador */}
+            <ColaboradorProfileCard
+              nome={user?.colaborador_nome || user?.email || 'Colaborador'}
+              email={user?.email || 'colaborador@kairos.local'}
+              colaboradorId={user?.colaborador_id}
+              cargo="Desenvolvedor de Software"
+              escalaTipo={statusDia?.escala_tipo || '5x2 (44h Semanais)'}
+              lgpdAceito={user?.termo_lgpd_aceito}
+            />
 
-        <form
-          onSubmit={handlePunch}
-          className="rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 shadow-xl backdrop-blur-md p-7 sm:p-9 space-y-6"
-        >
-          {/* Data & Horário ao vivo */}
-          <div className="text-center space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400 capitalize">
-              {time.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
-            </p>
-            <div className="font-mono text-6xl sm:text-7xl font-medium tracking-tight text-slate-900 dark:text-white tabular-nums">
-              {time.toLocaleTimeString('pt-BR')}
-            </div>
-          </div>
+            {/* Seletor de Coletores da Portaria 671 (01-App, 02-Web, 03-Desk) */}
+            <CollectorSelector selected={collector} onChange={setCollector} />
 
-          {/* Identificador (login) */}
-          <div>
-            <label htmlFor="ponto-login" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-              Login
-            </label>
-            <div className="relative">
-              <AtSign className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                id="ponto-login"
-                type="email"
-                readOnly
-                value={user?.email ?? ''}
-                className="w-full rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 pl-10 pr-4 py-2.5 text-sm text-slate-700 dark:text-slate-200 cursor-not-allowed"
-              />
-            </div>
+            {/* Radar Geofence SVG com Perímetro de 200m da Sede */}
+            <GeofenceRadar location={location} onSelectMode={setGpsMode} />
           </div>
 
-          {/* Senha de confirmação */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label htmlFor="ponto-senha" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Senha
-              </label>
-              <span className="text-[10px] text-slate-400 font-mono flex items-center gap-1">
-                <ShieldCheck className="w-3 h-3 text-[#46C655]" />
-                Não-Repúdio Portaria 671
-              </span>
-            </div>
-            <div className="relative">
-              <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                id="ponto-senha"
-                type={showPassword ? 'text' : 'password'}
-                required
-                autoFocus
-                autoComplete="current-password"
-                value={senha}
-                onChange={(e) => setSenha(e.target.value)}
-                placeholder="Confirme sua senha"
-                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 pl-10 pr-10 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#FF4800] focus:ring-2 focus:ring-[#FF4800]/15 transition"
-              />
+          {/* Coluna Direita: Cronógrafo NTP, 4 Etapas, Ação de Batida & Contingência Offline (7 colunas) */}
+          <div className="lg:col-span-7 space-y-6">
+            {/* Banner Institucional do Relógio Digital NTP */}
+            <NtpDigitalClock
+              timeString={timeString}
+              dateString={dateString}
+              isOnline={isOnline}
+              isSynced={isSynced}
+              isSkewed={isSkewed}
+              offsetMs={offsetMs}
+              batidasRealizadasCount={batidasRealizadasCount}
+            />
+
+            {/* Grade dos 4 Chips de Etapas Contratuais Diárias */}
+            <StageChips
+              etapas={statusDia?.etapas}
+              proximaEtapa={statusDia?.proxima_etapa}
+              batidasRealizadasCount={batidasRealizadasCount}
+            />
+
+            {/* Card de Ação Principal de Registro (Bater Ponto) */}
+            <div className="rounded-2xl bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 p-6 sm:p-7 shadow-sm backdrop-blur-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                <div>
+                  <h3 className="font-display font-bold text-lg text-slate-900 dark:text-white">
+                    Registro de Ponto Eletrônico
+                  </h3>
+                  <p className="text-xs text-slate-500 font-mono mt-0.5">
+                    Coletor ativo: <strong className="text-[#FF4800]">Tipo {collector}</strong> •
+                    Localização:{' '}
+                    <strong
+                      className={location.isInsidePerimeter ? 'text-[#46C655]' : 'text-amber-600'}
+                    >
+                      {location.isInsidePerimeter
+                        ? 'Sede (200m)'
+                        : `Externo (${location.distanceToSede ? `${location.distanceToSede}m` : '6km'})`}
+                    </strong>
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-mono px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                    {timeString} BRT
+                  </span>
+                </div>
+              </div>
+
+              {/* Botão de Destaque Máximo para Bater Ponto */}
               <button
+                id="btn-registrar-ponto"
                 type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                aria-label="Exibir ou ocultar senha"
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#FF4800] transition cursor-pointer"
+                onClick={handleOpenPunchModal}
+                className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-[#FF4800] via-[#FF671C] to-[#FF4800] text-white font-display font-black text-base sm:text-lg tracking-wide uppercase shadow-xl shadow-orange-500/25 hover:shadow-orange-500/40 hover:scale-[1.01] active:scale-[0.99] transition-all cursor-pointer flex items-center justify-center gap-3 border border-orange-400/30 group"
               >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center group-hover:rotate-12 transition-transform">
+                  <Fingerprint className="w-5 h-5 text-white" />
+                </div>
+                <span>
+                  {isOnline ? 'REGISTRAR MARCAÇÃO OFICIAL' : 'REGISTRAR PONTO (CONTINGÊNCIA OFFLINE)'}
+                </span>
               </button>
+
+              <p className="text-center text-[11px] text-slate-400 font-mono mt-3">
+                Ao clicar, você confirmará sua senha pessoal para gerar a prova fiscal irrefutável de
+                não-repúdio.
+              </p>
+
+              {/* Feedback do Último Recibo Emitido (se houver) */}
+              {lastReceipt && (
+                <div
+                  className={`mt-6 p-4 rounded-xl border animate-in fade-in slide-in-from-top-2 duration-300 ${
+                    lastReceipt.isOffline
+                      ? 'bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200'
+                      : 'bg-[#46C655]/10 border-[#46C655]/30 text-slate-900 dark:text-slate-100'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2
+                        className={`w-4 h-4 ${
+                          lastReceipt.isOffline ? 'text-amber-500' : 'text-[#46C655]'
+                        }`}
+                      />
+                      <span className="font-display font-bold text-xs uppercase tracking-wider">
+                        {lastReceipt.isOffline
+                          ? 'Comprovante Provisório de Contingência'
+                          : 'Comprovante Fiscal Oficial REP-P (Tipo 7)'}
+                      </span>
+                    </div>
+
+                    <span className="text-xs font-mono font-bold">
+                      {lastReceipt.nsr ? `NSR #${lastReceipt.nsr}` : 'Offline Retido'}
+                    </span>
+                  </div>
+
+                  <p className="text-xs mb-3 font-sans text-slate-700 dark:text-slate-300">
+                    {lastReceipt.mensagem}
+                  </p>
+
+                  {/* Hash SHA-256 */}
+                  {lastReceipt.hash && (
+                    <div className="p-2.5 rounded-lg bg-slate-900 text-white font-mono text-[11px] flex items-center justify-between gap-2 overflow-hidden">
+                      <div className="truncate">
+                        <span className="text-slate-400 mr-1.5">SHA-256:</span>
+                        <span className="text-orange-400 select-all">{lastReceipt.hash}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={copyHashToClipboard}
+                        className="shrink-0 p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white transition cursor-pointer"
+                        title="Copiar hash SHA-256"
+                      >
+                        {copiedHash ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#46C655]" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Alerta de Auditoria se houver */}
+                  {lastReceipt.alerta && (
+                    <div className="mt-2 text-[10px] font-mono text-amber-700 dark:text-amber-400 flex items-center gap-1">
+                      <AlertTriangle className="w-3 h-3" />
+                      <span>Tag fiscal associada: {lastReceipt.alerta}</span>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
+
+            {/* Painel de Contingência Offline & Sincronização em Lote */}
+            <OfflineContingencyPanel
+              storedCredential={storedCredential}
+              onProvisionCredential={handleOpenPunchModal}
+            />
           </div>
-
-          {errorMessage && (
-            <div className="p-3 rounded-xl text-xs font-medium bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
-
-          {feedback && (
-            <div
-              role="status"
-              className={`p-3 rounded-xl text-xs font-semibold flex items-center gap-2 border ${
-                feedback.provisional
-                  ? 'bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-900/50'
-                  : 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900/50'
-              }`}
-            >
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{feedback.text}</span>
-            </div>
-          )}
-
-          {/* Ação principal */}
-          <button
-            type="submit"
-            disabled={loading || !senha}
-            className="w-full py-3.5 rounded-xl bg-[#FF4800] hover:bg-[#E03E00] disabled:opacity-60 text-white font-bold text-base shadow-lg shadow-[#FF4800]/25 transition flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Fingerprint className={`w-5 h-5 ${loading ? 'animate-pulse' : ''}`} />
-            {loading ? 'Registrando…' : 'Registrar'}
-          </button>
-        </form>
+        </div>
       </div>
+
+      {/* Modal de Confirmação por Senha (Princípio de Não-Repúdio Portaria 671) */}
+      <PasswordConfirmModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        onConfirm={handleConfirmPunch}
+        colaboradorNome={user?.colaborador_nome || user?.email || 'Colaborador'}
+        colaboradorCpf={user?.colaborador_id ? `ID #${user.colaborador_id}` : null}
+        collector={collector}
+        timeString={timeString}
+        isInsidePerimeter={location.isInsidePerimeter}
+        distanceMeters={location.distanceToSede}
+        isSkewed={isSkewed}
+        loading={modalLoading}
+        error={modalError}
+      />
     </div>
   );
 };
