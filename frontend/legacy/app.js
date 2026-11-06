@@ -1211,14 +1211,35 @@ async function atualizarStatusJornadaColaborador() {
     });
 
     const cardJust = document.getElementById('card-justificativa-divergencia');
+    const descJust = document.getElementById('justificativa-alerta-desc');
     const btnRegistro = document.getElementById('btn-registrar-ponto');
 
-    // Portaria 671/2021: O REP-P jamais bloqueia ou restringe marcações por quantidade ou horário
-    if (cardJust) cardJust.classList.add('hidden');
-    if (btnRegistro) {
-      btnRegistro.disabled = false;
-      btnRegistro.className = "w-full bg-[#FF4800] hover:bg-[#E03E00] text-white font-bold py-3.5 px-5 rounded-xl shadow-md shadow-[#FF4800]/20 transition flex items-center justify-center space-x-2.5 text-xs";
-      btnRegistro.innerHTML = `<i class="fa-solid fa-fingerprint text-base"></i><span>REGISTRAR MARCAÇÃO OFICIAL (TIPO 7)</span>`;
+    const desvio = data.proxima_etapa ? data.proxima_etapa.desvio_minutos : 0;
+    const exigeJust = desvio > 5 || (data.proxima_etapa && (data.proxima_etapa.aviso_atraso || data.proxima_etapa.exige_justificativa));
+    if (exigeJust) {
+      if (cardJust) {
+        cardJust.classList.remove('hidden');
+        cardJust.className = "p-4 bg-[#ffedea] border border-rose-300 rounded-2xl space-y-2 text-xs";
+      }
+      if (descJust) {
+        descJust.textContent = (data.proxima_etapa && (data.proxima_etapa.aviso_atraso || data.proxima_etapa.mensagem_aviso)) || "marcação de ponto em atraso. Por favor justifique para que seu gestor faça avaliação posterior";
+      }
+      const prevEl = document.getElementById('modal-justificativa-horario-previsto');
+      if (prevEl && data.proxima_etapa.horario_previsto) {
+        prevEl.textContent = data.proxima_etapa.horario_previsto;
+      }
+      if (btnRegistro) {
+        btnRegistro.disabled = false;
+        btnRegistro.className = "w-full bg-[#FF4800] hover:bg-[#E03E00] text-white font-bold py-3.5 px-5 rounded-xl shadow-md shadow-[#FF4800]/20 transition flex items-center justify-center space-x-2.5 text-xs";
+        btnRegistro.innerHTML = `<i class="fa-solid fa-fingerprint text-base"></i><span>REGISTRAR COM JUSTIFICATIVA</span>`;
+      }
+    } else {
+      if (cardJust) cardJust.classList.add('hidden');
+      if (btnRegistro) {
+        btnRegistro.disabled = false;
+        btnRegistro.className = "w-full bg-[#FF4800] hover:bg-[#E03E00] text-white font-bold py-3.5 px-5 rounded-xl shadow-md shadow-[#FF4800]/20 transition flex items-center justify-center space-x-2.5 text-xs";
+        btnRegistro.innerHTML = `<i class="fa-solid fa-fingerprint text-base"></i><span>REGISTRAR MARCAÇÃO OFICIAL (TIPO 7)</span>`;
+      }
     }
 
   } catch (err) {
@@ -1255,9 +1276,13 @@ async function executarBatidaPonto() {
     return;
   }
 
-  let justificativaTexto = null;
-  if (cardJust && !cardJust.classList.contains('hidden')) {
-    justificativaTexto = inputJust && inputJust.value.trim() ? inputJust.value.trim() : null;
+  const modalInputJust = document.getElementById('modal-input-justificativa-atraso');
+  let justificativaTexto = (inputJust && inputJust.value.trim()) || (modalInputJust && modalInputJust.value.trim()) || null;
+
+  // Se a marcação exige justificativa por atraso (> 5 min) e não foi preenchida:
+  if (cardJust && !cardJust.classList.contains('hidden') && !justificativaTexto) {
+    abrirModalJustificativaAtraso();
+    return;
   }
 
   const idempotencyKey = gerarIdempotencyKey();
@@ -1343,6 +1368,14 @@ async function executarBatidaPonto() {
       await carregarHistoricoMarcacoes();
       await atualizarStatusJornadaColaborador();
     } else {
+      if (res.status === 422) {
+        abrirModalJustificativaAtraso();
+        const erroEl = document.getElementById('modal-justificativa-erro');
+        if (erroEl) {
+          erroEl.textContent = data.detail || "marcação de ponto em atraso. Por favor justifique para que seu gestor faça avaliação posterior";
+          erroEl.classList.remove('hidden');
+        }
+      }
       if (feedbackEl) {
         feedbackEl.className = 'text-xs rounded p-3 font-medium text-[#831c1e] bg-[#ffedea] border border-rose-300 block';
         feedbackEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1.5"></i>${data.detail || 'Falha ao registrar ponto'}`;
@@ -1982,4 +2015,47 @@ async function exportarFolha() {
   } catch (e) {
     if (el) el.textContent = 'Erro ao exportar folha: ' + e.message;
   }
+}
+
+
+// ==========================================
+// Modal de Justificativa Obrigatória de Atraso (TASK-049)
+// ==========================================
+function abrirModalJustificativaAtraso() {
+  const modal = document.getElementById('modal-justificativa-atraso');
+  const modalInput = document.getElementById('modal-input-justificativa-atraso');
+  const inputJust = document.getElementById('ponto-justificativa-input');
+  const modalErro = document.getElementById('modal-justificativa-erro');
+  if (modalErro) modalErro.classList.add('hidden');
+  if (inputJust && inputJust.value && modalInput) {
+    modalInput.value = inputJust.value;
+  }
+  if (modal) modal.classList.remove('hidden');
+  if (modalInput) modalInput.focus();
+}
+
+function fecharModalJustificativaAtraso() {
+  const modal = document.getElementById('modal-justificativa-atraso');
+  if (modal) modal.classList.add('hidden');
+}
+
+function confirmarJustificativaAtraso() {
+  const modalInput = document.getElementById('modal-input-justificativa-atraso');
+  const modalErro = document.getElementById('modal-justificativa-erro');
+  const inputJust = document.getElementById('ponto-justificativa-input');
+
+  const texto = modalInput ? modalInput.value.trim() : "";
+  if (!texto) {
+    if (modalErro) {
+      modalErro.textContent = "marcação de ponto em atraso. Por favor justifique para que seu gestor faça avaliação posterior";
+      modalErro.classList.remove('hidden');
+    }
+    if (modalInput) modalInput.focus();
+    return;
+  }
+
+  if (modalErro) modalErro.classList.add('hidden');
+  if (inputJust) inputJust.value = texto;
+  fecharModalJustificativaAtraso();
+  executarBatidaPonto();
 }

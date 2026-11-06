@@ -16,6 +16,7 @@ from ..core.exceptions import (
     UnauthorizedError,
     ForbiddenError,
     ResourceNotFoundError,
+    UnprocessableDomainError,
 )
 from ..core.ports import RepPRepositoryPort
 from ..portaria671 import Portaria671AFD
@@ -240,6 +241,29 @@ def _gravar_ponto_core(
             pass
 
     alerta_auditoria = "; ".join(alertas_lista) if alertas_lista else None
+
+    # Validação de tolerância de 5 min com justificativa obrigatória (Feature 004 / TASK-049)
+    if req.data_hora_custom:
+        etapas_padrao = [
+            {"indice": 1, "nome": "Entrada", "campo_previsto": colab.get("horario_entrada") or "08:00"},
+            {"indice": 2, "nome": "Saída para Intervalo", "campo_previsto": colab.get("horario_saida_intervalo") or "12:00"},
+            {"indice": 3, "nome": "Retorno do Intervalo", "campo_previsto": colab.get("horario_retorno_intervalo") or "13:00"},
+            {"indice": 4, "nome": "Saída Final", "campo_previsto": colab.get("horario_saida") or "17:00"},
+        ]
+        data_marcacao_iso = dt_marcacao[:10]
+        batidas_hoje = repo.listar_marcacoes_dia(colaborador_id=colab["id"], data_iso=data_marcacao_iso)
+        qtd_hoje = len(batidas_hoje)
+        if qtd_hoje < 4:
+            etapa_atual = etapas_padrao[qtd_hoje]
+            horario_previsto = etapa_atual["campo_previsto"]
+            hora_batida_str = dt_marcacao[11:16]
+            h_b, m_b = map(int, hora_batida_str.split(":"))
+            h_p, m_p = map(int, horario_previsto.split(":"))
+            desvio_minutos = abs((h_b * 60 + m_b) - (h_p * 60 + m_p))
+            if desvio_minutos > 5 and not (req.justificativa and req.justificativa.strip()):
+                raise UnprocessableDomainError(
+                    "marcação de ponto em atraso. Por favor justifique para que seu gestor faça avaliação posterior"
+                )
 
     # Transação atômica para atribuição sequencial de NSR e encadeamento SHA-256
     repo.iniciar_transacao_nsr()
@@ -593,7 +617,8 @@ def obter_status_dia_dominio(
             "nome": proxima["nome"],
             "horario_previsto": proxima["campo_previsto"],
             "horario_atual": hora_atual_str,
-            "desvio_minutos": desvio_minutos
+            "desvio_minutos": desvio_minutos,
+            "aviso_atraso": "marcação de ponto em atraso. Por favor justifique para que seu gestor faça avaliação posterior" if desvio_minutos > 5 else None
         }
     else:
         proxima_info = {

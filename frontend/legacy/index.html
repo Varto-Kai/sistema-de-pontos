@@ -1323,19 +1323,19 @@
                     </div>
                   </div>
 
-                  <!-- Card Condicional de Justificativa (> 5 min de desvio contratual) -->
+                  <!-- Card Condicional de Justificativa (> 5 min de desvio contratual / Atraso) -->
                   <div id="card-justificativa-divergencia"
-                    class="hidden p-4 bg-[#fffbeb] border border-[#fde68a] rounded-2xl space-y-2 text-xs">
-                    <div class="flex items-center space-x-2 text-[#92400e] font-bold">
-                      <i class="fa-solid fa-triangle-exclamation"></i>
-                      <span>Divergência em relação à escala prevista (&gt; 5 min)</span>
+                    class="hidden p-4 bg-[#ffedea] border border-rose-300 rounded-2xl space-y-2 text-xs">
+                    <div class="flex items-center space-x-2 text-[#831c1e] font-bold">
+                      <i class="fa-solid fa-circle-exclamation text-rose-600 text-sm shrink-0"></i>
+                      <span id="justificativa-alerta-titulo">marcação de ponto em atraso. Por favor justifique para que seu gestor faça avaliação posterior</span>
                     </div>
-                    <p id="justificativa-alerta-desc" class="text-xs text-[#92400e]">
-                      Batida fora da tolerância contratual. Informe o motivo para ciência da liderança:
+                    <p id="justificativa-alerta-desc" class="text-xs text-[#831c1e] font-medium">
+                      marcação de ponto em atraso. Por favor justifique para que seu gestor faça avaliação posterior
                     </p>
                     <textarea id="ponto-justificativa-input" rows="2"
-                      placeholder="Descreva o motivo do atraso ou extensão de jornada..."
-                      class="w-full bg-white border border-amber-300 rounded-xl p-2.5 text-xs text-[#1A1A1A] placeholder:text-slate-400 focus:outline-none focus:border-amber-600"></textarea>
+                      placeholder="Descreva a justificativa do atraso..."
+                      class="w-full bg-white border border-rose-300 rounded-xl p-2.5 text-xs text-[#1A1A1A] placeholder:text-slate-400 focus:outline-none focus:border-rose-600 focus:ring-1 focus:ring-rose-500"></textarea>
                   </div>
 
                   <!-- Feedback Imediato de Registro / Recibo Fiscal -->
@@ -1872,6 +1872,63 @@
         <button onclick="salvarAjuste()"
           class="px-5 h-10 bg-[#FF4800] hover:bg-[#E03E00] text-white rounded-xl text-xs font-semibold shadow-sm">Gravar
           Ajuste</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================== -->
+  <!-- MODAL POP-UP DE JUSTIFICATIVA OBRIGATÓRIA DE ATRASO       -->
+  <!-- ======================================================== -->
+  <div id="modal-justificativa-atraso"
+    class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+    <div class="hub-card max-w-md w-full p-6 sm:p-7 space-y-4 shadow-2xl border border-rose-200">
+      <div class="flex items-center justify-between border-b pb-3 border-rose-100">
+        <div class="flex items-center space-x-2 text-[#831c1e]">
+          <i class="fa-solid fa-triangle-exclamation text-rose-600 text-lg"></i>
+          <h3 class="font-bold text-sm font-display text-[#831c1e]">
+            Aviso de Atraso de Ponto
+          </h3>
+        </div>
+        <button type="button" onclick="fecharModalJustificativaAtraso()" aria-label="Fechar pop-up"
+          class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Aviso em Vermelho Conforme Especificação SDD / Usuário -->
+      <div id="modal-justificativa-aviso"
+        class="p-3.5 bg-[#ffedea] border border-rose-300 rounded-xl text-xs text-[#831c1e] space-y-1.5">
+        <div class="font-bold flex items-center gap-1.5">
+          <i class="fa-solid fa-circle-exclamation text-rose-600 shrink-0"></i>
+          <span id="modal-justificativa-aviso-texto">marcação de ponto em atraso. Por favor justifique para que seu gestor faça avaliação posterior</span>
+        </div>
+        <p class="text-[11px] text-rose-800" id="modal-justificativa-horario-detalhe">
+          Horário previsto: <strong id="modal-justificativa-horario-previsto">08:00</strong>. Registro com mais de 5 minutos de atraso exige justificativa obrigatória.
+        </p>
+      </div>
+
+      <div class="space-y-2 text-xs">
+        <label for="modal-input-justificativa-atraso" class="block font-semibold text-slate-700">
+          Justificativa do Atraso (Obrigatória):
+        </label>
+        <textarea id="modal-input-justificativa-atraso" rows="3"
+          placeholder="Descreva aqui o motivo do atraso para ciência e avaliação do seu gestor..."
+          class="w-full bg-white border border-rose-300 rounded-xl p-3 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-600 focus:ring-1 focus:ring-rose-500"></textarea>
+        <div id="modal-justificativa-erro" class="hidden text-rose-600 text-xs font-semibold">
+          <i class="fa-solid fa-circle-xmark mr-1"></i>A justificativa é obrigatória para registrar a batida em atraso.
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end space-x-2.5 pt-2 border-t border-slate-100">
+        <button type="button" onclick="fecharModalJustificativaAtraso()"
+          class="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold text-xs transition">
+          Cancelar
+        </button>
+        <button type="button" id="btn-confirmar-justificativa-modal" onclick="confirmarJustificativaAtraso()"
+          class="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-md shadow-rose-600/20 transition flex items-center space-x-1.5 cursor-pointer">
+          <i class="fa-solid fa-check"></i>
+          <span>Confirmar e Registrar Ponto</span>
+        </button>
       </div>
     </div>
   </div>

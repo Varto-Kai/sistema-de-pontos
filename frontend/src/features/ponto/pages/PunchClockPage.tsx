@@ -21,8 +21,25 @@ export const PunchClockPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ text: string; provisional: boolean } | null>(null);
+  const [justificativa, setJustificativa] = useState('');
+  const [showJustificativaModal, setShowJustificativaModal] = useState(false);
+  const [avisoAtraso, setAvisoAtraso] = useState<string | null>(null);
 
   const { queue, isSyncing, syncError, addOfflinePunch, syncQueue } = useOfflineQueueStore();
+
+  useEffect(() => {
+    if (!user?.colaborador_id) return;
+    apiClient<any>(`/api/ponto/status-dia/${user.colaborador_id}`)
+      .then((data) => {
+        if (data?.proxima_etapa?.exige_justificativa) {
+          setAvisoAtraso(
+            data.proxima_etapa.mensagem_aviso ||
+              'marcação de ponto em atraso. Por favor justifique para que seu gestor faça avaliação posterior'
+          );
+        }
+      })
+      .catch(() => {});
+  }, [user?.colaborador_id]);
 
   useEffect(() => {
     const timer = setInterval(() => setTime(new Date()), 1000);
@@ -49,6 +66,11 @@ export const PunchClockPage: React.FC = () => {
   const handlePunch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!senha || loading) return;
+
+    if (avisoAtraso && !justificativa.trim()) {
+      setShowJustificativaModal(true);
+      return;
+    }
 
     setLoading(true);
     setErrorMessage(null);
@@ -133,6 +155,7 @@ export const PunchClockPage: React.FC = () => {
           marcador_monotonico: String(Date.now()),
           data_hora_marcacao: isoLocal,
           device_id: deviceId,
+          justificativa: justificativa.trim() || null,
         }),
       });
 
@@ -147,6 +170,10 @@ export const PunchClockPage: React.FC = () => {
       if (isNetworkFailure) {
         await enqueueOffline();
       } else {
+        if (err instanceof ApiError && err.status === 422) {
+          setAvisoAtraso(err.message || 'marcação de ponto em atraso. Por favor justifique para que seu gestor faça avaliação posterior');
+          setShowJustificativaModal(true);
+        }
         setErrorMessage(err.message);
       }
     } finally {
@@ -194,6 +221,12 @@ export const PunchClockPage: React.FC = () => {
           onSubmit={handlePunch}
           className="rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 shadow-xl backdrop-blur-md p-7 sm:p-9 space-y-6"
         >
+          {avisoAtraso && (
+            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-xs font-semibold flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
+              <span>{avisoAtraso}</span>
+            </div>
+          )}
           {/* Data & Horário ao vivo */}
           <div className="text-center space-y-1">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400 capitalize">
@@ -287,6 +320,67 @@ export const PunchClockPage: React.FC = () => {
             {loading ? 'Registrando…' : 'Registrar'}
           </button>
         </form>
+
+        {showJustificativaModal && (
+          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+            <div className="hub-card max-w-md w-full p-6 space-y-4 shadow-2xl border border-rose-300">
+              <div className="flex items-center justify-between border-b pb-3 border-rose-100">
+                <div className="flex items-center gap-2 text-rose-800 dark:text-rose-300 font-bold text-sm">
+                  <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
+                  <span>Aviso de Atraso de Ponto</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowJustificativaModal(false)}
+                  className="w-7 h-7 rounded-full text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-300 text-rose-800 dark:text-rose-300 rounded-xl text-xs font-semibold space-y-1">
+                <p>marcação de ponto em atraso. Por favor justifique para que seu gestor faça avaliação posterior</p>
+                <p className="text-[11px] font-normal text-rose-700 dark:text-rose-400">
+                  Horário estipulado: 08:00 (tolerância legal de 5 minutos excedida).
+                </p>
+              </div>
+
+              <div className="space-y-1.5 text-xs">
+                <label className="block font-semibold text-slate-700 dark:text-slate-300">
+                  Justificativa Obrigatória:
+                </label>
+                <textarea
+                  rows={3}
+                  value={justificativa}
+                  onChange={(e) => setJustificativa(e.target.value)}
+                  placeholder="Descreva o motivo do atraso para o seu gestor..."
+                  className="w-full bg-white dark:bg-slate-800 border border-rose-300 rounded-xl p-2.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-rose-600 focus:ring-1 focus:ring-rose-500"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShowJustificativaModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={!justificativa.trim()}
+                  onClick={(e) => {
+                    setShowJustificativaModal(false);
+                    handlePunch(e as any);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold shadow transition cursor-pointer"
+                >
+                  Confirmar e Registrar
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

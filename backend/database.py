@@ -56,6 +56,10 @@ class SQLAlchemyCompatCursor:
         self._is_postgres = is_postgres
         self.lastrowid = None
 
+    @property
+    def rowcount(self):
+        return getattr(self._cur, "rowcount", 0)
+
     def _translate_sql(self, sql: str) -> tuple[str, bool]:
         s = sql.strip()
         if not self._is_postgres:

@@ -81,6 +81,15 @@ def test_e2e_registro_primeiro_ponto_atualiza_interface(server_url):
         page.fill("#registro-senha-usuario", "colab123")
         page.click("#btn-registrar-ponto")
 
+        # Se houver pop-up de atraso (fora de 08:00), preenche a justificativa e confirma
+        modal = page.locator("#modal-justificativa-atraso")
+        try:
+            modal.wait_for(state="visible", timeout=3000)
+            page.fill("#modal-input-justificativa-atraso", "Chegada no horário")
+            page.click("#btn-confirmar-justificativa-modal")
+        except Exception:
+            pass
+
         # 4. Aguardar Confirmação de Sucesso
         feedback = page.locator("#registro-feedback")
         feedback.wait_for(state="visible", timeout=8000)
