@@ -315,6 +315,45 @@ class SqlRepPRepository:
         finally:
             conn.close()
 
+    def inserir_credencial_offline(self, credencial: dict) -> None:
+        conn = self._get_conn()
+        c = conn.cursor()
+        c.execute("""
+        INSERT INTO credenciais_offline (id, colaborador_id, device_id, emitida_em, expira_em, revogada)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """, (
+            credencial["id"],
+            credencial["colaborador_id"],
+            credencial["device_id"],
+            credencial["emitida_em"],
+            credencial["expira_em"],
+            credencial.get("revogada", 0),
+        ))
+        conn.commit()
+
+    def buscar_credencial_offline(self, credencial_id: str) -> Optional[dict]:
+        conn = self._get_conn()
+        c = conn.cursor()
+        c.execute("SELECT * FROM credenciais_offline WHERE id = ?", (credencial_id,))
+        row = c.fetchone()
+        return dict(row) if row else None
+
+    def revogar_credenciais_offline(self, colaborador_id: int, device_id: Optional[str] = None) -> int:
+        conn = self._get_conn()
+        c = conn.cursor()
+        if device_id:
+            c.execute("""
+            UPDATE credenciais_offline SET revogada = 1
+            WHERE colaborador_id = ? AND device_id = ? AND revogada = 0
+            """, (colaborador_id, device_id))
+        else:
+            c.execute("""
+            UPDATE credenciais_offline SET revogada = 1
+            WHERE colaborador_id = ? AND revogada = 0
+            """, (colaborador_id,))
+        conn.commit()
+        return c.rowcount
+
 
 class SqlCltRepository:
     """Implementação SQL concreta de `CltRepositoryPort`."""

@@ -1,5 +1,7 @@
 import os
 import hashlib
+import hmac
+import base64
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any
@@ -9,12 +11,14 @@ SECRET_KEY = os.getenv("TANGERINO_SECRET_KEY", "tangerino-core-super-secret-key-
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 15
 REFRESH_TOKEN_EXPIRE_DAYS = 7
+OFFLINE_CREDENTIAL_TTL_HOURS = int(os.getenv("KAIROS_OFFLINE_TTL_HOURS", "72"))
 
 class SecurityEngine:
     """
     Motor puro de Criptografia, Hashing de Senhas e Emissão/Validação de JWT
     em conformidade com as diretrizes de Highest Seam e RBAC.
     """
+    OFFLINE_CREDENTIAL_TTL_HOURS: int = OFFLINE_CREDENTIAL_TTL_HOURS
 
     @staticmethod
     def hash_password(password: str, salt: Optional[str] = None) -> str:
@@ -78,6 +82,54 @@ class SecurityEngine:
         """Mascaramento de identificador pessoal para conformidade com a LGPD."""
         clean = "".join([c for c in cpf if c.isdigit()]).zfill(11)
         return f"***.{clean[3:6]}.{clean[6:9]}-**"
+
+    @staticmethod
+    def derive_offline_secret(credencial_id: str, colaborador_id: int, device_id: str) -> bytes:
+        """Deriva deterministicamente o segredo de assinatura para a credencial offline usando a SECRET_KEY."""
+        msg = f"offline:{credencial_id}:{colaborador_id}:{device_id}".encode("utf-8")
+        return hmac.new(SECRET_KEY.encode("utf-8"), msg, hashlib.sha256).digest()
+
+    @staticmethod
+    def canonical_offline_message(credencial_id: str, batida: Any) -> bytes:
+        """
+        Gera a representação canônica normalizada v1 da batida para assinatura offline.
+        Campos ordenados estritamente, separados por quebra de linha ('\\n').
+        """
+        def _get_val(obj, key):
+            if isinstance(obj, dict):
+                val = obj.get(key)
+            else:
+                val = getattr(obj, key, None)
+            return "" if val is None else str(val).strip()
+
+        parts = [
+            "v1",
+            str(credencial_id).strip(),
+            _get_val(batida, "idempotency_key"),
+            _get_val(batida, "data_hora_marcacao"),
+            _get_val(batida, "marcador_monotonico"),
+            _get_val(batida, "tipo_coletor"),
+            _get_val(batida, "device_id"),
+            _get_val(batida, "latitude"),
+            _get_val(batida, "longitude"),
+        ]
+        return "\n".join(parts).encode("utf-8")
+
+    @staticmethod
+    def sign_offline_message(secret: bytes, message: bytes) -> str:
+        """Assina a mensagem canônica com HMAC-SHA256 e retorna em Base64."""
+        sig = hmac.new(secret, message, hashlib.sha256).digest()
+        return base64.b64encode(sig).decode("ascii")
+
+    @staticmethod
+    def verify_offline_signature(secret: bytes, message: bytes, assinatura_b64: str) -> bool:
+        """Verifica a assinatura offline HMAC-SHA256 em tempo constante."""
+        try:
+            expected = hmac.new(secret, message, hashlib.sha256).digest()
+            received = base64.b64decode(assinatura_b64)
+            return secrets.compare_digest(expected, received)
+        except Exception:
+            return False
 
 class RateLimiter:
     """

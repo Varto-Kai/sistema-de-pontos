@@ -1,17 +1,18 @@
 import { create } from 'zustand';
 
 export interface OfflinePunchPayload {
-  colaborador_id: number;
-  senha?: string;
+  colaborador_id: number | null;
+  credencial_offline_id?: string | null;
+  assinatura_offline?: string | null;
   tipo_coletor: string;
   indicador_conexao: string;
   latitude: number | null;
   longitude: number | null;
   precisao_gps: number;
   foto_base64: string | null;
-  justificativa?: string;
+  justificativa?: string | null;
   idempotency_key: string;
-  marcador_monotonico: number;
+  marcador_monotonico: string;
   data_hora_marcacao: string;
   device_id: string;
 }
@@ -21,11 +22,13 @@ export interface OfflinePunchItem extends OfflinePunchPayload {
 }
 
 interface OfflineQueueState {
+  currentColaboradorId: number | null;
   queue: OfflinePunchItem[];
   isSyncing: boolean;
   syncError: string | null;
   lastSyncedCount: number;
   isOfflineMode: boolean;
+  bindUser: (colaboradorId: number | null) => void;
   toggleOfflineMode: () => void;
   addOfflinePunch: (item: OfflinePunchPayload) => void;
   removePunch: (idempotencyKey: string) => void;
@@ -33,109 +36,153 @@ interface OfflineQueueState {
   syncQueue: (token?: string) => Promise<{ success: boolean; synced: number; error?: string }>;
 }
 
-const STORAGE_KEY = 'kairos_offline_punch_queue';
+const STORAGE_PREFIX = 'kairos_offline_queue:v2:';
+const LEGACY_STORAGE_KEY = 'kairos_offline_punch_queue';
 
-function loadStoredQueue(): OfflinePunchItem[] {
+function getStorageKey(colaboradorId: number | null): string {
+  return `${STORAGE_PREFIX}${colaboradorId ?? 'anon'}`;
+}
+
+function purgeLegacyQueueIfPresent() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    if (localStorage.getItem(LEGACY_STORAGE_KEY)) {
+      console.warn('TASK-044: Removendo fila legada que continha senha em texto claro do localStorage.');
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function loadStoredQueue(colaboradorId: number | null): OfflinePunchItem[] {
+  purgeLegacyQueueIfPresent();
+  try {
+    const raw = localStorage.getItem(getStorageKey(colaboradorId));
     return raw ? JSON.parse(raw) : [];
   } catch {
     return [];
   }
 }
 
-function persistQueue(queue: OfflinePunchItem[]) {
+function persistQueue(colaboradorId: number | null, queue: OfflinePunchItem[]) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(queue));
+    localStorage.setItem(getStorageKey(colaboradorId), JSON.stringify(queue));
   } catch (err) {
     console.error('Falha ao persistir fila offline no localStorage', err);
   }
 }
 
-export const useOfflineQueueStore = create<OfflineQueueState>((set, get) => ({
-  queue: loadStoredQueue(),
-  isSyncing: false,
-  syncError: null,
-  lastSyncedCount: 0,
-  isOfflineMode: !navigator.onLine,
-
-  toggleOfflineMode: () => {
-    set((state) => ({ isOfflineMode: !state.isOfflineMode }));
-  },
-
-  addOfflinePunch: (punch: OfflinePunchPayload) => {
-    const newItem: OfflinePunchItem = {
-      ...punch,
-      captured_at: new Date().toISOString(),
-    };
-    const nextQueue = [...get().queue, newItem];
-    persistQueue(nextQueue);
-    set({ queue: nextQueue });
-  },
-
-  removePunch: (idempotencyKey: string) => {
-    const nextQueue = get().queue.filter((i) => i.idempotency_key !== idempotencyKey);
-    persistQueue(nextQueue);
-    set({ queue: nextQueue });
-  },
-
-  clearQueue: () => {
-    persistQueue([]);
-    set({ queue: [] });
-  },
-
-  syncQueue: async (token?: string) => {
-    const currentQueue = get().queue;
-    if (currentQueue.length === 0) {
-      return { success: true, synced: 0 };
+export const useOfflineQueueStore = create<OfflineQueueState>((set, get) => {
+  // Inicialização com usuário atual da sessão
+  let initialColabId: number | null = null;
+  try {
+    const rawUser = localStorage.getItem('kairos_auth_user');
+    if (rawUser) {
+      const u = JSON.parse(rawUser);
+      initialColabId = u.colaborador_id ?? null;
     }
+  } catch {
+    // Ignore
+  }
 
-    set({ isSyncing: true, syncError: null });
+  return {
+    currentColaboradorId: initialColabId,
+    queue: loadStoredQueue(initialColabId),
+    isSyncing: false,
+    syncError: null,
+    lastSyncedCount: 0,
+    isOfflineMode: typeof navigator !== 'undefined' ? !navigator.onLine : false,
 
-    try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
+    bindUser: (colaboradorId: number | null) => {
+      set({
+        currentColaboradorId: colaboradorId,
+        queue: loadStoredQueue(colaboradorId),
+        syncError: null,
+      });
+    },
+
+    toggleOfflineMode: () => {
+      set((state) => ({ isOfflineMode: !state.isOfflineMode }));
+    },
+
+    addOfflinePunch: (punch: OfflinePunchPayload) => {
+      const colabId = punch.colaborador_id ?? get().currentColaboradorId;
+      const newItem: OfflinePunchItem = {
+        ...punch,
+        captured_at: new Date().toISOString(),
       };
-      const authToken = token || localStorage.getItem('access_token');
-      if (authToken) {
-        headers['Authorization'] = `Bearer ${authToken}`;
+      const nextQueue = [...get().queue, newItem];
+      persistQueue(colabId, nextQueue);
+      set({ queue: nextQueue });
+    },
+
+    removePunch: (idempotencyKey: string) => {
+      const colabId = get().currentColaboradorId;
+      const nextQueue = get().queue.filter((i) => i.idempotency_key !== idempotencyKey);
+      persistQueue(colabId, nextQueue);
+      set({ queue: nextQueue });
+    },
+
+    clearQueue: () => {
+      const colabId = get().currentColaboradorId;
+      persistQueue(colabId, []);
+      set({ queue: [] });
+    },
+
+    syncQueue: async (token?: string) => {
+      const currentQueue = get().queue;
+      const colabId = get().currentColaboradorId;
+      if (currentQueue.length === 0) {
+        return { success: true, synced: 0 };
       }
 
-      // Envia em lote para a rota de sincronização offline
-      const res = await fetch('/api/ponto/sincronizar-offline', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          pacote: currentQueue.map((item) => ({
-            ...item,
-            indicador_conexao: '1', // Sincronização offline
-          })),
-        }),
-      });
+      set({ isSyncing: true, syncError: null });
 
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        const msg = errData.detail || `Erro HTTP ${res.status} ao sincronizar fila offline.`;
+      try {
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+        };
+        const authToken = token || localStorage.getItem('access_token');
+        if (authToken) {
+          headers['Authorization'] = `Bearer ${authToken}`;
+        }
+
+        const res = await fetch('/api/ponto/sincronizar', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            batidas: currentQueue.map((item) => ({
+              ...item,
+              marcador_monotonico: String(item.marcador_monotonico),
+              indicador_conexao: '1',
+            })),
+          }),
+        });
+
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          const msg = errData.detail || `Erro HTTP ${res.status} ao sincronizar fila offline.`;
+          set({ isSyncing: false, syncError: msg });
+          return { success: false, synced: 0, error: msg };
+        }
+
+        const data = await res.json();
+        const syncedCount = data.total_sincronizado ?? data.processados ?? currentQueue.length;
+
+        persistQueue(colabId, []);
+        set({
+          queue: [],
+          isSyncing: false,
+          syncError: null,
+          lastSyncedCount: syncedCount,
+        });
+
+        return { success: true, synced: syncedCount };
+      } catch (err: any) {
+        const msg = err.message || 'Falha de rede ao conectar com o servidor.';
         set({ isSyncing: false, syncError: msg });
         return { success: false, synced: 0, error: msg };
       }
-
-      const data = await res.json();
-      const syncedCount = data.processados || currentQueue.length;
-
-      persistQueue([]);
-      set({
-        queue: [],
-        isSyncing: false,
-        syncError: null,
-        lastSyncedCount: syncedCount,
-      });
-
-      return { success: true, synced: syncedCount };
-    } catch (err: any) {
-      const msg = err.message || 'Falha de rede ao conectar com o servidor.';
-      set({ isSyncing: false, syncError: msg });
-      return { success: false, synced: 0, error: msg };
-    }
-  },
-}));
+    },
+  };
+});

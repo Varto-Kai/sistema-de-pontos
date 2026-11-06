@@ -3,8 +3,11 @@ from fastapi import APIRouter, Depends
 from ..core.ports import RepPRepositoryPort
 from ..domains.rep_p import (
     RegistroPontoRequest,
+    EmitirCredencialOfflineRequest,
+    BatidaOfflineRequest,
     SincronizarPontosRequest,
     registrar_ponto_online,
+    emitir_credencial_offline,
     sincronizar_pontos_offline,
     listar_marcacoes_dominio,
     obter_status_dia_dominio,
@@ -12,6 +15,15 @@ from ..domains.rep_p import (
 from .dependencies import get_current_user, get_rep_p_repo
 
 router = APIRouter()
+
+
+@router.post("/api/ponto/credencial-offline")
+def emitir_credencial(
+    req: EmitirCredencialOfflineRequest,
+    user: dict = Depends(get_current_user),
+    repo: RepPRepositoryPort = Depends(get_rep_p_repo)
+):
+    return emitir_credencial_offline(req=req, user=user, repo=repo)
 
 
 @router.post("/api/ponto/registrar")
@@ -25,7 +37,7 @@ def registrar_ponto(
 
 @router.post("/api/ponto/sincronizar")
 def sincronizar_ponto(
-    payload: Union[SincronizarPontosRequest, List[RegistroPontoRequest]],
+    payload: Union[SincronizarPontosRequest, List[Union[BatidaOfflineRequest, RegistroPontoRequest]]],
     user: dict = Depends(get_current_user),
     repo: RepPRepositoryPort = Depends(get_rep_p_repo)
 ):

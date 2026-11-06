@@ -5,7 +5,9 @@ Domínio 1 — Coleta REP-P, Cadeia SHA-256 & Sincronização Offline (Camada Us
 Depende exclusivamente de `RepPRepositoryPort`, `Portaria671AFD`, `CalculationEngine` e `SecurityEngine`.
 """
 import math
-from datetime import datetime, date
+import uuid
+import base64
+from datetime import datetime, date, timedelta, timezone
 from typing import Optional, List, Union
 from pydantic import BaseModel, Field
 
@@ -42,8 +44,33 @@ class RegistroPontoRequest(BaseModel):
     device_id: Optional[str] = None
 
 
+class EmitirCredencialOfflineRequest(BaseModel):
+    senha: str = Field(..., min_length=1, description="Senha do colaborador para emissão de credencial")
+    device_id: str = Field(..., min_length=4, max_length=128, description="Identificador persistente do dispositivo/navegador")
+
+
+class BatidaOfflineRequest(BaseModel):
+    colaborador_id: Optional[int] = None
+    senha: Optional[str] = None  # Retrocompatibilidade com testes legados
+    credencial_offline_id: Optional[str] = None
+    assinatura_offline: Optional[str] = None
+    tipo_coletor: str = "02"
+    indicador_conexao: str = "1"
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    precisao_gps: Optional[float] = 10.0
+    foto_base64: Optional[str] = None
+    data_hora_custom: Optional[str] = None
+    data_hora_marcacao: Optional[str] = None
+    marcador_monotonico: Optional[str] = None
+    justificativa: Optional[str] = None
+    idempotency_key: Optional[str] = None
+    mock_location_detected: Optional[bool] = False
+    device_id: Optional[str] = None
+
+
 class SincronizarPontosRequest(BaseModel):
-    batidas: List[RegistroPontoRequest]
+    batidas: List[Union[BatidaOfflineRequest, RegistroPontoRequest]]
 
 
 COLETOR_NOMES = {
@@ -331,8 +358,63 @@ def registrar_ponto_online(
         repo.fechar()
 
 
+def emitir_credencial_offline(
+    req: EmitirCredencialOfflineRequest,
+    user: dict,
+    repo: RepPRepositoryPort
+) -> dict:
+    """
+    Caso de Uso: Emissão de Credencial de Assinatura Offline (ADR-004 / TASK-044).
+    Exige autenticação por senha do colaborador, registra a credencial com TTL
+    e entrega o segredo determinístico derivado por HMAC da SECRET_KEY.
+    """
+    if not user.get("colaborador_id"):
+        raise BusinessRuleError(
+            "Usuário sem perfil de colaborador ativo para emissão de credencial offline."
+        )
+
+    colaborador_id = user["colaborador_id"]
+    if not SecurityEngine.verify_password(req.senha, user.get("senha_hash", "")):
+        raise UnauthorizedError(
+            "Senha incorreta. Não foi possível autenticar o dispositivo para operações offline."
+        )
+
+    # Revoga credenciais anteriores ativas do mesmo dispositivo
+    repo.revogar_credenciais_offline(colaborador_id, req.device_id)
+
+    credencial_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc)
+    expira_dt = now + timedelta(hours=SecurityEngine.OFFLINE_CREDENTIAL_TTL_HOURS)
+    emitida_em = now.isoformat()
+    expira_em = expira_dt.isoformat()
+
+    credencial = {
+        "id": credencial_id,
+        "colaborador_id": colaborador_id,
+        "device_id": req.device_id,
+        "emitida_em": emitida_em,
+        "expira_em": expira_em,
+        "revogada": 0
+    }
+    repo.inserir_credencial_offline(credencial)
+
+    segredo_bytes = SecurityEngine.derive_offline_secret(credencial_id, colaborador_id, req.device_id)
+    segredo_b64 = base64.b64encode(segredo_bytes).decode("ascii")
+
+    return {
+        "sucesso": True,
+        "credencial_id": credencial_id,
+        "colaborador_id": colaborador_id,
+        "device_id": req.device_id,
+        "segredo": segredo_b64,
+        "emitida_em": emitida_em,
+        "expira_em": expira_em,
+        "ttl_horas": SecurityEngine.OFFLINE_CREDENTIAL_TTL_HOURS
+    }
+
+
 def sincronizar_pontos_offline(
-    payload: Union[SincronizarPontosRequest, List[RegistroPontoRequest]],
+    payload: Union[SincronizarPontosRequest, List[Union[BatidaOfflineRequest, RegistroPontoRequest]]],
     user: dict,
     repo: RepPRepositoryPort
 ) -> dict:
@@ -347,13 +429,14 @@ def sincronizar_pontos_offline(
     if not lista_batidas:
         return {"sucesso": True, "total_sincronizado": 0, "comprovantes": []}
 
-    def sort_key(b: RegistroPontoRequest):
-        if b.marcador_monotonico is not None:
+    def sort_key(b):
+        marcador = getattr(b, "marcador_monotonico", None)
+        if marcador is not None:
             try:
-                return (0, float(b.marcador_monotonico))
+                return (0, float(marcador))
             except ValueError:
-                return (1, str(b.marcador_monotonico))
-        dt = b.data_hora_marcacao or b.data_hora_custom
+                return (1, str(marcador))
+        dt = getattr(b, "data_hora_marcacao", None) or getattr(b, "data_hora_custom", None)
         if dt:
             return (2, dt)
         return (3, 0)
@@ -369,14 +452,52 @@ def sincronizar_pontos_offline(
 
         resultados = []
         for batida in batidas_ordenadas:
-            if batida.colaborador_id is not None and batida.colaborador_id != colaborador_id:
+            b_colab_id = getattr(batida, "colaborador_id", None)
+            if b_colab_id is not None and b_colab_id != colaborador_id:
                 raise ForbiddenError(
                     "Bloqueio de Acesso Cruzado: É terminantemente proibido sincronizar ponto por terceiros."
                 )
 
-            if not SecurityEngine.verify_password(batida.senha, user.get("senha_hash", "")):
+            # Prova de presença: Assinatura Criptográfica Offline ou Senha Legada
+            cred_id = getattr(batida, "credencial_offline_id", None)
+            assinatura = getattr(batida, "assinatura_offline", None)
+            senha = getattr(batida, "senha", None)
+
+            if cred_id and assinatura:
+                cred = repo.buscar_credencial_offline(cred_id)
+                if not cred:
+                    raise UnauthorizedError("Credencial offline não encontrada ou inexistente.")
+                if cred["colaborador_id"] != colaborador_id:
+                    raise ForbiddenError("Credencial offline pertence a outro colaborador.")
+                if cred.get("revogada", 0) == 1:
+                    raise UnauthorizedError("Credencial offline revogada.")
+
+                try:
+                    expira_dt = datetime.fromisoformat(cred["expira_em"].replace("Z", "+00:00"))
+                    now_utc = datetime.now(timezone.utc)
+                    if now_utc > expira_dt:
+                        raise UnauthorizedError("Credencial offline expirada. Conecte-se para renovar.")
+                except Exception as e:
+                    if isinstance(e, UnauthorizedError):
+                        raise
+
+                b_device = getattr(batida, "device_id", None)
+                if b_device and b_device != cred["device_id"]:
+                    raise UnauthorizedError("Dispositivo divergente da credencial offline emitida.")
+
+                secret = SecurityEngine.derive_offline_secret(cred["id"], colaborador_id, cred["device_id"])
+                canonical_msg = SecurityEngine.canonical_offline_message(cred["id"], batida)
+                if not SecurityEngine.verify_offline_signature(secret, canonical_msg, assinatura):
+                    raise UnauthorizedError("Assinatura offline inválida ou marcação adulterada.")
+
+            elif senha:
+                if not SecurityEngine.verify_password(senha, user.get("senha_hash", "")):
+                    raise UnauthorizedError(
+                        "Senha incorreta para a confirmação de presença da marcação offline."
+                    )
+            else:
                 raise UnauthorizedError(
-                    "Senha incorreta para a confirmação de presença da marcação offline."
+                    "Marcação offline sem prova de presença (senha ou assinatura offline requerida)."
                 )
 
             res = _gravar_ponto_core(repo, colab, empresa, batida, default_indicador_conexao="1")
