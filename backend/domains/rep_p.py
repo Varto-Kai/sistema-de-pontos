@@ -570,10 +570,12 @@ def obter_status_dia_dominio(
         nsr_real = batidas_hoje[idx]["nsr"] if realizada else None
         etapas_detalhe.append({
             "indice": et["indice"],
+            "ordem": et["indice"],
             "nome": et["nome"],
             "horario_previsto": et["campo_previsto"],
             "realizada": realizada,
             "horario_registrado": hora_real,
+            "hora": hora_real,
             "nsr": nsr_real
         })
 
@@ -587,6 +589,7 @@ def obter_status_dia_dominio(
         desvio_minutos = int(abs((agora - dt_previsto).total_seconds()) // 60)
         proxima_info = {
             "indice": proxima["indice"],
+            "ordem": proxima["indice"],
             "nome": proxima["nome"],
             "horario_previsto": proxima["campo_previsto"],
             "horario_atual": hora_atual_str,
@@ -595,11 +598,17 @@ def obter_status_dia_dominio(
     else:
         proxima_info = {
             "indice": qtd + 1,
+            "ordem": qtd + 1,
             "nome": f"Marcação Extra #{qtd + 1}",
             "horario_previsto": None,
             "horario_atual": hora_atual_str,
             "desvio_minutos": 0
         }
+
+    historico = [
+        {"hora": m["data_hora_marcacao"][11:16], "nsr": m["nsr"]}
+        for m in batidas_hoje
+    ]
 
     return {
         "colaborador_id": colaborador_id,
@@ -608,5 +617,6 @@ def obter_status_dia_dominio(
         "data": hoje_str,
         "batidas_realizadas": qtd,
         "etapas": etapas_detalhe,
-        "proxima_etapa": proxima_info
+        "proxima_etapa": proxima_info,
+        "historico": historico
     }

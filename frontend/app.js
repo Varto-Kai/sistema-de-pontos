@@ -1190,21 +1190,29 @@ async function atualizarStatusJornadaColaborador() {
       const statusEl = document.getElementById(`etapa-status-${et.id}`);
       if (!chip || !horaEl || !statusEl) return;
 
-      const realizada = data.historico && data.historico[et.id - 1];
-      if (realizada) {
+      const etapaData = (data.etapas && data.etapas.find(e => (e.indice === et.id || e.ordem === et.id))) || null;
+      const histData = (data.historico && data.historico[et.id - 1]) || null;
+      const realizada = (etapaData && etapaData.realizada) || (histData !== null && histData !== undefined);
+      const horaRegistrada = (etapaData && (etapaData.horario_registrado || etapaData.hora)) || (histData && histData.hora) || null;
+      const nsrRegistrado = (etapaData && etapaData.nsr) || (histData && histData.nsr) || null;
+      const proximaOrdem = data.proxima_etapa ? (data.proxima_etapa.indice || data.proxima_etapa.ordem) : null;
+
+      if (realizada && horaRegistrada) {
         chip.className = "p-3 rounded-xl bg-[#46C655]/20 border border-[#46C655]/50 text-white";
-        horaEl.textContent = realizada.hora;
+        horaEl.textContent = horaRegistrada;
         horaEl.className = "font-mono font-bold text-sm text-[#79DCA6]";
-        statusEl.textContent = `NSR #${realizada.nsr}`;
+        statusEl.textContent = `NSR #${String(nsrRegistrado).padStart(9, '0')}`;
         statusEl.className = "text-[11px] block text-[#79DCA6] mt-0.5";
-      } else if (data.proxima_etapa && data.proxima_etapa.ordem === et.id) {
+      } else if (proximaOrdem === et.id) {
         chip.className = "p-3 rounded-xl bg-[#FF4800]/20 border border-[#FF4800] text-white";
-        horaEl.textContent = data.proxima_etapa.horario_previsto;
+        horaEl.textContent = (data.proxima_etapa && data.proxima_etapa.horario_previsto) || (etapaData && etapaData.horario_previsto) || et.padrao;
         horaEl.className = "font-mono font-bold text-sm text-white";
         statusEl.textContent = "Próxima";
         statusEl.className = "text-[11px] block text-[#FF671C] font-semibold mt-0.5";
       } else {
         chip.className = "p-3 rounded-xl bg-white/5 border border-white/10 text-slate-300";
+        horaEl.textContent = (etapaData && etapaData.horario_previsto) || et.padrao;
+        horaEl.className = "font-mono font-bold text-sm text-white/70";
         statusEl.textContent = "Pendente";
         statusEl.className = "text-[11px] block text-slate-400 mt-0.5";
       }

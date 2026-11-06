@@ -62,3 +62,8 @@ Canonical triage roles mapped in `docs/agents/triage-labels.md`.
 
 Single-context repo layout. See `docs/agents/domain.md`.
 
+### QA & E2E Integration (SDD)
+
+Especialista em QA, Testes Funcionais e Integração E2E com SDD como única fonte da verdade. See `docs/agents/qa-sdd-agent.md` and `.skills/engineering/qa-sdd/SKILL.md`.
+
+
