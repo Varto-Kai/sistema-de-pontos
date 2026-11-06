@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, Clock, FileText, CheckCircle2, LogOut } from 'lucide-react';
+import { ShieldCheck, Clock, FileText, CheckCircle2, LogOut, LayoutDashboard } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { Badge } from '@/components/ui/Badge';
@@ -8,10 +8,11 @@ import { useOfflineQueueStore } from '@/core/store/offline-queue-store';
 import { canAccess, homeFor, ROLE_LABEL } from '@/core/auth/rbac';
 
 const ALL_NAV_ITEMS = [
-  { label: 'Bater Ponto', path: '/', icon: Clock },
+  { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
   { label: 'Painel Gestor (PTRP)', path: '/ptrp', icon: CheckCircle2 },
   { label: 'Espelho de Ponto', path: '/espelho', icon: FileText },
   { label: 'Auditoria Fiscal', path: '/admin', icon: ShieldCheck },
+  { label: 'Bater Ponto', path: '/ponto', icon: Clock },
 ];
 
 function initialsOf(name: string): string {
@@ -28,11 +29,7 @@ export const Header: React.FC = () => {
   const { user, logout } = useAuthStore();
 
   const role = user?.role;
-  const navItems = ALL_NAV_ITEMS.map((item) =>
-    item.path === '/espelho' && role === 'colaborador'
-      ? { ...item, label: 'Minha Folha de Ponto' }
-      : item
-  ).filter((item) => canAccess(role, item.path));
+  const navItems = ALL_NAV_ITEMS.filter((item) => canAccess(role, item.path));
 
   const displayName = user?.colaborador_nome || user?.email || 'Usuário';
   const queueLength = useOfflineQueueStore((s) => s.queue.length);

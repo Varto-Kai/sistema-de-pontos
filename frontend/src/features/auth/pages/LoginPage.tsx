@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Clock, Mail, Lock, Eye, EyeOff, ArrowRight, AlertTriangle, RotateCcw } from 'lucide-react';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useAuthStore } from '@/core/auth/auth-store';
+import { homeFor } from '@/core/auth/rbac';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -76,11 +77,7 @@ export const LoginPage: React.FC = () => {
         provisionOfflineCredential(senha).catch(() => {});
       }
 
-      if (data.usuario?.role === 'colaborador') {
-        navigate('/', { replace: true });
-      } else {
-        navigate('/ptrp', { replace: true });
-      }
+      navigate(homeFor(data.usuario?.role), { replace: true });
     } catch {
       setErrorMsg('Falha de comunicação com o servidor. Tente novamente.');
     } finally {

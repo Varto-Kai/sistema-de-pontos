@@ -2,7 +2,7 @@ import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { ShieldCheck, Download, CheckCircle, Database, AlertTriangle, RefreshCw } from 'lucide-react';
+import { ShieldCheck, Download, CheckCircle, AlertTriangle, RefreshCw } from 'lucide-react';
 import { apiClient } from '@/core/api/client';
 
 interface IntegridadeFiscalResponse {

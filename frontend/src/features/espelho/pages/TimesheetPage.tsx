@@ -147,7 +147,7 @@ export const TimesheetPage: React.FC = () => {
           )}
 
           {tratamento?.assinado ? (
-            <Badge variant="green" className="py-1.5 px-3">
+            <Badge variant="emerald" className="py-1.5 px-3">
               <FileCheck className="w-3.5 h-3.5 mr-1 inline" /> Assinado Digitalmente
             </Badge>
           ) : (

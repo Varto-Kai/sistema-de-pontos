@@ -18,7 +18,7 @@ export interface StoredOfflineCredential {
 }
 
 // Helpers de codificação
-function hexToBytes(hex: string): Uint8Array {
+function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(hex.length / 2);
   for (let i = 0; i < bytes.length; i++) {
     bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
@@ -32,7 +32,7 @@ function bytesToHex(bytes: Uint8Array): string {
     .join('');
 }
 
-function base64ToBytes(b64: string): Uint8Array {
+function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) {
@@ -54,7 +54,7 @@ const encoder = new TextEncoder();
 /**
  * Deriva uma chave AES-GCM (256 bits) da senha usando PBKDF2 com HMAC-SHA256.
  */
-async function deriveAesKey(senha: string, salt: Uint8Array): Promise<CryptoKey> {
+async function deriveAesKey(senha: string, salt: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
   const passKey = await crypto.subtle.importKey(
     'raw',
     encoder.encode(senha),
