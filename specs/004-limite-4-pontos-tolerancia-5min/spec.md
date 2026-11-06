@@ -45,21 +45,21 @@ Implementar o controle de integridade da jornada diária do colaborador através
   - O backend e frontend devem calcular a diferença absoluta em minutos: $\Delta = |T_{\text{registro}} - T_{\text{previsto}}|$.
   - Se $\Delta \le 5\text{ minutos}$: A batida é considerada em conformidade horária e registrada sem necessidade de justificativa.
   - Se $\Delta > 5\text{ minutos}$: A batida é considerada divergente, ativando obrigatoriedade de justificativa.
-- **`RF-003` (Exigência de Justificativa na Interface):** Quando $\Delta > 5$ min, a interface deve exibir um card/modal de divergência com alerta amarelo (*"Divergência de horário detectada. Previsto: HH:MM"*), exigindo texto de justificativa antes de liberar a gravação.
-- **`RF-004` (Encaminhamento Automático ao Bloco 1 do Gestor):** Todo ponto divergente registrado com justificativa deve criar automaticamente um registro na tabela `ajustes` com status `PENDENTE`, vinculado à marcação, aparecendo imediatamente na lista de aprovação do Gestor.
-- **`RF-005` (Bloqueio Estrito da 5ª Batida):**
-  - **No Frontend:** Após a 4ª batida do dia, o botão de bater ponto é desabilitado com o selo *"Jornada concluída (4/4)"*.
-  - **No Backend:** Requisições `POST /api/ponto/registrar` excedentes para o mesmo colaborador na mesma data são rejeitadas com `HTTP 400 Bad Request` (*"Limite diário de 4 batidas atingido para esta jornada"*).
-- **`RF-006` (Endpoint de Status de Jornada Diária):** O backend deve fornecer endpoint ou metadados com: quantidade de batidas hoje, próxima batida esperada, horário previsto e se exige justificativa.
+- **`RF-003` (Sinalização de Justificativa na Interface):** Quando $\Delta > 5$ min, a interface exibe um card/modal de divergência com alerta em vermelho (*"marcação de ponto em atraso. Por favor justifique para que seu gestor faça avaliação posterior"*), oferecendo campo para envio de justificativa voluntária. Conforme a Portaria 671/2021 (Art. 74 e 80), o ponto é registrado livremente sem bloqueio (HTTP 200).
+- **`RF-004` (Encaminhamento Automático ao Bloco 1 do Gestor):** Todo ponto divergente registrado com justificativa cria automaticamente um registro na tabela `ajustes` com status `PENDENTE`, vinculado à marcação, aparecendo imediatamente na lista de aprovação do Gestor.
+- **`RF-005` (Coleta Livre e Irrestrita — Portaria 671 / TASK-053):**
+  - **No Frontend:** Após a 4ª batida do dia, batidas subsequentes são aceitas e marcadas como *"Marcação Extra #N"*.
+  - **No Backend:** O REP-P **não bloqueia** marcações adicionais nem marcações com atraso. Nenhuma requisição de registro é rejeitada com HTTP 400 ou 422 por horário.
+- **`RF-006` (Endpoint de Status de Jornada Diária):** O backend fornece metadados com: quantidade de batidas hoje, próxima batida esperada, horário previsto, desvio em minutos, `aviso_atraso` e `exige_justificativa`.
 
 ---
 
 ## 4. Casos de Borda e Erros (`EC-xxx`)
 
-- **`EC-001` (Tentativa de registrar 5ª batida via API):** Requisição direta via curl/postman após 4 batidas.
-  - *Comportamento:* Rejeição imediata com HTTP 400 e mensagem explicativa orientando solicitação de ajuste formal.
+- **`EC-001` (Marcação extra além da 4ª batida):** Requisição após 4 batidas.
+  - *Comportamento:* Registrada normalmente com NSR sequencial e rotulada como *"Marcação Extra #N"*, em conformidade com o Art. 74 da Portaria 671.
 - **`EC-002` (Divergência sem justificativa informada):** Envio de ponto com $\Delta > 5$ min sem preencher o campo `justificativa`.
-  - *Comportamento:* Validação rejeita a requisição com HTTP 422 Unprocessable Entity (*"Justificativa obrigatória para batidas com desvio superior a 5 minutos"*).
+  - *Comportamento:* O ponto é **gravado com sucesso (HTTP 200)** e sinalizado com alerta de auditoria `ATRASO_TOLERANCIA` para apuração no espelho / PTRP (sem recusa 422).
 - **`EC-003` (Virada de Dia / Meia-Noite):** Na virada do dia (00:00:00), a contagem reinicia automaticamente para 0/4 batidas.
 - **`EC-004` (Colaborador com horários padrão não preenchidos):** Se o colaborador não tiver intervalo configurado na escala, assume horário padrão `08:00 - 12:00 - 14:00 - 18:00`.
 

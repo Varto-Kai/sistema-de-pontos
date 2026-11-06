@@ -66,3 +66,4 @@ def test_hook_bloqueia_commit_real(tmp_path):
 
     aceito = _git(repo, "commit", "-m", "chore: teste (refs #52)")
     assert aceito.returncode == 0, aceito.stderr
+

@@ -31,9 +31,10 @@ export const PunchClockPage: React.FC = () => {
     if (!user?.colaborador_id) return;
     apiClient<any>(`/api/ponto/status-dia/${user.colaborador_id}`)
       .then((data) => {
-        if (data?.proxima_etapa?.exige_justificativa) {
+        if (data?.proxima_etapa?.aviso_atraso || data?.proxima_etapa?.exige_justificativa) {
           setAvisoAtraso(
-            data.proxima_etapa.mensagem_aviso ||
+            data.proxima_etapa.aviso_atraso ||
+              data.proxima_etapa.mensagem_aviso ||
               'marcação de ponto em atraso. Por favor justifique para que seu gestor faça avaliação posterior'
           );
         }
@@ -347,13 +348,13 @@ export const PunchClockPage: React.FC = () => {
 
               <div className="space-y-1.5 text-xs">
                 <label className="block font-semibold text-slate-700 dark:text-slate-300">
-                  Justificativa Obrigatória:
+                  Justificativa (Opcional - Portaria 671):
                 </label>
                 <textarea
                   rows={3}
                   value={justificativa}
                   onChange={(e) => setJustificativa(e.target.value)}
-                  placeholder="Descreva o motivo do atraso para o seu gestor..."
+                  placeholder="Descreva o motivo do atraso para o seu gestor (ou registre sem justificativa)..."
                   className="w-full bg-white dark:bg-slate-800 border border-rose-300 rounded-xl p-2.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-rose-600 focus:ring-1 focus:ring-rose-500"
                 />
               </div>
@@ -361,10 +362,13 @@ export const PunchClockPage: React.FC = () => {
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
-                  onClick={() => setShowJustificativaModal(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 cursor-pointer"
+                  onClick={(e) => {
+                    setShowJustificativaModal(false);
+                    handlePunch(e as any);
+                  }}
+                  className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 cursor-pointer"
                 >
-                  Cancelar
+                  Registrar sem Justificativa
                 </button>
                 <button
                   type="button"
@@ -375,7 +379,7 @@ export const PunchClockPage: React.FC = () => {
                   }}
                   className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold shadow transition cursor-pointer"
                 >
-                  Confirmar e Registrar
+                  Confirmar com Justificativa
                 </button>
               </div>
             </div>

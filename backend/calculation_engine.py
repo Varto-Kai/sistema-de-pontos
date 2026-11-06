@@ -9,6 +9,19 @@ class CalculationEngine:
 
     TOLERANCIA_MAX_DIARIA_MINUTOS = 10
     TOLERANCIA_BATIDA_MINUTOS = 5
+
+    @staticmethod
+    def obter_etapas_padrao_colaborador(colaborador: dict) -> list[dict]:
+        """
+        Retorna as 4 etapas contratuais padrão de jornada do colaborador (CLT).
+        Centraliza a definição para evitar duplicação entre domínios (ADR-002).
+        """
+        return [
+            {"indice": 1, "nome": "Entrada", "campo_previsto": colaborador.get("horario_entrada") or "08:00"},
+            {"indice": 2, "nome": "Saída para Intervalo", "campo_previsto": colaborador.get("horario_saida_intervalo") or "12:00"},
+            {"indice": 3, "nome": "Retorno do Intervalo", "campo_previsto": colaborador.get("horario_retorno_intervalo") or "13:00"},
+            {"indice": 4, "nome": "Saída Final", "campo_previsto": colaborador.get("horario_saida") or "17:00"},
+        ]
     FATOR_HORA_NOTURNA = 60.0 / 52.5 # ~1.142857 (Art. 73 § 1º da CLT)
     LIMITE_HE_DIARIA_MINUTOS = 120 # 2 horas diárias (Art. 59 CLT)
     FUSO_ESTABELECIMENTO = timezone(timedelta(hours=-3))

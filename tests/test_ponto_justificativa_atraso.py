@@ -43,17 +43,18 @@ def test_tc_atraso_001_status_dia_retorna_exige_justificativa():
     assert proxima["aviso_atraso"] == "marcação de ponto em atraso. Por favor justifique para que seu gestor faça avaliação posterior"
 
 
-def test_tc_atraso_002_rejeita_ponto_em_atraso_sem_justificativa_http_422():
+def test_tc_atraso_002_aceita_ponto_em_atraso_sem_justificativa_coleta_livre_portaria_671():
     """
-    TC-ATRASO-002 (API - Negativo):
+    TC-ATRASO-002 (Portaria 671 / TASK-053 - Coleta Livre e Irrestrita):
     Valida que ao marcar ponto fora do horário estipulado sem justificativa,
-    o sistema rejeita com HTTP 422 Unprocessable Entity e o aviso em vermelho exato.
+    o sistema NÃO bloqueia (HTTP 200), assegurando a coleta livre exigida pelos
+    Art. 74 e 80 da Portaria MTP nº 671/2021, e registrando o alerta passivo em auditoria.
     """
     client = TestClient(app)
     login_res = client.post("/api/auth/login", json={"email": "colaborador@tangerino.com.br", "senha": "colab123"})
     token = login_res.json()["access_token"]
 
-    # Tentativa de registrar batida às 09:30 (atraso de 90 min em relação às 08:00) sem justificativa
+    # Registro de batida às 09:30 (atraso de 90 min em relação às 08:00) sem justificativa
     payload = {
         "colaborador_id": 1,
         "senha": "colab123",
@@ -64,9 +65,11 @@ def test_tc_atraso_002_rejeita_ponto_em_atraso_sem_justificativa_http_422():
     }
 
     res = client.post("/api/ponto/registrar", json=payload, headers={"Authorization": f"Bearer {token}"})
-    assert res.status_code == 422
+    assert res.status_code == 200
     data = res.json()
-    assert data["detail"] == "marcação de ponto em atraso. Por favor justifique para que seu gestor faça avaliação posterior"
+    assert data["sucesso"] is True
+    assert "comprovante" in data
+    assert "ATRASO_TOLERANCIA" in data["alerta_auditoria"]
 
 
 def test_tc_atraso_003_aceita_ponto_em_atraso_com_justificativa_e_cria_ajuste_pendente():
