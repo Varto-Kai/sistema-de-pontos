@@ -44,3 +44,4 @@ Entretanto, para garantir **não-regressão permanente** e compliance com a Port
 4. [x] O teste estático falha contra códigos vulneráveis (prova sintética) e passa 100% verde contra o codebase atual.
 5. [x] 100% da suíte `pytest` passa com sucesso.
 6. [x] Banco de dados de teste limpo via `python reset_ambiente.py`.
+

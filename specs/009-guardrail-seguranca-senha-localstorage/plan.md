@@ -48,3 +48,4 @@
 - Commit com `closes #54`.
 - Push para `origin/main`.
 - Fechar Issue #54 no GitHub.
+
