@@ -54,3 +54,4 @@
 - Commit com mensagem no padrão: `feat(frontend): consolida React 19 (ADR-001), remove codigo legado e gitlink orfao (closes #55)`.
 - Push para `origin/main`.
 - Fechar Issue #55 no GitHub.
+

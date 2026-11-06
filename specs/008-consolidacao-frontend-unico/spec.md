@@ -45,3 +45,4 @@ Essa bifurcação gera débito técnico grave, risco de segurança (exposição 
 5. [x] `backend/main.py` não contém referências a `frontend_legacy`.
 6. [x] 100% dos testes da suite (`pytest`) passam com sucesso.
 7. [x] Banco de dados de teste limpo após execução (`python reset_ambiente.py`).
+
