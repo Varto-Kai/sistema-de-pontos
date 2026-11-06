@@ -257,7 +257,7 @@ export const ManagerDashboardPage: React.FC = () => {
                       {a.status === 'PENDENTE' ? (
                         <Badge variant="orange">Pendente</Badge>
                       ) : a.status === 'APROVADO' ? (
-                        <Badge variant="green">Aprovado</Badge>
+                        <Badge variant="emerald">Aprovado</Badge>
                       ) : (
                         <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
                           Recusado

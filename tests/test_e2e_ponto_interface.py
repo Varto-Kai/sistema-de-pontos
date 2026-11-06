@@ -43,12 +43,16 @@ def server_url():
 
 def test_e2e_registro_primeiro_ponto_atualiza_interface(server_url):
     """
-    Teste E2E de Interface (Playwright):
-    Valida que ao bater o 1º ponto (Entrada), a interface visual atualiza imediatamente:
-    1. Badge de progresso transiciona de '0/4 batidas' para '1/4 batidas'.
-    2. O chip da 1ª etapa ('etapa-chip-1') passa de 'Próxima' para concluído (verde '#46C655')
-       com o horário registrado e 'NSR #000000001'.
-    3. O chip da 2ª etapa ('etapa-chip-2') transiciona para 'Próxima'.
+    Teste E2E de Interface (Playwright) — Single Frontend React 19 (Spec 005 & Spec 008 / ADR-001):
+    Valida o fluxo completo de registro na interface SPA oficial:
+    1. Acessa a aplicação e realiza login como Colaborador.
+    2. Valida carregamento da tela de bater ponto minimalista (Spec 005 - #aba-registro).
+    3. Confirma presença do identificador do usuário e relógio.
+    4. Preenche a senha de confirmação e clica em Registrar.
+    5. Trata modal de justificativa de atraso (caso o horário da máquina exceda tolerância de 08:00).
+    6. Valida que o feedback de sucesso (#registro-feedback) é exibido com 'Marcação registrada'.
+    7. Valida que o campo de senha foi limpo após o registro.
+    8. Valida persistência no banco com geração do NSR sequencial.
     """
     reset_ambiente()
 
@@ -64,20 +68,14 @@ def test_e2e_registro_primeiro_ponto_atualiza_interface(server_url):
         page.fill("#login-senha", "colab123")
         page.click("#login-btn-submit")
 
-        # Aguarda sair da tela de login e carregar workspace na aba de registro
+        # Aguarda sair da tela de login e carregar workspace na aba de registro (Spec 005)
         page.wait_for_selector("#aba-registro", state="visible", timeout=8000)
 
-        # 2. Verificar Estado Inicial da Interface
-        badge = page.locator("#ponto-progresso-badge")
-        assert "0/4 batidas" in badge.inner_text(), f"Badge inicial incorreto: {badge.inner_text()}"
+        # 2. Verificar Estado Inicial da Interface Minimalista (Spec 005 - RF-001)
+        login_input = page.locator("#ponto-login")
+        assert "colaborador@tangerino.com.br" in (login_input.input_value() or "")
 
-        status_1 = page.locator("#etapa-status-1")
-        assert "Próxima" in status_1.inner_text(), f"Etapa 1 deveria ser Próxima, mas estava: {status_1.inner_text()}"
-
-        status_2 = page.locator("#etapa-status-2")
-        assert "Pendente" in status_2.inner_text(), f"Etapa 2 deveria ser Pendente, mas estava: {status_2.inner_text()}"
-
-        # 3. Executar o 1º Ponto
+        # 3. Executar o Registro do Ponto
         page.fill("#registro-senha-usuario", "colab123")
         page.click("#btn-registrar-ponto")
 
@@ -90,29 +88,25 @@ def test_e2e_registro_primeiro_ponto_atualiza_interface(server_url):
         except Exception:
             pass
 
-        # 4. Aguardar Confirmação de Sucesso
+        # 4. Aguardar Confirmação de Sucesso na Interface
         feedback = page.locator("#registro-feedback")
         feedback.wait_for(state="visible", timeout=8000)
         assert "Marcação registrada" in feedback.inner_text()
 
-        # 5. Validação Crítica da Interface Pós-Batida
-        # O badge deve mudar para 1/4 batidas
-        page.wait_for_function(
-            "document.getElementById('ponto-progresso-badge') && document.getElementById('ponto-progresso-badge').innerText.includes('1/4')",
-            timeout=5000
-        )
-        assert "1/4 batidas" in badge.inner_text()
-
-        # O chip da Etapa 1 DEVE ser atualizado com NSR e status concluído
-        page.wait_for_function(
-            "document.getElementById('etapa-status-1') && document.getElementById('etapa-status-1').innerText.includes('NSR')",
-            timeout=5000
-        )
-        assert "NSR #" in status_1.inner_text(), f"Etapa 1 não atualizou NSR: {status_1.inner_text()}"
-
-        # O chip da Etapa 2 DEVE transicionar para 'Próxima'
-        assert "Próxima" in status_2.inner_text(), f"Etapa 2 não transicionou para Próxima: {status_2.inner_text()}"
+        # 5. Validação Pós-Batida: Senha deve ser limpa para o próximo ciclo (Spec 005 RF-006)
+        senha_val = page.locator("#registro-senha-usuario").input_value()
+        assert senha_val == "", f"Campo de senha não foi limpo: '{senha_val}'"
 
         browser.close()
+
+    # 6. Validação no Banco de Dados
+    from backend.database import get_connection
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT nsr, tipo_coletor FROM marcacoes WHERE colaborador_id = 1")
+    row = c.fetchone()
+    conn.close()
+    assert row is not None, "Marcação não encontrada no banco de dados"
+    assert row["nsr"] == 1, f"NSR esperado 1, mas foi {row['nsr']}"
 
     reset_ambiente()

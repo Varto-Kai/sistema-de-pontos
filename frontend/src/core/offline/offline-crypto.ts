@@ -66,7 +66,7 @@ async function deriveAesKey(senha: string, salt: Uint8Array): Promise<CryptoKey>
   return crypto.subtle.deriveKey(
     {
       name: 'PBKDF2',
-      salt,
+      salt: salt as unknown as BufferSource,
       iterations: 100000,
       hash: 'SHA-256',
     },
@@ -88,9 +88,9 @@ export async function sealSecret(senha: string, segredoB64: string): Promise<Sea
   const secretBytes = base64ToBytes(segredoB64);
 
   const encrypted = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv },
+    { name: 'AES-GCM', iv: iv as unknown as BufferSource },
     aesKey,
-    secretBytes
+    secretBytes as unknown as BufferSource
   );
 
   return {
@@ -113,9 +113,9 @@ export async function openSecret(senha: string, sealed: SealedSecret): Promise<C
 
   try {
     const decrypted = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv },
+      { name: 'AES-GCM', iv: iv as unknown as BufferSource },
       aesKey,
-      ciphertext
+      ciphertext as unknown as BufferSource
     );
 
     return await crypto.subtle.importKey(
@@ -168,7 +168,7 @@ export function canonicalOfflineMessage(
  */
 export async function signOfflineMessage(key: CryptoKey, message: string): Promise<string> {
   const msgBytes = encoder.encode(message);
-  const sig = await crypto.subtle.sign('HMAC', key, msgBytes);
+  const sig = await crypto.subtle.sign('HMAC', key, msgBytes as unknown as BufferSource);
   return bytesToBase64(new Uint8Array(sig));
 }
 
