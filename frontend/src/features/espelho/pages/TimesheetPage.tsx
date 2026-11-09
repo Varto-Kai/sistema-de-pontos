@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
-import { Button } from '@/components/ui/Button';
-import { CheckCircle2, ShieldCheck, AlertCircle, Calendar, User, Clock, FileCheck } from 'lucide-react';
+import { ShieldCheck, AlertCircle, Calendar, User, Clock, FileCheck } from 'lucide-react';
 import { useAuthStore } from '@/core/auth/auth-store';
 import { apiClient } from '@/core/api/client';
 
@@ -56,7 +55,6 @@ interface TratamentoResponse {
 }
 
 export const TimesheetPage: React.FC = () => {
-  const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const isColaborador = user?.role === 'colaborador';
 
@@ -80,21 +78,6 @@ export const TimesheetPage: React.FC = () => {
     enabled: !!activeColabId,
   });
 
-  // Mutação para assinatura digital do espelho (Portaria 671 Art. 84)
-  const signMutation = useMutation({
-    mutationFn: () =>
-      apiClient('/api/espelho/assinar', {
-        method: 'POST',
-        body: JSON.stringify({ colaborador_id: activeColabId, mes_ano: mesAno }),
-      }),
-    onSuccess: (res) => {
-      setFeedbackMsg(`Espelho assinado com sucesso! Hash: ${res.hash_espelho?.substring(0, 16)}...`);
-      queryClient.invalidateQueries({ queryKey: ['tratamento-mes', activeColabId, mesAno] });
-    },
-    onError: (err: any) => {
-      setFeedbackMsg(`Erro ao assinar: ${err.message}`);
-    },
-  });
 
   const formatDataBr = (iso: string) => {
     const [ano, mes, dia] = iso.split('-');
@@ -110,7 +93,7 @@ export const TimesheetPage: React.FC = () => {
             {isColaborador ? 'Minha Folha de Ponto' : 'Espelho de Ponto Eletrônico'}
           </h1>
           <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">
-            Conferência contínua de jornada, banco de horas e assinatura eletrônica (Art. 84 Portaria MTP 671/2021).
+            Conferência contínua de jornada, banco de horas e assinatura eletrônica.
           </p>
         </div>
 
@@ -146,20 +129,10 @@ export const TimesheetPage: React.FC = () => {
             </div>
           )}
 
-          {tratamento?.assinado ? (
+          {tratamento?.assinado && (
             <Badge variant="emerald" className="py-1.5 px-3">
               <FileCheck className="w-3.5 h-3.5 mr-1 inline" /> Assinado Digitalmente
             </Badge>
-          ) : (
-            <Button
-              size="sm"
-              onClick={() => signMutation.mutate()}
-              disabled={signMutation.isPending || (isColaborador && user?.colaborador_id !== activeColabId)}
-              className="bg-[#46C655] hover:bg-[#3bb048] text-white cursor-pointer"
-            >
-              <CheckCircle2 className="w-4 h-4 mr-1.5 inline" />
-              {signMutation.isPending ? 'Assinando...' : 'Assinar Digitalmente'}
-            </Button>
           )}
         </div>
       </div>

@@ -2,7 +2,6 @@ import React from 'react';
 import { ShieldCheck, Clock, FileText, CheckCircle2, LogOut } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
-import { Badge } from '@/components/ui/Badge';
 import { useAuthStore } from '@/core/auth/auth-store';
 import { useOfflineQueueStore } from '@/core/store/offline-queue-store';
 import { canAccess, homeFor, ROLE_LABEL } from '@/core/auth/rbac';
@@ -61,7 +60,6 @@ export const Header: React.FC = () => {
                 <span className="font-display font-extrabold text-xl tracking-tight text-slate-900 dark:text-white">
                   Kairós
                 </span>
-                {role !== 'colaborador' && <Badge variant="orange">MTP 671</Badge>}
               </div>
               <p className="text-[10px] text-slate-500 font-mono tracking-wider -mt-1 uppercase">
                 Gestão Inteligente de Jornada

@@ -130,12 +130,7 @@ export const LoginPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="text-right font-mono">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full bg-[#46C655]/15 text-[#2a8a36] dark:text-[#79DCA6]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#46C655]" />
-              Portaria 671
-            </span>
-          </div>
+
         </div>
 
         {/* Alerta de Rate Limit (Cronômetro Regressivo) */}
@@ -195,7 +190,6 @@ export const LoginPage: React.FC = () => {
               >
                 Senha de acesso
               </label>
-              <span className="text-[11px] font-mono text-slate-400">SHA-256 Auth</span>
             </div>
             <div className="relative">
               <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -238,13 +232,11 @@ export const LoginPage: React.FC = () => {
           </button>
         </form>
 
-        {/* Credenciais de Homologação Técnica (1-Click RBAC) */}
+        {/* Credenciais de Demonstração (RBAC) */}
         <div className="space-y-3 pt-4 border-t border-slate-200 dark:border-slate-800">
           <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
             <span className="font-medium">Acesso Rápido de Demonstração</span>
-            <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono text-[10px]">
-              1-Click
-            </span>
+
           </div>
           <div className="grid grid-cols-3 gap-2.5">
             <button
