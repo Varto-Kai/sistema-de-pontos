@@ -216,12 +216,12 @@ export const TimesheetPage: React.FC = () => {
               <div className="text-xs text-slate-400 uppercase font-mono">Saldo Banco de Horas</div>
               <div
                 className={`text-2xl font-bold font-mono mt-0.5 ${
-                  tratamento.totais.saldo_banco_formatado.startsWith('-')
+                  (tratamento.totais?.saldo_banco_formatado ?? '').startsWith('-')
                     ? 'text-rose-600 dark:text-rose-400'
                     : 'text-[#46C655]'
                 }`}
               >
-                {tratamento.totais.saldo_banco_formatado}
+                {tratamento.totais?.saldo_banco_formatado ?? '00:00'}
               </div>
               <div className="text-[11px] text-slate-500 font-mono mt-1">
                 Faltas: {tratamento.totais.faltas_dias} dia(s)
@@ -255,45 +255,52 @@ export const TimesheetPage: React.FC = () => {
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-mono text-xs">
                   {tratamento.dias && tratamento.dias.length > 0 ? (
-                    tratamento.dias.map((d) => (
-                      <tr key={d.data} className={!d.eh_dia_util ? 'opacity-60 bg-slate-50/50 dark:bg-slate-900/30' : ''}>
-                        <td className="py-3 px-3 font-semibold text-slate-800 dark:text-slate-200">
-                          {formatDataBr(d.data)}
-                        </td>
-                        <td className="py-3 px-3 capitalize">{d.dia_semana}</td>
-                        <td className="py-3 px-3">
-                          {d.marcacoes && d.marcacoes.length > 0 ? (
-                            <div className="flex flex-wrap gap-1">
-                              {d.marcacoes.map((m, idx) => (
-                                <span
-                                  key={idx}
-                                  className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold"
-                                >
-                                  {m}
-                                </span>
-                              ))}
-                            </div>
-                          ) : (
-                            <span className="text-slate-400 italic">
-                              {d.eh_dia_util ? 'Sem batida (falta)' : 'Folga / DSR'}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-3 font-semibold text-slate-800 dark:text-slate-200">
-                          {d.total_trabalhado_formatado}
-                        </td>
-                        <td className="py-3 px-3 text-slate-500">{d.total_previsto_formatado}</td>
-                        <td
-                          className={`py-3 px-3 font-bold ${
-                            d.saldo_banco_formatado.startsWith('-')
-                              ? 'text-rose-600 dark:text-rose-400'
-                              : 'text-emerald-600'
-                          }`}
-                        >
-                          {d.saldo_banco_formatado}
-                        </td>
-                      </tr>
-                    ))
+                    tratamento.dias.map((d) => {
+                      const marcacoes = d.marcacoes || (d as any).batidas || [];
+                      const saldoFmt = d.saldo_banco_formatado ?? '00:00';
+                      const trabalhadoFmt = d.total_trabalhado_formatado ?? '00:00';
+                      const previstoFmt = d.total_previsto_formatado ?? '00:00';
+                      const isNegativo = saldoFmt.startsWith('-');
+                      return (
+                        <tr key={d.data} className={!d.eh_dia_util ? 'opacity-60 bg-slate-50/50 dark:bg-slate-900/30' : ''}>
+                          <td className="py-3 px-3 font-semibold text-slate-800 dark:text-slate-200">
+                            {formatDataBr(d.data)}
+                          </td>
+                          <td className="py-3 px-3 capitalize">{d.dia_semana || ''}</td>
+                          <td className="py-3 px-3">
+                            {marcacoes.length > 0 ? (
+                              <div className="flex flex-wrap gap-1">
+                                {marcacoes.map((m: string, idx: number) => (
+                                  <span
+                                    key={idx}
+                                    className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold"
+                                  >
+                                    {m}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-slate-400 italic">
+                                {d.eh_dia_util ? 'Sem batida (falta)' : 'Folga / DSR'}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-3 font-semibold text-slate-800 dark:text-slate-200">
+                            {trabalhadoFmt}
+                          </td>
+                          <td className="py-3 px-3 text-slate-500">{previstoFmt}</td>
+                          <td
+                            className={`py-3 px-3 font-bold ${
+                              isNegativo
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-emerald-600'
+                            }`}
+                          >
+                            {saldoFmt}
+                          </td>
+                        </tr>
+                      );
+                    })
                   ) : (
                     <tr>
                       <td colSpan={6} className="py-8 text-center text-slate-400 font-sans italic text-xs">

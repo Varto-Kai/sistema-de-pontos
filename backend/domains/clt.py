@@ -4,7 +4,7 @@ Domínio 2 — Motor Trabalhista CLT & Apuração Mensal (Camada Use Cases & Ent
 100% isolado de frameworks web (FastAPI) e drivers de banco de dados (SQLAlchemy/PostgreSQL).
 Depende exclusivamente de `CltRepositoryPort`, `CalculationEngine` e `SecurityEngine`.
 """
-from datetime import date, timedelta
+from datetime import date, timedelta, datetime
 
 from ..core.exceptions import ForbiddenError, ResourceNotFoundError
 from ..core.ports import CltRepositoryPort
@@ -92,6 +92,9 @@ def apurar_tratamento_mensal(
         "saldo_banco_minutos": 0
     }
 
+    dias_enriquecidos = []
+    DIAS_SEMANA = ["Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado", "Domingo"]
+
     for apurado in dias_apurados:
         totais["trabalhado_minutos"] += apurado["total_trabalhado_minutos"]
         totais["previsto_minutos"] += apurado["total_previsto_minutos"]
@@ -102,6 +105,24 @@ def apurar_tratamento_mensal(
         totais["saldo_banco_minutos"] += apurado["saldo_banco_minutos"]
         if apurado["eh_falta"]:
             totais["faltas_dias"] += 1
+
+        dt_obj = datetime.strptime(apurado["data"], "%Y-%m-%d")
+        dia_semana_str = DIAS_SEMANA[dt_obj.weekday()]
+        eh_dia_util = apurado["total_previsto_minutos"] > 0
+        batidas = apurado.get("batidas", [])
+
+        dias_enriquecidos.append({
+            **apurado,
+            "dia_semana": dia_semana_str,
+            "eh_dia_util": eh_dia_util,
+            "marcacoes": batidas,
+            "total_trabalhado_formatado": CalculationEngine.formatar_minutos_para_hhmm(apurado["total_trabalhado_minutos"]),
+            "total_previsto_formatado": CalculationEngine.formatar_minutos_para_hhmm(apurado["total_previsto_minutos"]),
+            "saldo_banco_formatado": CalculationEngine.formatar_minutos_para_hhmm(apurado["saldo_banco_minutos"]),
+            "horas_extras_50_formatado": CalculationEngine.formatar_minutos_para_hhmm(apurado["horas_extras_50_minutos"]),
+            "horas_extras_100_formatado": CalculationEngine.formatar_minutos_para_hhmm(apurado["horas_extras_100_minutos"]),
+            "adicional_noturno_formatado": CalculationEngine.formatar_minutos_para_hhmm(apurado["adicional_noturno_minutos"]),
+        })
 
     espelho_row = repo.buscar_espelho_mensal(colaborador_id=colaborador_id, mes_ano=mes_ano)
     assinado = bool(espelho_row["assinado_colaborador"]) if espelho_row else False
@@ -132,5 +153,5 @@ def apurar_tratamento_mensal(
             "atraso_formatado": CalculationEngine.formatar_minutos_para_hhmm(totais["atraso_minutos"]),
             "saldo_banco_formatado": CalculationEngine.formatar_minutos_para_hhmm(totais["saldo_banco_minutos"])
         },
-        "dias": dias_apurados
+        "dias": dias_enriquecidos
     }
