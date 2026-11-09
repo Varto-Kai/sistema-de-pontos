@@ -91,13 +91,12 @@ export const StageChips: React.FC<StageChipsProps> = ({
           return (
             <div
               key={stage.indice}
-              className={`p-3.5 rounded-xl border transition-all ${
-                isRealizada
+              className={`p-3.5 rounded-xl border transition-all ${isRealizada
                   ? 'bg-[#46C655]/10 dark:bg-[#46C655]/15 border-[#46C655]/40 text-slate-900 dark:text-white shadow-xs'
                   : isProxima
                     ? 'bg-[#FF4800]/10 dark:bg-[#FF4800]/15 border-[#FF4800] text-slate-900 dark:text-white ring-1 ring-[#FF4800]/30 shadow-xs'
                     : 'bg-slate-50 dark:bg-slate-800/30 border-slate-200/80 dark:border-slate-800 text-slate-400 dark:text-slate-500'
-              }`}
+                }`}
             >
               <div className="flex items-center justify-between mb-1.5">
                 <span className="text-[11px] font-mono font-medium text-slate-500 dark:text-slate-400">
@@ -119,13 +118,12 @@ export const StageChips: React.FC<StageChipsProps> = ({
               {/* Horário Principal (Registrado se Realizada, ou Previsto se Pendente) */}
               <div className="flex items-baseline justify-between mt-1">
                 <span
-                  className={`text-lg font-mono font-bold tracking-tight ${
-                    isRealizada
+                  className={`text-lg font-mono font-bold tracking-tight ${isRealizada
                       ? 'text-[#288333] dark:text-[#79DCA6]'
                       : isProxima
                         ? 'text-[#FF4800]'
                         : 'text-slate-500 dark:text-slate-400'
-                  }`}
+                    }`}
                 >
                   {isRealizada ? stage.horario_registrado : stage.horario_previsto}
                 </span>

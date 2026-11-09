@@ -224,7 +224,7 @@ export const PunchClockPage: React.FC = () => {
       });
 
       // Renova / atualiza credencial offline em background com a senha autorizada
-      provisionOfflineCredential(senha).catch(() => {});
+      provisionOfflineCredential(senha).catch(() => { });
 
       // Atualiza status do dia
       await carregarStatusDia();
@@ -396,18 +396,16 @@ export const PunchClockPage: React.FC = () => {
               {/* Feedback do Último Recibo Emitido (se houver) */}
               {lastReceipt && (
                 <div
-                  className={`mt-6 p-4 rounded-xl border animate-in fade-in slide-in-from-top-2 duration-300 ${
-                    lastReceipt.isOffline
+                  className={`mt-6 p-4 rounded-xl border animate-in fade-in slide-in-from-top-2 duration-300 ${lastReceipt.isOffline
                       ? 'bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200'
                       : 'bg-[#46C655]/10 border-[#46C655]/30 text-slate-900 dark:text-slate-100'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-2">
                       <CheckCircle2
-                        className={`w-4 h-4 ${
-                          lastReceipt.isOffline ? 'text-amber-500' : 'text-[#46C655]'
-                        }`}
+                        className={`w-4 h-4 ${lastReceipt.isOffline ? 'text-amber-500' : 'text-[#46C655]'
+                          }`}
                       />
                       <span className="font-display font-bold text-xs uppercase tracking-wider">
                         {lastReceipt.isOffline

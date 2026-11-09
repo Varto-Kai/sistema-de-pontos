@@ -1,308 +1,487 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { apiClient } from '@/core/api/client';
+import { useAuthStore } from '@/core/auth/auth-store';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Users, Clock, AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
-import { apiClient } from '@/core/api/client';
-
-interface EscalaMembro {
-  id: number;
-  nome: string;
-  cargo: string;
-  escala: string;
-  horario_previsto: string;
-  status: string;
-}
-
-interface GestorSummaryResponse {
-  gestor: {
-    nome: string;
-    role: string;
-  };
-  pendencias: Array<{
-    colaborador_id: number;
-    colaborador_nome: string;
-    data: string;
-    tipo_inconsistencia: string;
-  }>;
-  banco_horas: {
-    positivo: any[];
-    negativo: any[];
-    normal: any[];
-  };
-  escala_equipe: EscalaMembro[];
-}
-
-interface AjusteItem {
-  id: number;
-  colaborador_id: number;
-  colaborador_nome?: string;
-  tipo_ajuste: string;
-  data_ajuste: string;
-  horario_ajuste?: string;
-  justificativa?: string;
-  motivo_legal?: string;
-  motivo?: string;
-  status: 'PENDENTE' | 'APROVADO' | 'REJEITADO';
-  criado_em?: string;
-}
+import {
+  LayoutDashboard,
+  FileSpreadsheet,
+  PlusCircle,
+  RefreshCw,
+  Clock,
+  CheckCircle2,
+  AlertTriangle,
+} from 'lucide-react';
+import {
+  GestorSummaryResponse,
+  AjusteItem,
+  DailySheetResponse,
+} from '../types';
+import { ManagerMetricCards } from '../components/ManagerMetricCards';
+import { TeamPresenceTable } from '../components/TeamPresenceTable';
+import { HoursBankSummary } from '../components/HoursBankSummary';
+import { DailySheetTable } from '../components/DailySheetTable';
+import { Tipo7LedgerTable } from '../components/Tipo7LedgerTable';
+import { AdjustmentApprovalModal } from '../components/AdjustmentApprovalModal';
+import { AjusteFormModal } from '../components/AjusteFormModal';
 
 export const ManagerDashboardPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const [actionFeedback, setActionFeedback] = useState<string | null>(null);
+  const user = useAuthStore((s) => s.user);
 
-  // Consulta do resumo executivo da liderança (PTRP)
-  const { data: summary, isLoading: loadingSummary } = useQuery<GestorSummaryResponse>({
+  // Controle de Abas: 'visao-geral' (Screenshot 3) ou 'apuracao' (Screenshot 4)
+  const [activeTab, setActiveTab] = useState<'visao-geral' | 'apuracao'>('visao-geral');
+  const [selectedColaboradorId, setSelectedColaboradorId] = useState<number>(1);
+  const [competencia, setCompetencia] = useState<string>('2026-11');
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  // Estados dos Modais
+  const [modalAjusteDeliberacao, setModalAjusteDeliberacao] = useState<AjusteItem | null>(null);
+  const [modalNovoAjusteOpen, setModalNovoAjusteOpen] = useState(false);
+  const [novoAjusteDataDefault, setNovoAjusteDataDefault] = useState<string | undefined>(undefined);
+
+  // 1. Consulta do Resumo Executivo da Gestão
+  const {
+    data: summary,
+    isLoading: loadingSummary,
+    isFetching: fetchingSummary,
+    refetch: refetchSummary,
+  } = useQuery<GestorSummaryResponse>({
     queryKey: ['gestor-dashboard-summary'],
     queryFn: () => apiClient('/api/gestor/dashboard-summary'),
+    refetchInterval: 30000,
   });
 
-  // Consulta das solicitações de ajuste da equipe
+  // 2. Consulta dos Colaboradores Visíveis
+  const { data: colaboradoresRaw } = useQuery<Array<{ id: number; nome: string; matricula?: string; cargo?: string }>>({
+    queryKey: ['gestor-colaboradores-lista'],
+    queryFn: () => apiClient('/api/colaboradores'),
+  });
+  const colaboradores = colaboradoresRaw || [
+    { id: 1, nome: 'Victor Lacerda', matricula: 'MAT-1001', cargo: 'Engenheiro de Software' },
+    { id: 2, nome: 'Mariana Costa', matricula: 'MAT-1002', cargo: 'Tech Lead / Gestora' },
+    { id: 3, nome: 'Carlos Eduardo Rocha', matricula: 'MAT-1003', cargo: 'Operador de Suporte' },
+  ];
+
+  // 3. Consulta das Solicitações de Ajuste
   const { data: ajustes, isLoading: loadingAjustes } = useQuery<AjusteItem[]>({
     queryKey: ['gestor-ajustes-lista'],
     queryFn: () => apiClient('/api/ajustes'),
+    refetchInterval: 20000,
   });
 
-  // Mutação para aprovação de ajuste
-  const aprovarMutation = useMutation({
-    mutationFn: (ajusteId: number) =>
-      apiClient(`/api/ajustes/${ajusteId}/aprovar`, {
+  // 4. Consulta de Integridade Fiscal Global
+  const { data: integridade } = useQuery<{
+    status: string;
+    total_marcacoes: number;
+    inconsistencias: string[];
+  }>({
+    queryKey: ['fiscal-integridade-global'],
+    queryFn: () => apiClient('/api/fiscal/verificar-integridade'),
+    staleTime: 60000,
+  });
+
+  // 5. Consulta da Apuração Diária (PTRP) da Competência do Colaborador Selecionado
+  const {
+    data: sheetData,
+    isLoading: loadingSheet,
+    refetch: refetchSheet,
+  } = useQuery<DailySheetResponse>({
+    queryKey: ['ptrp-daily-sheet', selectedColaboradorId, competencia],
+    queryFn: () => apiClient(`/api/tratamento/${selectedColaboradorId}/${competencia}`),
+    enabled: activeTab === 'apuracao',
+  });
+
+  // Mutação para deliberação de ajuste
+  const deliberarMutation = useMutation({
+    mutationFn: async ({
+      id,
+      acao,
+      justificativa,
+      motivo,
+    }: {
+      id: number;
+      acao: 'APROVADO' | 'REJEITADO';
+      justificativa: string;
+      motivo?: string;
+    }) => {
+      const endpoint = acao === 'APROVADO' ? `/api/ajustes/${id}/aprovar` : `/api/ajustes/${id}/rejeitar`;
+      return apiClient(endpoint, {
         method: 'POST',
-        body: JSON.stringify({ justificativa: 'Aprovado pelo gestor imediato.' }),
-      }),
-    onSuccess: () => {
-      setActionFeedback('Solicitação de ajuste aprovada com sucesso.');
+        body: JSON.stringify({ justificativa, motivo }),
+      });
+    },
+    onSuccess: (_, vars) => {
+      setFeedback({
+        type: 'success',
+        message: `Solicitação #${vars.id} ${vars.acao === 'APROVADO' ? 'aprovada' : 'rejeitada'} com sucesso.`,
+      });
       queryClient.invalidateQueries({ queryKey: ['gestor-ajustes-lista'] });
       queryClient.invalidateQueries({ queryKey: ['gestor-dashboard-summary'] });
+      if (activeTab === 'apuracao') {
+        queryClient.invalidateQueries({ queryKey: ['ptrp-daily-sheet'] });
+      }
     },
     onError: (err: any) => {
-      setActionFeedback(`Erro ao aprovar ajuste: ${err.message}`);
+      setFeedback({
+        type: 'error',
+        message: `Falha na deliberação: ${err.message || 'Erro de processamento'}`,
+      });
     },
   });
 
-  // Mutação para rejeição de ajuste
-  const rejeitarMutation = useMutation({
-    mutationFn: (ajusteId: number) =>
-      apiClient(`/api/ajustes/${ajusteId}/rejeitar`, {
+  // Mutação para criação de novo ajuste
+  const criarAjusteMutation = useMutation({
+    mutationFn: async (payload: {
+      colaborador_id: number;
+      data_ajuste: string;
+      hora_ajuste: string;
+      tipo_ajuste: string;
+      justificativa: string;
+      motivo_legal: string;
+    }) => {
+      return apiClient('/api/ajustes', {
         method: 'POST',
-        body: JSON.stringify({
-          justificativa: 'Horário incompatível com a apuração da jornada.',
-          motivo: 'Inconsistência de escala',
-        }),
-      }),
+        body: JSON.stringify(payload),
+      });
+    },
     onSuccess: () => {
-      setActionFeedback('Solicitação de ajuste recusada.');
+      setFeedback({
+        type: 'success',
+        message: 'Solicitação de ajuste criada com sucesso.',
+      });
       queryClient.invalidateQueries({ queryKey: ['gestor-ajustes-lista'] });
       queryClient.invalidateQueries({ queryKey: ['gestor-dashboard-summary'] });
+      if (activeTab === 'apuracao') {
+        queryClient.invalidateQueries({ queryKey: ['ptrp-daily-sheet'] });
+      }
     },
     onError: (err: any) => {
-      setActionFeedback(`Erro ao rejeitar ajuste: ${err.message}`);
+      setFeedback({
+        type: 'error',
+        message: `Erro ao criar ajuste: ${err.message || 'Dados inválidos'}`,
+      });
     },
   });
 
-  const totalEquipe = summary?.escala_equipe?.length ?? 0;
-  const pendenciasCount = summary?.pendencias?.length ?? 0;
-  const ajustesPendentes = ajustes?.filter((a) => a.status === 'PENDENTE').length ?? 0;
+  const ajustesPendentesList = ajustes?.filter((a) => a.status === 'PENDENTE') || [];
+  const pendenciasCount = ajustesPendentesList.length || summary?.pendencias?.length || 0;
+  const saldoPositivoCount = summary?.banco_horas?.positivo?.length || 0;
+  const saldoDevedorCount = summary?.banco_horas?.negativo?.length || 0;
+  const totalNsr = integridade?.total_marcacoes ?? 0;
+  const cadeiaIntegra = integridade?.status === 'INTEGRO';
+
+  const handleRefreshAll = () => {
+    refetchSummary();
+    queryClient.invalidateQueries({ queryKey: ['gestor-ajustes-lista'] });
+    queryClient.invalidateQueries({ queryKey: ['fiscal-integridade-global'] });
+    if (activeTab === 'apuracao') {
+      refetchSheet();
+      queryClient.invalidateQueries({ queryKey: ['ptrp-marcacoes-brutas'] });
+    }
+  };
+
+  const handleOpenAjusteForm = (dataDefault?: string) => {
+    setNovoAjusteDataDefault(dataDefault);
+    setModalNovoAjusteOpen(true);
+  };
+
+  const handleSelectMemberFromSummary = (colabId: number) => {
+    setSelectedColaboradorId(colabId);
+    setActiveTab('apuracao');
+  };
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white font-display">
-          Painel de Gestão e Apuração (PTRP)
-        </h1>
-        <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">
-          Monitoramento de escalas, tratamento de inconsistências e aprovação de ajustes (Portaria 671).
-        </p>
+      {/* Top Header Bar com Título, Seletor de Abas e Ações Rápidas */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-slate-200/80 dark:border-slate-800">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white font-display">
+              {activeTab === 'visao-geral' ? 'Gestão de Frequência & Aprovações' : 'Apuração de Ponto (PTRP)'}
+            </h1>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            Monitoramento em tempo real sob Portaria MTP nº 671/2021 &bull; Kairós Compliance Ledger
+          </p>
+        </div>
+
+        {/* Alternador de Abas e Botões */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Navegação entre Visão Geral e Apuração PTRP */}
+          <div className="p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center gap-1 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setActiveTab('visao-geral')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                activeTab === 'visao-geral'
+                  ? 'bg-white dark:bg-slate-900 text-[#FF4800] shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <LayoutDashboard className="w-3.5 h-3.5" />
+              <span>Visão Geral & Indicadores</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('apuracao')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                activeTab === 'apuracao'
+                  ? 'bg-white dark:bg-slate-900 text-[#FF4800] shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>Apuração (PTRP)</span>
+            </button>
+          </div>
+
+          {/* Botão + Inserir Ajuste */}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => handleOpenAjusteForm()}
+            className="text-xs cursor-pointer hover:border-[#FF4800] hover:text-[#FF4800]"
+          >
+            <PlusCircle className="w-3.5 h-3.5 mr-1 inline" />
+            Inserir Ajuste
+          </Button>
+
+          {/* Botão Atualizar */}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleRefreshAll}
+            disabled={fetchingSummary}
+            className="text-xs cursor-pointer"
+            title="Atualizar dados em tempo real"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 mr-1 inline ${fetchingSummary ? 'animate-spin' : ''}`} />
+            Atualizar
+          </Button>
+        </div>
       </div>
 
-      {actionFeedback && (
-        <div className="p-3.5 rounded-xl text-xs font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-300 border border-blue-200 dark:border-blue-800 flex items-center justify-between">
-          <span>{actionFeedback}</span>
-          <button onClick={() => setActionFeedback(null)} className="text-xs hover:underline cursor-pointer">
-            Fechar
+      {/* Banner de Feedback de Ações */}
+      {feedback && (
+        <div
+          className={`p-3.5 rounded-2xl text-xs font-semibold flex items-center justify-between animate-in fade-in ${
+            feedback.type === 'success'
+              ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800'
+              : 'bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200 border border-rose-200 dark:border-rose-800'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {feedback.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+            )}
+            <span>{feedback.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="text-xs underline hover:opacity-80 cursor-pointer ml-4"
+          >
+            Dispensar
           </button>
         </div>
       )}
 
-      {/* Cards de Métricas Reais */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-        <Card className="flex items-center gap-4">
-          <div className="p-3 bg-blue-100 dark:bg-blue-950 text-[#141CC9] dark:text-blue-400 rounded-xl">
-            <Users className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="text-2xl font-bold font-mono text-slate-900 dark:text-white">
-              {loadingSummary ? '...' : totalEquipe}
+      {/* ======================================================== */}
+      {/* ABA 1: VISÃO GERAL & INDICADORES DO GESTOR (SCREENSHOT 3) */}
+      {/* ======================================================== */}
+      {activeTab === 'visao-geral' && (
+        <div className="space-y-6 animate-in fade-in duration-150">
+          {/* Linha 1: 4 Cards de Métricas Reais do Gestor (Feature 15) */}
+          <ManagerMetricCards
+            ajustesPendentes={pendenciasCount}
+            saldoPositivo={saldoPositivoCount}
+            saldoDevedor={saldoDevedorCount}
+            nsrTotal={totalNsr}
+            cadeiaIntegra={cadeiaIntegra}
+            isLoading={loadingSummary}
+            onFilterAjustes={() => {
+              // Rola até a tabela de solicitações
+              const el = document.getElementById('secao-solicitacoes-ajuste');
+              if (el) el.scrollIntoView({ behavior: 'smooth' });
+            }}
+          />
+
+          {/* Linha 2: Grade Intermediária (Banco de Horas + Quadro de Presença & Escalas) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Resumo de Banco de Horas (5 colunas) (Feature 16) */}
+            <div className="lg:col-span-5">
+              <HoursBankSummary
+                bancoHoras={summary?.banco_horas}
+                onSelectMember={handleSelectMemberFromSummary}
+              />
             </div>
-            <div className="text-xs text-slate-500">Colaboradores na Equipe</div>
-          </div>
-        </Card>
 
-        <Card className="flex items-center gap-4">
-          <div className="p-3 bg-orange-100 dark:bg-orange-950 text-[#FF4800] rounded-xl">
-            <AlertTriangle className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="text-2xl font-bold font-mono text-slate-900 dark:text-white">
-              {loadingAjustes ? '...' : ajustesPendentes}
+            {/* Quadro de Presença & Escala em Tempo Real (7 colunas) (Feature 17) */}
+            <div className="lg:col-span-7">
+              <TeamPresenceTable
+                liderados={summary?.escala_equipe || []}
+                isLoading={loadingSummary}
+              />
             </div>
-            <div className="text-xs text-slate-500">Ajustes Pendentes</div>
           </div>
-        </Card>
 
-        <Card className="flex items-center gap-4">
-          <div className="p-3 bg-emerald-100 dark:bg-emerald-950 text-[#46C655] rounded-xl">
-            <Clock className="w-6 h-6" />
+          {/* Linha 3: Solicitações de Ajuste & Atestados da Equipe (Governança EC-002) */}
+          <div id="secao-solicitacoes-ajuste">
+            <Card className="rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-5 h-5 text-[#FF4800]" />
+                    <h2 className="font-display font-bold text-base text-slate-900 dark:text-white">
+                      Solicitações de Ajuste & Atestados
+                    </h2>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Deliberação de inclusão de batidas e abonos da equipe (Governança EC-002)
+                  </p>
+                </div>
+                <Badge variant={ajustesPendentesList.length > 0 ? 'orange' : 'emerald'}>
+                  {ajustesPendentesList.length} pendentes
+                </Badge>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 font-medium">
+                      <th className="py-2.5 px-3">Colaborador</th>
+                      <th className="py-2.5 px-3">Tipo</th>
+                      <th className="py-2.5 px-3">Data / Horário</th>
+                      <th className="py-2.5 px-3">Justificativa Trabalhador</th>
+                      <th className="py-2.5 px-3">Status</th>
+                      <th className="py-2.5 px-3 text-right">Ação</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50">
+                    {loadingAjustes ? (
+                      <tr>
+                        <td colSpan={6} className="py-8 text-center text-slate-400 italic">
+                          Carregando solicitações da equipe...
+                        </td>
+                      </tr>
+                    ) : ajustes && ajustes.length > 0 ? (
+                      ajustes.map((a) => (
+                        <tr key={a.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition">
+                          <td className="py-3 px-3">
+                            <div className="font-semibold text-slate-900 dark:text-white">
+                              {a.colaborador_nome || `Colaborador #${a.colaborador_id}`}
+                            </div>
+                            <div className="text-[10px] text-slate-400 font-mono">
+                              Solicitação #{a.id}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 font-mono text-[#FF4800] font-medium">
+                            {a.tipo_ajuste}
+                          </td>
+                          <td className="py-3 px-3 font-mono text-slate-700 dark:text-slate-300">
+                            {a.data_ajuste} {a.horario_ajuste ? `às ${a.horario_ajuste}` : ''}
+                          </td>
+                          <td className="py-3 px-3 max-w-xs truncate text-slate-600 dark:text-slate-400">
+                            {a.justificativa || a.motivo || '—'}
+                          </td>
+                          <td className="py-3 px-3">
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                a.status === 'PENDENTE'
+                                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                                  : a.status === 'APROVADO'
+                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                  : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                              }`}
+                            >
+                              {a.status}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3 text-right">
+                            {a.status === 'PENDENTE' ? (
+                              <button
+                                type="button"
+                                onClick={() => setModalAjusteDeliberacao(a)}
+                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#FF4800] hover:bg-[#E03E00] text-white shadow-xs transition cursor-pointer"
+                              >
+                                Deliberar
+                              </button>
+                            ) : (
+                              <span className="text-slate-400 text-[11px] font-mono">Concluído</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={6} className="py-6 text-center text-slate-400 italic">
+                          Nenhuma solicitação de ajuste pendente de deliberação.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
           </div>
-          <div>
-            <div className="text-2xl font-bold font-mono text-slate-900 dark:text-white">
-              {loadingSummary ? '...' : pendenciasCount === 0 ? '100%' : `${pendenciasCount} pendência(s)`}
-            </div>
-            <div className="text-xs text-slate-500">Conformidade de Escala</div>
-          </div>
-        </Card>
-      </div>
-
-      {/* Tabela de Escala da Equipe */}
-      <Card>
-        <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
-          <h2 className="font-display font-bold text-lg text-slate-900 dark:text-white">
-            Escala & Status da Equipe Liderada
-          </h2>
-          <Badge variant="blue">{totalEquipe} Liderados</Badge>
         </div>
+      )}
 
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 dark:border-slate-800 text-slate-500 text-xs uppercase">
-              <tr>
-                <th className="py-3 px-4">Colaborador</th>
-                <th className="py-3 px-4">Cargo</th>
-                <th className="py-3 px-4">Escala</th>
-                <th className="py-3 px-4">Horário Previsto</th>
-                <th className="py-3 px-4">Status Hoje</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-xs">
-              {summary?.escala_equipe && summary.escala_equipe.length > 0 ? (
-                summary.escala_equipe.map((m) => (
-                  <tr key={m.id}>
-                    <td className="py-3.5 px-4 font-semibold text-slate-800 dark:text-slate-200">{m.nome}</td>
-                    <td className="py-3.5 px-4 text-slate-600 dark:text-slate-400">{m.cargo}</td>
-                    <td className="py-3.5 px-4 font-mono">{m.escala}</td>
-                    <td className="py-3.5 px-4 font-mono">{m.horario_previsto}</td>
-                    <td className="py-3.5 px-4">
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                          m.status === 'Ok'
-                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                            : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-                        }`}
-                      >
-                        {m.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={5} className="py-8 text-center text-slate-400 italic">
-                    {loadingSummary ? 'Carregando equipe...' : 'Nenhum colaborador vinculado a esta gestão.'}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+      {/* ======================================================== */}
+      {/* ABA 2: APURAÇÃO DE PONTO PTRP & RAZÃO TIPO 7 (SCREENSHOT 4) */}
+      {/* ======================================================== */}
+      {activeTab === 'apuracao' && (
+        <div className="space-y-6 animate-in fade-in duration-150">
+          {/* Demonstrativo Diário de Apuração (PTRP) (Feature 18) */}
+          <DailySheetTable
+            sheetData={sheetData}
+            colaboradores={colaboradores}
+            selectedColaboradorId={selectedColaboradorId}
+            competencia={competencia}
+            onSelectColaborador={(id) => setSelectedColaboradorId(id)}
+            onSelectCompetencia={(c) => setCompetencia(c)}
+            onOpenNovoAjuste={handleOpenAjusteForm}
+            isLoading={loadingSheet}
+          />
 
-      {/* Solicitações de Ajuste de Ponto */}
-      <Card>
-        <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
-          <h2 className="font-display font-bold text-lg text-slate-900 dark:text-white">
-            Solicitações de Ajuste de Marcação
-          </h2>
-          <Badge variant="orange">{ajustesPendentes} Aguardando</Badge>
+          {/* Razão de Marcações Brutas REP-P Tipo 7 com Hashes SHA-256 (Feature 20 & 21) */}
+          <Tipo7LedgerTable colaboradorId={selectedColaboradorId} />
         </div>
+      )}
 
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 dark:border-slate-800 text-slate-500 text-xs uppercase">
-              <tr>
-                <th className="py-3 px-4">Colaborador</th>
-                <th className="py-3 px-4">Tipo</th>
-                <th className="py-3 px-4">Data Ocorrência</th>
-                <th className="py-3 px-4">Motivo / Justificativa</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Ação</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-xs">
-              {ajustes && ajustes.length > 0 ? (
-                ajustes.map((a) => (
-                  <tr key={a.id}>
-                    <td className="py-3.5 px-4 font-semibold text-slate-800 dark:text-slate-200">
-                      {a.colaborador_nome || `Colaborador #${a.colaborador_id}`}
-                    </td>
-                    <td className="py-3.5 px-4 font-mono">{a.tipo_ajuste}</td>
-                    <td className="py-3.5 px-4 font-mono text-slate-600 dark:text-slate-400">{a.data_ajuste}</td>
-                    <td
-                      className="py-3.5 px-4 text-slate-600 dark:text-slate-400 max-w-xs truncate"
-                      title={a.justificativa || a.motivo_legal || a.motivo || ''}
-                    >
-                      {a.justificativa || a.motivo_legal || a.motivo || '-'}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      {a.status === 'PENDENTE' ? (
-                        <Badge variant="orange">Pendente</Badge>
-                      ) : a.status === 'APROVADO' ? (
-                        <Badge variant="emerald">Aprovado</Badge>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
-                          Recusado
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4 text-right space-x-2">
-                      {a.status === 'PENDENTE' ? (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => aprovarMutation.mutate(a.id)}
-                            disabled={aprovarMutation.isPending}
-                            className="text-emerald-600 hover:text-emerald-700 cursor-pointer"
-                          >
-                            <CheckCircle className="w-4 h-4 mr-1 inline" /> Aprovar
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => rejeitarMutation.mutate(a.id)}
-                            disabled={rejeitarMutation.isPending}
-                            className="text-rose-600 hover:text-rose-700 cursor-pointer"
-                          >
-                            <XCircle className="w-4 h-4 mr-1 inline" /> Recusar
-                          </Button>
-                        </>
-                      ) : (
-                        <span className="text-slate-400 text-xs font-mono">Processado</span>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-400 italic">
-                    {loadingAjustes ? 'Carregando solicitações...' : 'Nenhum ajuste de ponto pendente.'}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+      {/* Modal de Deliberação de Ajuste (Feature 19) */}
+      {modalAjusteDeliberacao && (
+        <AdjustmentApprovalModal
+          isOpen={!!modalAjusteDeliberacao}
+          onClose={() => setModalAjusteDeliberacao(null)}
+          ajuste={modalAjusteDeliberacao}
+          currentUserId={user?.colaborador_id ?? null}
+          onDecidir={async (id, acao, justificativa, motivo) => {
+            await deliberarMutation.mutateAsync({ id, acao, justificativa, motivo });
+          }}
+          isLoading={deliberarMutation.isPending}
+        />
+      )}
+
+      {/* Modal de Nova Solicitação de Ajuste / Atestado */}
+      <AjusteFormModal
+        isOpen={modalNovoAjusteOpen}
+        onClose={() => setModalNovoAjusteOpen(false)}
+        colaboradores={colaboradores}
+        defaultColaboradorId={selectedColaboradorId}
+        defaultData={novoAjusteDataDefault}
+        onSubmit={async (data) => {
+          await criarAjusteMutation.mutateAsync(data);
+        }}
+        isLoading={criarAjusteMutation.isPending}
+      />
     </div>
   );
 };

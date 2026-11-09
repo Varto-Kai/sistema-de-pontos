@@ -204,11 +204,10 @@ export const GeofenceRadar: React.FC<GeofenceRadarProps> = ({
             SEDE: Paulista 1000
           </span>
           <span
-            className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded ${
-              isInside
+            className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded ${isInside
                 ? 'text-[#79DCA6] bg-[#46C655]/20'
                 : 'text-amber-400 bg-amber-500/20'
-            }`}
+              }`}
           >
             {distance !== null ? `${distance.toLocaleString('pt-BR')}m` : '--'}
           </span>
@@ -246,33 +245,30 @@ export const GeofenceRadar: React.FC<GeofenceRadarProps> = ({
           <button
             type="button"
             onClick={() => onSelectMode('sede')}
-            className={`px-2 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer text-center ${
-              location.mode === 'sede'
+            className={`px-2 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer text-center ${location.mode === 'sede'
                 ? 'bg-[#141CC9] text-white font-semibold shadow-sm'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-            }`}
+              }`}
           >
             Sede (0m)
           </button>
           <button
             type="button"
             onClick={() => onSelectMode('externo')}
-            className={`px-2 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer text-center ${
-              location.mode === 'externo'
+            className={`px-2 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer text-center ${location.mode === 'externo'
                 ? 'bg-amber-600 text-white font-semibold shadow-sm'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-            }`}
+              }`}
           >
             Externo (6km)
           </button>
           <button
             type="button"
             onClick={() => onSelectMode('real')}
-            className={`px-2 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer text-center ${
-              location.mode === 'real'
+            className={`px-2 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer text-center ${location.mode === 'real'
                 ? 'bg-[#FF4800] text-white font-semibold shadow-sm'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-            }`}
+              }`}
           >
             GPS Real
           </button>
