@@ -4,6 +4,7 @@ import socket
 import threading
 import pytest
 import uvicorn
+playwright = pytest.importorskip("playwright")
 from playwright.sync_api import sync_playwright
 from backend.main import app
 from reset_ambiente import reset_ambiente

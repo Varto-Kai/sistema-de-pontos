@@ -5,7 +5,10 @@ import threading
 import pytest
 import uvicorn
 from fastapi.testclient import TestClient
-from playwright.sync_api import sync_playwright
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    sync_playwright = None
 
 from backend.main import app
 from backend.database import get_connection
@@ -140,6 +143,7 @@ def find_free_port():
         return s.getsockname()[1]
 
 
+@pytest.mark.skipif(sync_playwright is None, reason="playwright não instalado")
 def test_tc_atraso_005_e2e_exibicao_aviso_vermelho_e_popup_obrigatorio():
     """
     TC-ATRASO-005 (E2E Playwright):

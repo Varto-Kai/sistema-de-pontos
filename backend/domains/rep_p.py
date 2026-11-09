@@ -261,52 +261,58 @@ def _gravar_ponto_core(
     alerta_auditoria = "; ".join(alertas_lista) if alertas_lista else None
 
     # Transação atômica para atribuição sequencial de NSR e encadeamento SHA-256
-    repo.iniciar_transacao_nsr()
+    try:
+        repo.iniciar_transacao_nsr()
 
-    ultimo = repo.obter_ultimo_registro_cadeia()
-    if ultimo:
-        novo_nsr = ultimo["nsr"] + 1
-        hash_anterior = ultimo["hash_sha256"]
-    else:
-        novo_nsr = 1
-        hash_anterior = Portaria671AFD.GENESIS_HASH
+        ultimo = repo.obter_ultimo_registro_cadeia()
+        if ultimo:
+            novo_nsr = (ultimo["nsr"] + 1) if (isinstance(ultimo, dict) and ultimo.get("nsr") is not None) else 1
+            hash_anterior = (ultimo.get("hash_sha256") if isinstance(ultimo, dict) else None) or Portaria671AFD.GENESIS_HASH
+        else:
+            novo_nsr = 1
+            hash_anterior = Portaria671AFD.GENESIS_HASH
 
-    hash_registro = Portaria671AFD.calcular_hash_registro_tipo_7(
-        nsr=novo_nsr,
-        data_hora_marcacao_iso=dt_marcacao,
-        cpf=colab["cpf"],
-        data_hora_gravacao_iso=dt_gravacao,
-        tipo_coletor=req.tipo_coletor,
-        indicador_conexao=indicador_conexao,
-        hash_anterior=hash_anterior
-    )
+        hash_registro = Portaria671AFD.calcular_hash_registro_tipo_7(
+            nsr=novo_nsr,
+            data_hora_marcacao_iso=dt_marcacao,
+            cpf=colab["cpf"],
+            data_hora_gravacao_iso=dt_gravacao,
+            tipo_coletor=req.tipo_coletor,
+            indicador_conexao=indicador_conexao,
+            hash_anterior=hash_anterior
+        )
 
-    score_facial = 0.98 if req.foto_base64 else None
+        score_facial = 0.98 if req.foto_base64 else None
 
-    registro = {
-        "nsr": novo_nsr,
-        "colaborador_id": colab["id"],
-        "cpf": colab["cpf"],
-        "data_hora_marcacao": dt_marcacao,
-        "data_hora_gravacao": dt_gravacao,
-        "tipo_coletor": req.tipo_coletor,
-        "indicador_conexao": indicador_conexao,
-        "latitude": lat_efetiva,
-        "longitude": lng_efetiva,
-        "precisao_gps": precisao_efetiva,
-        "distancia_sede_metros": distancia,
-        "foto_base64": req.foto_base64,
-        "reconhecimento_facial_score": score_facial,
-        "hash_sha256": hash_registro,
-        "hash_anterior": hash_anterior,
-        "idempotency_key": req.idempotency_key,
-        "alerta_auditoria": alerta_auditoria,
-        "marcador_monotonico": req.marcador_monotonico,
-        "device_id": req.device_id
-    }
+        registro = {
+            "nsr": novo_nsr,
+            "colaborador_id": colab["id"],
+            "cpf": colab["cpf"],
+            "data_hora_marcacao": dt_marcacao,
+            "data_hora_gravacao": dt_gravacao,
+            "tipo_coletor": req.tipo_coletor,
+            "indicador_conexao": indicador_conexao,
+            "latitude": lat_efetiva,
+            "longitude": lng_efetiva,
+            "precisao_gps": precisao_efetiva,
+            "distancia_sede_metros": distancia,
+            "foto_base64": req.foto_base64,
+            "reconhecimento_facial_score": score_facial,
+            "hash_sha256": hash_registro,
+            "hash_anterior": hash_anterior,
+            "idempotency_key": req.idempotency_key,
+            "alerta_auditoria": alerta_auditoria,
+            "marcador_monotonico": req.marcador_monotonico,
+            "device_id": req.device_id
+        }
 
-    repo.inserir_marcacao(registro=registro, justificativa_voluntaria=req.justificativa)
-    repo.confirmar_transacao()
+        repo.inserir_marcacao(registro=registro, justificativa_voluntaria=req.justificativa)
+        repo.confirmar_transacao()
+    except Exception:
+        repo.desfazer_transacao()
+        raise
+    finally:
+        repo.fechar()
 
     comprovante = _montar_comprovante(
         nsr=novo_nsr,

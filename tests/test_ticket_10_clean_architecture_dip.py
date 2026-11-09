@@ -153,6 +153,9 @@ class InMemoryRepPRepository:
     def confirmar_transacao(self) -> None:
         pass
 
+    def desfazer_transacao(self) -> None:
+        pass
+
     def fechar(self) -> None:
         pass
 

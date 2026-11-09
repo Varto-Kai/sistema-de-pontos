@@ -31,13 +31,20 @@ def colab_headers(client):
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_verificar_integridade_cadeia_valida_e_endpoint(client, admin_headers, gestor_headers):
+def test_verificar_integridade_cadeia_valida_e_endpoint(client, admin_headers, gestor_headers, colab_headers):
     """
     Cenário 4.4 / FR-018:
     A base atual íntegra deve retornar status INTEGRO, total de marcações e sem inconsistências.
     Tanto Admin quanto Gestor devem conseguir consultar.
     """
     conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT COUNT(*) as total FROM marcacoes")
+    if c.fetchone()["total"] == 0:
+        client.post("/api/ponto/registrar", json={"senha": "colab123", "tipo_coletor": "01"}, headers=colab_headers)
+    c.execute("SELECT COUNT(*) as total FROM marcacoes")
+    if c.fetchone()["total"] == 0:
+        client.post("/api/ponto/registrar", json={"senha": "colab123", "tipo_coletor": "01"}, headers=colab_headers)
     resultado = Portaria671AFD.verificar_integridade_cadeia(conn)
     conn.close()
 
@@ -180,7 +187,7 @@ def test_verificar_integridade_detecta_quebra_de_encadeamento():
     mem_conn.close()
 
 
-def test_geracao_afd_oficial_com_filtros_e_sem_ajustes_manuais(client, admin_headers):
+def test_geracao_afd_oficial_com_filtros_e_sem_ajustes_manuais(client, admin_headers, colab_headers):
     """
     Cenário 4.1 / FR-015:
     Endpoint GET /api/fiscal/afd:
@@ -191,6 +198,9 @@ def test_geracao_afd_oficial_com_filtros_e_sem_ajustes_manuais(client, admin_hea
     # 1. Inserir um ajuste manual no PTRP para teste
     conn = get_connection()
     c = conn.cursor()
+    c.execute("SELECT COUNT(*) as total FROM marcacoes")
+    if c.fetchone()["total"] == 0:
+        client.post("/api/ponto/registrar", json={"senha": "colab123", "tipo_coletor": "01"}, headers=colab_headers)
     c.execute("SELECT id FROM colaboradores LIMIT 1")
     colab_id = c.fetchone()["id"]
     c.execute("""
@@ -236,12 +246,15 @@ def test_geracao_afd_oficial_com_filtros_e_sem_ajustes_manuais(client, admin_hea
         # Limpar o ajuste de teste
         conn = get_connection()
         c = conn.cursor()
+    c.execute("SELECT COUNT(*) as total FROM marcacoes")
+    if c.fetchone()["total"] == 0:
+        client.post("/api/ponto/registrar", json={"senha": "colab123", "tipo_coletor": "01"}, headers=colab_headers)
         c.execute("DELETE FROM ajustes WHERE id = ?", (ajuste_id,))
         conn.commit()
         conn.close()
 
 
-def test_geracao_aej_oficial_com_marcacoes_originais_e_incluidas(client, admin_headers):
+def test_geracao_aej_oficial_com_marcacoes_originais_e_incluidas(client, admin_headers, colab_headers):
     """
     Cenário 4.2 / FR-016:
     Endpoint GET /api/fiscal/aej:
@@ -254,6 +267,9 @@ def test_geracao_aej_oficial_com_marcacoes_originais_e_incluidas(client, admin_h
     # 1. Inserir marcação incluída pelo gestor e um abono
     conn = get_connection()
     c = conn.cursor()
+    c.execute("SELECT COUNT(*) as total FROM marcacoes")
+    if c.fetchone()["total"] == 0:
+        client.post("/api/ponto/registrar", json={"senha": "colab123", "tipo_coletor": "01"}, headers=colab_headers)
     c.execute("SELECT id FROM colaboradores LIMIT 1")
     colab_id = c.fetchone()["id"]
 
@@ -322,6 +338,9 @@ def test_geracao_aej_oficial_com_marcacoes_originais_e_incluidas(client, admin_h
     finally:
         conn = get_connection()
         c = conn.cursor()
+    c.execute("SELECT COUNT(*) as total FROM marcacoes")
+    if c.fetchone()["total"] == 0:
+        client.post("/api/ponto/registrar", json={"senha": "colab123", "tipo_coletor": "01"}, headers=colab_headers)
         c.execute("DELETE FROM ajustes WHERE id IN (?, ?)", (ajuste_inclusao_id, ajuste_abono_id))
         conn.commit()
         conn.close()

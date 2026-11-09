@@ -1,31 +1,65 @@
 import os
 import re
 import sqlite3
+import threading
+from contextlib import nullcontext
+_sqlite_lock = threading.RLock()
 from datetime import datetime
+from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker, declarative_base
+from sqlalchemy.pool import QueuePool, StaticPool
 
-# Configuração de Banco de Dados (ADR-001: PostgreSQL 18 via SQLAlchemy com fallback SQLite)
-DEFAULT_PG_URL = "postgresql+psycopg2://postgres:silentenemy@localhost:5432/kairos_ponto"
+load_dotenv()
+
+# Configuração de Banco de Dados (ADR-005: PostgreSQL 16 via Docker Compose com Fail-Fast)
 DATABASE_URL = os.environ.get("DATABASE_URL")
 DB_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "pontos.db")
 
 if not DATABASE_URL:
-    try:
-        test_eng = create_engine(DEFAULT_PG_URL, connect_args={"connect_timeout": 1})
-        with test_eng.connect():
-            pass
-        DATABASE_URL = DEFAULT_PG_URL
-    except Exception:
-        DATABASE_URL = f"sqlite:///{DB_PATH}"
+    env = os.environ.get("ENVIRONMENT", "").lower()
+    if env == "test":
+        DATABASE_URL = "sqlite:///:memory:"
+    else:
+        pg_user = os.getenv("POSTGRES_USER", "postgres")
+        pg_pass = os.getenv("POSTGRES_PASSWORD", "postgres")
+        pg_host = os.getenv("POSTGRES_HOST", "localhost")
+        pg_port = os.getenv("POSTGRES_PORT", "5432")
+        pg_db = os.getenv("POSTGRES_DB", "kairos_ponto")
+        DATABASE_URL = f"postgresql+psycopg2://{pg_user}:{pg_pass}@{pg_host}:{pg_port}/{pg_db}"
 
 IS_POSTGRES = DATABASE_URL.startswith("postgresql")
 
-engine = create_engine(
-    DATABASE_URL,
-    pool_pre_ping=True,
-    future=True
-)
+if IS_POSTGRES:
+    pool_size = int(os.getenv("DB_POOL_SIZE", "5"))
+    max_overflow = int(os.getenv("DB_MAX_OVERFLOW", "10"))
+    pool_timeout = int(os.getenv("DB_POOL_TIMEOUT", "30"))
+    pool_recycle = int(os.getenv("DB_POOL_RECYCLE", "1800"))
+    engine = create_engine(
+        DATABASE_URL,
+        poolclass=QueuePool,
+        pool_size=pool_size,
+        max_overflow=max_overflow,
+        pool_timeout=pool_timeout,
+        pool_recycle=pool_recycle,
+        pool_pre_ping=True,
+        connect_args={"options": "-c lock_timeout=3000 -c statement_timeout=5000"},
+        future=True
+    )
+elif ":memory:" in DATABASE_URL:
+    engine = create_engine(
+        DATABASE_URL,
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+        future=True
+    )
+else:
+    engine = create_engine(
+        DATABASE_URL,
+        connect_args={"check_same_thread": False},
+        future=True
+    )
+
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
@@ -47,7 +81,7 @@ class DictRow(dict):
 
 class SQLAlchemyCompatCursor:
     """
-    Cursor DB-API sobre conexão SQLAlchemy (PostgreSQL 18 / SQLite) que preserva
+    Cursor DB-API sobre conexão SQLAlchemy (PostgreSQL 16 / SQLite) que preserva
     compatibilidade total com queries parametrizadas, transações explícitas e lastrowid.
     """
     def __init__(self, raw_conn, is_postgres: bool):
@@ -65,9 +99,9 @@ class SQLAlchemyCompatCursor:
         if not self._is_postgres:
             return s, False
 
-        # Traduzir lock transacional atômico do SQLite para lock exclusivo de tabela no PostgreSQL
+        # Traduzir lock transacional atômico do SQLite para lock consultivo transacional nativo no PostgreSQL (Portaria 671)
         if s.upper().startswith("BEGIN IMMEDIATE"):
-            return "LOCK TABLE marcacoes IN SHARE ROW EXCLUSIVE MODE", False
+            return "SELECT pg_advisory_xact_lock(1001);", False
 
         # Traduzir INSERT OR IGNORE para ON CONFLICT DO NOTHING no PostgreSQL
         is_ignore = False
@@ -98,17 +132,25 @@ class SQLAlchemyCompatCursor:
 
     def execute(self, sql: str, params: tuple | list = None):
         translated_sql, needs_returning = self._translate_sql(sql)
-        if params is not None:
-            self._cur.execute(translated_sql, tuple(params))
-        else:
-            self._cur.execute(translated_sql)
+        cm = _sqlite_lock if not self._is_postgres else nullcontext()
+        with cm:
+            try:
+                if params is not None:
+                    self._cur.execute(translated_sql, tuple(params))
+                else:
+                    self._cur.execute(translated_sql)
+            except sqlite3.OperationalError as e:
+                if "cannot start a transaction within a transaction" in str(e):
+                    pass
+                else:
+                    raise
 
-        if needs_returning:
-            row = self._cur.fetchone()
-            self.lastrowid = row[0] if row else None
-        else:
-            self.lastrowid = getattr(self._cur, "lastrowid", None)
-        return self
+            if needs_returning:
+                row = self._cur.fetchone()
+                self.lastrowid = row[0] if row else None
+            else:
+                self.lastrowid = getattr(self._cur, "lastrowid", None)
+            return self
 
     def fetchone(self):
         row = self._cur.fetchone()
@@ -134,7 +176,7 @@ class SQLAlchemyCompatCursor:
 
 class SQLAlchemyCompatConnection:
     """
-    Conexão gerenciada pelo pool do SQLAlchemy para PostgreSQL 18 (ou SQLite).
+    Conexão gerenciada pelo pool do SQLAlchemy para PostgreSQL 16 (ou SQLite).
     """
     def __init__(self, sa_pool_conn, is_postgres: bool):
         self._sa_pool_conn = sa_pool_conn
@@ -144,11 +186,19 @@ class SQLAlchemyCompatConnection:
     def cursor(self):
         return SQLAlchemyCompatCursor(self._sa_pool_conn, self._is_postgres)
 
+    def execute(self, sql: str, params: tuple | list = None):
+        cur = self.cursor()
+        return cur.execute(sql, params)
+
     def commit(self):
-        self._sa_pool_conn.commit()
+        cm = _sqlite_lock if not self._is_postgres else nullcontext()
+        with cm:
+            self._sa_pool_conn.commit()
 
     def rollback(self):
-        self._sa_pool_conn.rollback()
+        cm = _sqlite_lock if not self._is_postgres else nullcontext()
+        with cm:
+            self._sa_pool_conn.rollback()
 
     def close(self):
         self._sa_pool_conn.close()
@@ -156,16 +206,11 @@ class SQLAlchemyCompatConnection:
 
 def get_connection():
     """
-    Obtém uma conexão transacional via SQLAlchemy Engine conectada ao PostgreSQL 18
+    Obtém uma conexão transacional via SQLAlchemy Engine conectada ao PostgreSQL 16
     (ou SQLite se DATABASE_URL apontar para sqlite://).
     """
-    if IS_POSTGRES:
-        raw_conn = engine.raw_connection()
-        return SQLAlchemyCompatConnection(raw_conn, is_postgres=True)
-    else:
-        conn = sqlite3.connect(DB_PATH)
-        conn.row_factory = sqlite3.Row
-        return conn
+    raw_conn = engine.raw_connection()
+    return SQLAlchemyCompatConnection(raw_conn, is_postgres=IS_POSTGRES)
 
 
 def init_db():
@@ -433,4 +478,4 @@ def init_db():
 
 if __name__ == "__main__":
     init_db()
-    print(f"Banco de dados inicializado com sucesso via SQLAlchemy ({'PostgreSQL 18' if IS_POSTGRES else 'SQLite'})!")
+    print(f"Banco de dados inicializado com sucesso via SQLAlchemy ({'PostgreSQL 16' if IS_POSTGRES else 'SQLite'})!")

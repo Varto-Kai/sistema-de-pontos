@@ -149,8 +149,9 @@ class SqlIdentidadeRepository:
 class SqlRepPRepository:
     """Implementação SQL concreta de `RepPRepositoryPort`."""
 
-    def __init__(self):
-        self._conn = None
+    def __init__(self, conn=None):
+        self._conn = conn
+
 
     def _get_conn(self):
         if self._conn is None:
@@ -163,6 +164,7 @@ class SqlRepPRepository:
                 self._conn.close()
             finally:
                 self._conn = None
+        
 
     def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
         c = self._get_conn().cursor()
@@ -271,6 +273,10 @@ class SqlRepPRepository:
 
     def confirmar_transacao(self) -> None:
         self._get_conn().commit()
+
+    def desfazer_transacao(self) -> None:
+        if self._conn is not None:
+            self._conn.rollback()
 
     def listar_marcacoes(self, colaborador_id: Optional[int], limite: int) -> List[dict]:
         conn = get_connection()

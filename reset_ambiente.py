@@ -2,10 +2,14 @@
 # -*- coding: utf-8 -*-
 """
 Utilitário de Reset para Estado Limpo de Fábrica (Pristine Test State)
-Kairós / Tangerino Core — Conformidade Portaria MTP nº 671/2021 & LGPD (PostgreSQL 18 + SQLAlchemy / SQLite)
+Kairós / Tangerino Core — Conformidade Portaria MTP nº 671/2021 & LGPD (PostgreSQL 16 + SQLAlchemy / SQLite)
 """
 
 from datetime import datetime
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from backend.database import get_connection, init_db, DB_PATH, IS_POSTGRES, DATABASE_URL
 
 
@@ -85,7 +89,7 @@ def reset_ambiente():
 
     conn.close()
 
-    alvo_str = "PostgreSQL 18 (kairos_ponto via SQLAlchemy)" if IS_POSTGRES else DB_PATH
+    alvo_str = "PostgreSQL 16 (kairos_ponto via SQLAlchemy)" if IS_POSTGRES else DB_PATH
 
     print("=" * 68)
     print("  KAIROS - AMBIENTE RESETADO PARA ESTADO LIMPO DE FABRICA (PRISTINE)")
@@ -98,7 +102,7 @@ def reset_ambiente():
         print(f"    - {t:<26}: {contagens[t]}")
     print("-" * 68)
     print("  [CADASTROS BASE (ATIVOS)]")
-    for t in ["empresas", "colaboradores", "usuarios", "rubricas_folha"]:
+    for t in tabelas_base:
         print(f"    - {t:<26}: {contagens[t]}")
     print("=" * 68)
 
