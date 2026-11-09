@@ -20,6 +20,8 @@ frontend/.tmp/
 # Logs, Scratch & Skills de Agentes
 *.log
 .skills/
+.agents/
+skills-lock.json
 .taste-skill/
 .system_generated/
 

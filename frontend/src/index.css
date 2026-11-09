@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-display: 'Syne', sans-serif;
   --font-sans: 'Plus Jakarta Sans', 'Chivo', sans-serif;
