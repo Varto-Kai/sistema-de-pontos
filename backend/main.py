@@ -1,8 +1,9 @@
 import os
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .core.exceptions import DomainError
 from .database import init_db
@@ -53,5 +54,15 @@ app.include_router(fiscal.router)
 frontend_dist = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend", "dist")
 frontend_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend")
 static_dir = frontend_dist if os.path.exists(frontend_dist) else frontend_dir
+
 if os.path.exists(static_dir):
+    # Interceptador 404 para rotas SPA (Single Page Application) do React Router
+    @app.exception_handler(404)
+    async def spa_404_handler(request: Request, exc: StarletteHTTPException):
+        if not request.url.path.startswith("/api"):
+            index_file = os.path.join(static_dir, "index.html")
+            if os.path.exists(index_file):
+                return FileResponse(index_file)
+        return JSONResponse(status_code=404, content={"detail": "Not Found"})
+
     app.mount("/", StaticFiles(directory=static_dir, html=True), name="frontend")
