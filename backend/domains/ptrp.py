@@ -121,6 +121,9 @@ def criar_ajuste_dominio(
             raise ForbiddenError(
                 "Violação de Governança (EC-002): Auto-aprovação de ajuste proibida para gestores. A solicitação deve ser encaminhada ao Admin/RH."
             )
+        colab_alvo = repo.buscar_colaborador_por_id(colab_id)
+        if not colab_alvo or colab_alvo.get("gestor_id") != user.get("colaborador_id"):
+            raise ForbiddenError("Acesso negado: Este colaborador não pertence à sua equipe.")
         status_inicial = "APROVADO"
         aprovador_str = f"{user.get('colaborador_nome') or user['email']} (GESTOR)"
         aprovador_usuario_id = user["id"]
@@ -242,10 +245,14 @@ def processar_decisao_ajuste(
             "Competência fechada. Para realizar ajustes, realize a reabertura formal da competência."
         )
 
-    if user["role"] == "gestor" and aj["colaborador_id"] == user.get("colaborador_id"):
-        raise ForbiddenError(
-            "Violação de Governança (EC-002): Você não pode aprovar ou rejeitar seu próprio ajuste."
-        )
+    if user["role"] == "gestor":
+        if aj["colaborador_id"] == user.get("colaborador_id"):
+            raise ForbiddenError(
+                "Violação de Governança (EC-002): Você não pode aprovar ou rejeitar seu próprio ajuste."
+            )
+        colab_alvo = repo.buscar_colaborador_por_id(aj["colaborador_id"])
+        if not colab_alvo or colab_alvo.get("gestor_id") != user.get("colaborador_id"):
+            raise ForbiddenError("Acesso negado: Este colaborador não pertence à sua equipe.")
 
     aprovador_str = f"{user.get('colaborador_nome') or user['email']} ({user['role'].upper()})"
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")

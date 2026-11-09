@@ -7,7 +7,15 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any
 import jwt
 
-SECRET_KEY = os.getenv("TANGERINO_SECRET_KEY", "tangerino-core-super-secret-key-mtp-671-2026")
+INSECURE_DEFAULT_SECRET = "tangerino-core-super-secret-key-mtp-671-2026"
+SECRET_KEY = os.getenv("TANGERINO_SECRET_KEY", INSECURE_DEFAULT_SECRET)
+ENVIRONMENT = os.getenv("ENVIRONMENT", "development").lower()
+
+if ENVIRONMENT == "production" and (not SECRET_KEY or SECRET_KEY == INSECURE_DEFAULT_SECRET):
+    raise RuntimeError(
+        "Configuracao Critica de Seguranca: TANGERINO_SECRET_KEY deve ser definida com valor seguro e secreto em ambiente de producao."
+    )
+
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 15
 REFRESH_TOKEN_EXPIRE_DAYS = 7

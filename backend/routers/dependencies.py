@@ -1,3 +1,4 @@
+import os
 """
 Camada Interface Adapters — Provedores de Injeção de Dependência FastAPI (`Depends`).
 
@@ -44,11 +45,16 @@ def get_fiscal_repo() -> FiscalRepositoryPort:
     return SqlFiscalRepository()
 
 
+TRUSTED_PROXIES = set(filter(None, [
+    p.strip() for p in os.getenv("TRUSTED_PROXIES", "").split(",")
+]))
+
 def extract_client_ip(request: Request) -> str:
+    peer_ip = request.client.host if request.client else "127.0.0.1"
     x_forwarded_for = request.headers.get("X-Forwarded-For")
-    if x_forwarded_for:
+    if x_forwarded_for and peer_ip in TRUSTED_PROXIES:
         return x_forwarded_for.split(",")[0].strip()
-    return request.client.host if request.client else "127.0.0.1"
+    return peer_ip
 
 
 def get_current_user(

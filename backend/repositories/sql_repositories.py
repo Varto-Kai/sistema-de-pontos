@@ -1,3 +1,6 @@
+import threading
+
+_sqlite_nsr_lock = threading.RLock()
 """
 Camada Interface Adapters — Gateways / Repositórios SQL Concretos (`backend/repositories/`).
 
@@ -151,6 +154,7 @@ class SqlRepPRepository:
 
     def __init__(self, conn=None):
         self._conn = conn
+        self._has_nsr_lock = False
 
 
     def _get_conn(self):
@@ -159,11 +163,16 @@ class SqlRepPRepository:
         return self._conn
 
     def fechar(self) -> None:
-        if self._conn is not None:
-            try:
-                self._conn.close()
-            finally:
-                self._conn = None
+        try:
+            if self._has_nsr_lock:
+                self._has_nsr_lock = False
+                _sqlite_nsr_lock.release()
+        finally:
+            if self._conn is not None:
+                try:
+                    self._conn.close()
+                finally:
+                    self._conn = None
         
 
     def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
@@ -211,7 +220,12 @@ class SqlRepPRepository:
         return dict(row) if row else None
 
     def iniciar_transacao_nsr(self) -> None:
-        c = self._get_conn().cursor()
+        conn = self._get_conn()
+        is_pg = getattr(conn, "_is_postgres", False)
+        if not is_pg and not self._has_nsr_lock:
+            _sqlite_nsr_lock.acquire()
+            self._has_nsr_lock = True
+        c = conn.cursor()
         c.execute("BEGIN IMMEDIATE")
 
     def obter_ultimo_registro_cadeia(self) -> Optional[dict]:
@@ -272,11 +286,21 @@ class SqlRepPRepository:
             ))
 
     def confirmar_transacao(self) -> None:
-        self._get_conn().commit()
+        try:
+            self._get_conn().commit()
+        finally:
+            if self._has_nsr_lock:
+                self._has_nsr_lock = False
+                _sqlite_nsr_lock.release()
 
     def desfazer_transacao(self) -> None:
-        if self._conn is not None:
-            self._conn.rollback()
+        try:
+            if self._conn is not None:
+                self._conn.rollback()
+        finally:
+            if self._has_nsr_lock:
+                self._has_nsr_lock = False
+                _sqlite_nsr_lock.release()
 
     def listar_marcacoes(self, colaborador_id: Optional[int], limite: int) -> List[dict]:
         conn = get_connection()
@@ -417,6 +441,17 @@ class SqlCltRepository:
 
 class SqlPtrpRepository:
     """Implementação SQL concreta de `PtrpRepositoryPort`."""
+
+    def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT * FROM colaboradores WHERE id = ?", (colaborador_id,))
+            row = c.fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
+
 
     def obter_competencia(self, mes_ano: str) -> Optional[dict]:
         conn = get_connection()

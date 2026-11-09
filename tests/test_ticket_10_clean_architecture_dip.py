@@ -194,6 +194,9 @@ class InMemoryPtrpRepository:
     def obter_competencia(self, mes_ano: str) -> Optional[dict]:
         return {"mes_ano": mes_ano, "status": self.status_competencia, "versao_atual": 1}
 
+    def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
+        return {"id": colaborador_id, "gestor_id": 20, "nome": "Colaborador Fake"}
+
     def buscar_ajuste_por_id(self, ajuste_id: int) -> Optional[dict]:
         return self.ajustes.get(ajuste_id)
 

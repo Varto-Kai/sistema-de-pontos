@@ -64,6 +64,7 @@ class CltRepositoryPort(Protocol):
 
 @runtime_checkable
 class PtrpRepositoryPort(Protocol):
+    def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]: ...
     def obter_competencia(self, mes_ano: str) -> Optional[dict]: ...
     def inserir_ajuste(
         self, dados_ajuste: dict, desconsiderar_marcacao_id: Optional[int] = None
