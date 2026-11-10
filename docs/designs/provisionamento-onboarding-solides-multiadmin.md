@@ -1,7 +1,7 @@
 # Provisionamento de Identidades, Onboarding Corporativo & Governança Multi-Admin
 
 * **Author:** Victor Lacerda (@Varto-Kai)
-* **Status:** In Review (Updated post-Stage 7 Critic Review)
+* **Status:** Approved (Stage 9 Implementation Readiness Complete)
 * **Date:** 2026-11-10
 
 --------------------------------------------------------------------------------
@@ -218,6 +218,15 @@ CREATE TABLE IF NOT EXISTS lotes_convite (
 CREATE INDEX IF NOT EXISTS idx_lotes_convite_status ON lotes_convite(status, criado_em);
 ```
 
+#### 2.4. Atualização de Esquema: Tabela `colaboradores`
+
+Para suportar a carga de dados exportados do Solides Ponto antes da ativação do primeiro acesso do colaborador em `usuarios`:
+```sql
+-- Adição de coluna de e-mail corporativo em colaboradores
+ALTER TABLE colaboradores ADD COLUMN email TEXT NULL;
+CREATE INDEX IF NOT EXISTS idx_colaboradores_email ON colaboradores(email);
+```
+
 ---
 
 ### 3. Motor de Migração Cadastral do Solides Ponto
@@ -301,24 +310,31 @@ def validar_restricao_multi_admin(
     nova_role: Optional[str] = None,
     inativando: bool = False
 ) -> None:
-    # 1. Adquire bloqueio transacional pessimista agnóstico ao dialeto (BEGIN IMMEDIATE em SQLite / Advisory Lock em PostgreSQL)
-    repo.bloquear_administradores_para_atualizacao()
+    # 1. Adquire bloqueio transacional pessimista agnóstico ao dialeto mantendo a conexão aberta
+    #    Em SQLite: repo.iniciar_transacao_admin() dispara BEGIN IMMEDIATE
+    #    Em PostgreSQL: dispara SELECT pg_advisory_xact_lock(2001) ou lock de linha
+    repo.iniciar_transacao_admin()
+    try:
+        usuario_alvo = repo.buscar_usuario_por_id(user_id_alvo)
+        # Se o usuário não existe, não é admin ou já está inativo, a operação não altera o quórum de administradores ativos
+        if not usuario_alvo or usuario_alvo["role"] != "admin" or not usuario_alvo.get("ativo", 1):
+            return
 
-    usuario_alvo = repo.buscar_usuario_por_id(user_id_alvo)
-    # Se o usuário não existe, não é admin ou já está inativo, a operação não altera o quórum de administradores ativos
-    if not usuario_alvo or usuario_alvo["role"] != "admin" or not usuario_alvo.get("ativo", 1):
-        return
-
-    # Se a operação for rebaixar o cargo ou inativar/deletar um admin
-    if inativando or (nova_role and nova_role != "admin"):
-        total_admins_ativos = repo.contar_admins_ativos()
-        # Se a projeção pós-operação deixar menos de 2 administradores ativos
-        if (total_admins_ativos - 1) < 2:
-            raise MultiAdminViolationError(
-                "Operação bloqueada pela Governança Multi-Admin: O sistema exige no mínimo "
-                "2 administradores corporativos ativos. Ative um novo administrador antes de "
-                "remover ou alterar a função deste usuário."
-            )
+        # Se a operação for rebaixar o cargo ou inativar/deletar um admin
+        if inativando or (nova_role and nova_role != "admin"):
+            total_admins_ativos = repo.contar_admins_ativos()
+            # Se a projeção pós-operação deixar menos de 2 administradores ativos
+            if (total_admins_ativos - 1) < 2:
+                raise MultiAdminViolationError(
+                    "Operação bloqueada pela Governança Multi-Admin: O sistema exige no mínimo "
+                    "2 administradores corporativos ativos. Ative um novo administrador antes de "
+                    "remover ou alterar a função deste usuário."
+                )
+    except Exception:
+        repo.desfazer_transacao()
+        raise
+    # A persistência subsequente (atualizar_role_usuario ou inativar_usuario)
+    # é executada na mesma conexão transacional, seguida de repo.confirmar_transacao() e repo.fechar().
 ```
 
 ---
@@ -327,8 +343,8 @@ def validar_restricao_multi_admin(
 
 | Método | Endpoint | Autenticação / RBAC | Payload / Query | Resposta de Sucesso | Erros Esperados (Status & Exceção) | Descrição |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/auth/invites/validate` | Pública | `?token={raw_token}` | `200 OK` + dados cadastrais | `400` (Token ausente/inválido)<br>`410` (Token expirado `{"detail", "email", "status"}`) | Valida vigência do token e exibe dados para formulário |
-| `POST` | `/api/auth/invites/complete` | Pública | `{ token, senha, confirmacao_senha, termo_lgpd_versao }` | `200 OK` + JWT tokens | `400` (Senha fraca / divergente)<br>`410` (Token expirado)<br>`429` (Rate limit excedido) | Registra senha, grava termo LGPD e conclui onboarding |
+| `GET` | `/api/auth/invites/validate` | Pública | `?token={raw_token}` | `200 OK` + dados cadastrais | `400` (Token ausente/inválido)<br>`410` (Token expirado `{"detail": {"mensagem": "...", "email": "..."}}`) | Valida vigência do token e exibe dados para formulário |
+| `POST` | `/api/auth/invites/complete` | Pública | `{ token, senha, confirmacao_senha, termo_lgpd_versao }` | `200 OK` `{ access_token, token_type: "bearer", user }` + Cookie `refresh_token` | `400` (Senha fraca / divergente)<br>`410` (Token expirado)<br>`429` (Rate limit excedido) | Registra senha, grava termo LGPD e conclui onboarding com auto-login |
 | `POST` | `/api/auth/invites/resend-self` | Pública (Rate Limited) | `{ email }` | `200 OK` (*blind response*) | `429` (Cooldown 15m / Rate limit IP) | Auto-serviço com cooldown de 15m para links expirados |
 | `POST` | `/api/auth/invites` | Exige `admin` | `{ email, role, colaborador_id }` | `201 Created` + resumo do convite | `400` (Perfil inválido)<br>`409` (E-mail já ativo) | Emite novo convite individual |
 | `POST` | `/api/auth/invites/{id}/resend` | Exige `admin` | N/A | `200 OK` + novo prazo renovado | `404` (Convite não encontrado) | Revoga anteriores e reenvia novo link |
@@ -396,6 +412,7 @@ Esta seção enumera categoricamente todos os arquivos que serão criados ou mod
 * **Type / Scope:** Dependências de Terceiros do Backend.
 * **Proposed Changes:**
   * Adicionar `openpyxl>=3.1.2` para suporte a parsing e decodificação nativa de arquivos Excel `.xlsx` na migração do Solides Ponto.
+  * Adicionar `python-multipart>=0.0.9` para processamento seguro de uploads multipart/form-data no endpoint de migração.
 
 #### 2. `backend/database.py` (Modify)
 * **Type / Scope:** Schemas SQL e Persistência Relacional (SQLite & PostgreSQL).
@@ -403,8 +420,9 @@ Esta seção enumera categoricamente todos os arquivos que serão criados ou mod
   * Declarar e executar a criação da tabela `convites_usuario` com os campos `id`, `token_hash`, `email`, `role`, `colaborador_id`, `expira_em`, `criado_em`, `usado_em`, `revogado` e `criado_por_usuario_id`.
   * Declarar e executar a criação da tabela `configuracoes_sistema` (`chave`, `valor`, `atualizado_em`).
   * Declarar e executar a criação da tabela `lotes_convite` (`id`, `total`, `enviados`, `falhas`, `status`, `criado_em`, `criado_por`).
+  * Executar migração idempotente de schema adicionando a coluna `email TEXT NULL` na tabela `colaboradores` e índice `idx_colaboradores_email`.
   * Criar índices `idx_convites_email_status` e `idx_lotes_convite_status`.
-  * Condicionar os inserts de seeds de usuários estáticos (`admin123`, `gestor123`, `colab123`) estritamente a `ENVIRONMENT == "development"`, bloqueando sua inserção caso `ENVIRONMENT == "production"`.
+  * Condicionar os inserts de seeds de usuários estáticos (`admin123`, `gestor123`, `colab123`) estritamente a `os.getenv("ENVIRONMENT", "development").lower() in ("development", "test")`, bloqueando sua inserção caso `ENVIRONMENT == "production"`.
 
 #### 3. `backend/core/ports.py` (Modify)
 * **Type / Scope:** Interfaces e Portas Hexagonais (DIP / Clean Architecture - [ADR-003](file:///c:/Users/victor.lacerda/Documents/DEV/Sistema%20de%20Pontos/docs/adr/ADR-003-clean-architecture-dip-ports.md)).
@@ -416,8 +434,12 @@ Esta seção enumera categoricamente todos os arquivos que serão criados ou mod
     * `revogar_convites_por_email(self, email: str) -> int`
     * `marcar_convite_usado(self, convite_id: int) -> None`
     * `listar_convites(self, status: Optional[str] = None, limit: int = 50, offset: int = 0) -> List[dict]`
+    * `contar_usuarios_ativos(self) -> int`
     * `contar_admins_ativos(self) -> int`
-    * `bloquear_administradores_para_atualizacao(self) -> None` (Agnóstico ao dialeto: `BEGIN IMMEDIATE` em SQLite / Advisory Lock em PostgreSQL)
+    * `iniciar_transacao_admin(self) -> None` (Dispara `BEGIN IMMEDIATE` no SQLite ou `SELECT pg_advisory_xact_lock(2001)` no PostgreSQL mantendo conexão ativa)
+    * `confirmar_transacao(self) -> None`
+    * `desfazer_transacao(self) -> None`
+    * `fechar(self) -> None`
     * `contar_convites_por_email(self, email: str) -> int`
     * `atualizar_role_usuario(self, user_id: int, nova_role: str) -> None`
     * `inativar_usuario(self, user_id: int) -> None`
@@ -439,7 +461,7 @@ Esta seção enumera categoricamente todos os arquivos que serão criados ou mod
 * **Type / Scope:** Hierarquia de Exceções de Domínio.
 * **Proposed Changes:**
   * Criar `ConviteInvalidoError(DomainError)` (HTTP 400).
-  * Criar `ConviteExpiradoError(DomainError)` (HTTP 410 Gone).
+  * Criar `ConviteExpiradoError(DomainError)` (HTTP 410 Gone) inicializado com `self.detail = {"mensagem": "Convite expirado.", "email": email}`.
   * Criar `MultiAdminViolationError(DomainError)` (HTTP 403 Forbidden).
   * Criar `MigracaoFormatoInvalidoError(DomainError)` (HTTP 422 Unprocessable Entity).
 
@@ -447,13 +469,13 @@ Esta seção enumera categoricamente todos os arquivos que serão criados ou mod
 * **Type / Scope:** Casos de Uso Puros do Domínio de Identidade e RBAC (100% Desacoplados de Frameworks Web).
 * **Proposed Changes:**
   * `solicitar_criacao_convite(req, admin_user, repo, email_sender, client_ip)`: Valida e-mail; gera token `secrets.token_urlsafe(32)`; SHA-256; TTL diferenciado (24h admin, 48h gestor, 7 dias colaborador); despacha via `email_sender` e grava em `auditoria_lgpd`.
-  * `validar_token_convite(raw_token, repo)`: Calcula SHA-256; busca convite; valida se não está revogado, se `usado_em` é nulo e se `expira_em > NOW()`; retorna dados cadastrais do colaborador associado. Se expirado, retorna detalhes e e-mail no erro para auto-serviço.
-  * `concluir_onboarding_convite(req, repo, client_ip)`: Valida token; valida força da senha; gera hash PBKDF2; ativa usuário; grava consentimento em `auditoria_lgpd`; marca convite como usado.
+  * `validar_token_convite(raw_token, repo)`: Calcula SHA-256; busca convite; valida se não está revogado, se `usado_em` é nulo e se `expira_em > NOW()`; retorna dados cadastrais do colaborador associado. Se expirado, lança `ConviteExpiradoError(email=convite["email"])`.
+  * `concluir_onboarding_convite(req, repo, client_ip)`: Valida token; valida força da senha; gera hash PBKDF2; ativa usuário; grava consentimento em `auditoria_lgpd`; marca convite como usado; retorna `{ "access_token": token, "token_type": "bearer", "user": user_dict }`.
   * `autosservico_reenvio_convite(email, repo, email_sender, client_ip)`: Aplica rate limit e cooldown de 15 minutos; invalida tokens anteriores e reenvia link com TTL respectivo; retorna blind response uniforme.
   * `reenviar_convite(convite_id, admin_user, repo, email_sender, client_ip)`: Busca convite; revoga anteriores (`revogado = 1`); gera novo token de 32 bytes; reenvia e-mail.
-  * `validar_restricao_multi_admin(user_id_alvo, repo, nova_role, inativando)`: Aplica a trava matemática anti-TOCTOU `(total_admins - 1) < 2` sob lock pessimista transacional (`BEGIN IMMEDIATE` em SQLite / Advisory Lock em PostgreSQL), ignorando usuários já inativos.
-  * `criar_lote_convites(colaborador_ids, admin_user_id, repo)`: Criação da entidade persistida em `lotes_convite` com geração de `batch_id` UUIDv4, retornando metadados do lote e lista de tarefas de despacho.
-  * `processar_envio_lote_convites(lote_id, tarefas_envio, repo, email_sender)`: Executa despacho assíncrono com throttling (25/s), atualizando periodicamente o progresso em `lotes_convite`.
+  * `validar_restricao_multi_admin(user_id_alvo, repo, nova_role, inativando)`: Aplica a trava matemática anti-TOCTOU `(total_admins - 1) < 2` sob o ciclo transacional `iniciar_transacao_admin()` / `confirmar_transacao()` / `desfazer_transacao()`.
+  * `criar_lote_convites(colaborador_ids, admin_user_id, repo)`: Criação da entidade persistida em `lotes_convite` com geração de `batch_id` UUIDv4, retornando metadados do lote e lista de tarefas de despacho (recuperando os e-mails de `colaboradores.email`).
+  * `processar_envio_lote_convites(lote_id, tarefas_envio, repo, email_sender)`: Executa despacho assíncrono com throttling (25/s), gerenciando conexões de ciclo curto e atualizando periodicamente o progresso em `lotes_convite` a cada lote.
 
 #### 6. `backend/domains/migracao.py` (Create)
 * **Type / Scope:** Motor de Extração, Validação e Carga (ETL) Resiliente do Solides Ponto.
@@ -463,7 +485,7 @@ Esta seção enumera categoricamente todos os arquivos que serão criados ou mod
     * Mapeamento de colunas com dicionário flexível de sinônimos.
     * Sanitização e validação de CPFs usando algoritmo de Módulo 11 da Receita Federal.
     * Validação de formato de PIS e higienização de e-mails corporativos.
-    * Execução atômica via `migracao_repo.upsert_colaboradores_em_lote()`; linhas inconsistentes retornadas em lista estruturada `{ linha, motivo }`.
+    * Execução atômica via `migracao_repo.upsert_colaboradores_em_lote()`, persistindo o e-mail em `colaboradores.email`; linhas inconsistentes retornadas em lista estruturada `{ linha, motivo }`.
     * Gravação de metadados em `configuracoes_sistema` e log de auditoria em `auditoria_lgpd`.
 
 #### 7. `backend/adapters/email_sender.py` (Create)
@@ -475,14 +497,16 @@ Esta seção enumera categoricamente todos os arquivos que serão criados ou mod
 #### 8. `backend/repositories/sql_repositories.py` (Modify)
 * **Type / Scope:** Adaptador de Repositório SQL Concreto Centralizado.
 * **Proposed Changes:**
-  * Estender `SqlIdentidadeRepository` implementando as queries parametrizadas para as operações de `convites_usuario`, `configuracoes_sistema`, `lotes_convite`, `bloquear_administradores_para_atualizacao` (com chaveamento dialeto-consciente `BEGIN IMMEDIATE` vs `pg_advisory_xact_lock`), `atualizar_role_usuario`, `inativar_usuario` e `registrar_auditoria_lgpd`.
-  * Adicionar `SqlMigracaoRepository` implementando `upsert_empresa`, `upsert_jornada` e `upsert_colaboradores_em_lote` com controle transacional atômico no banco de dados.
+  * Estender `SqlIdentidadeRepository`:
+    * Implementar gestão de conexão ativa (`self._conn`) para o ciclo de transação administrativa (`iniciar_transacao_admin`, `confirmar_transacao`, `desfazer_transacao`, `fechar`).
+    * Implementar queries parametrizadas para as operações de `convites_usuario`, `configuracoes_sistema`, `lotes_convite`, `contar_usuarios_ativos`, `contar_admins_ativos`, `atualizar_role_usuario`, `inativar_usuario` e `registrar_auditoria_lgpd`.
+  * Adicionar `SqlMigracaoRepository` implementando `upsert_empresa`, `upsert_jornada` e `upsert_colaboradores_em_lote` (com persistência em `colaboradores.email`) com controle transacional atômico no banco de dados.
 
 #### 9. `backend/routers/auth_lgpd.py` (Modify)
 * **Type / Scope:** Controladores de API REST FastAPI.
 * **Proposed Changes:**
-  * `GET /api/auth/invites/validate`: Endpoint público com rate limit para conferência de token no carregamento da tela de onboarding.
-  * `POST /api/auth/invites/complete`: Endpoint público para submissão de senha e termo LGPD.
+  * `GET /api/auth/invites/validate`: Endpoint público com rate limit para conferência de token no carregamento da tela de onboarding (repassando `detail` com mensagem e e-mail em HTTP 410).
+  * `POST /api/auth/invites/complete`: Endpoint público para submissão de senha e termo LGPD, emitindo tokens de sessão, configurando cookie `refresh_token` e retornando payload de auto-login.
   * `POST /api/auth/invites/resend-self`: Endpoint público blind response para auto-serviço de reenvio com cooldown de 15 minutos.
   * `POST /api/auth/invites`: Endpoint protegido por `require_role(["admin"])` para emissão individual.
   * `POST /api/auth/invites/{id}/resend`: Endpoint protegido por `require_role(["admin"])` para reenvio administrativo.
@@ -492,34 +516,54 @@ Esta seção enumera categoricamente todos os arquivos que serão criados ou mod
   * `PATCH /api/auth/users/{id}/role`: Endpoint protegido por `require_role(["admin"])` para alteração de cargo.
   * `DELETE /api/auth/users/{id}`: Endpoint protegido por `require_role(["admin"])` para inativação de conta.
 
-#### 10. `backend/routers/migracao.py` (Create)
+#### 10. `backend/routers/dependencies.py` (Modify)
+* **Type / Scope:** Centralização de Injeção de Dependências FastAPI (ADR-003).
+* **Proposed Changes:**
+  * Declarar provedor `get_migracao_repo() -> MigracaoRepositoryPort` instanciando `SqlMigracaoRepository`.
+  * Declarar provedor `get_email_sender() -> EmailSenderPort`, retornando `SMTPEmailSenderAdapter` em produção ou `ConsoleEmailSenderAdapter` em desenvolvimento/testes.
+
+#### 11. `backend/routers/migracao.py` (Create)
 * **Type / Scope:** Controlador REST de Migração.
 * **Proposed Changes:**
   * `POST /api/admin/migracao/solides`: Endpoint multipart/form-data restrito a administradores para upload de CSV/XLSX e retorno do relatório de migração com linhas inconsistentes.
 
-#### 11. `backend/main.py` (Modify)
+#### 12. `backend/main.py` (Modify)
 * **Type / Scope:** Configuração da Aplicação FastAPI e Eventos de Ciclo de Vida.
 * **Proposed Changes:**
   * Registrar o roteador `migracao.router`.
   * Na função `@asynccontextmanager async def lifespan(app: FastAPI)`:
     * Executar `init_db()`.
-    * Checagem idempotente: se `initial_email` configurado, `contar_usuarios_ativos() == 0` e `contar_convites_por_email(initial_email) == 0`:
+    * Checagem idempotente: se `initial_email` configurado, `repo.contar_usuarios_ativos() == 0` e `repo.contar_convites_por_email(initial_email) == 0`:
       * Executar criação de convite em `convites_usuario` para a conta de setup nominal.
       * Salvar chave `initial_admin_seeded = "1"` em `configuracoes_sistema`.
       * Despachar e-mail e emitir log no console com a URL de ativação.
     * Fallback warning: Se `contar_usuarios_ativos() == 0` e `initial_email` ausente, emitir log de alerta estruturado.
 
-#### 12. `tools/break_glass_admin.py` (Create)
+#### 13. `tools/break_glass_admin.py` (Create)
 * **Type / Scope:** Utilitário de Recuperação de Emergência (Infraestrutura/CLI).
 * **Proposed Changes:**
   * Script CLI executável exclusivamente no terminal do servidor com privilégios locais para injetar ou redefinir credenciais de um administrador corporativo caso ambos percam acesso simultaneamente, gravando registro compulsório em `auditoria_lgpd`.
 
-#### 13. `reset_ambiente.py` (Modify)
+#### 14. `reset_ambiente.py` (Modify)
 * **Type / Scope:** Script de Higienização de Ambiente e Banco de Testes.
 * **Proposed Changes:**
-  * Incluir as tabelas `convites_usuario`, `configuracoes_sistema` e `lotes_convite` no array `tabelas_transacionais` para truncamento e limpeza completa em cada reset de ambiente.
+  * Incluir as tabelas `convites_usuario`, `configuracoes_sistema` e `lotes_convite` tanto no array `tabelas_transacionais` quanto no array `todas_tabelas` para truncamento e telemetria limpa em cada reset.
 
-#### 14. `frontend/src/features/auth/pages/OnboardingPage.tsx` (Create)
+#### 15. `frontend/src/core/auth/rbac.ts` (Modify)
+* **Type / Scope:** Definição Canônica de RBAC e Proteção de Rotas SPA.
+* **Proposed Changes:**
+  * Adicionar mapeamento em `ROUTE_ROLES`:
+    * `'/admin/convites': ['admin']`
+    * `'/admin/migracao': ['admin']`
+
+#### 16. `frontend/src/layouts/Header.tsx` (Modify)
+* **Type / Scope:** Barra de Navegação Superior e Menu do Administrador.
+* **Proposed Changes:**
+  * Adicionar itens de navegação condicionados ao perfil `admin`:
+    * "Convites & Acessos" direcionando para `/admin/convites`.
+    * "Migração Solides" direcionando para `/admin/migracao`.
+
+#### 17. `frontend/src/features/auth/pages/OnboardingPage.tsx` (Create)
 * **Type / Scope:** Página SPA React de Ativação do Primeiro Acesso.
 * **Proposed Changes:**
   * Rota `/onboarding?token=...`.
@@ -528,10 +572,10 @@ Esta seção enumera categoricamente todos os arquivos que serão criados ou mod
   * Exibição em modo somente leitura dos dados: Nome, E-mail Corporativo, Empresa e Matrícula.
   * Inputs de Nova Senha e Confirmação de Senha com medidor visual de entropia e checklist de segurança em tempo real.
   * Caixa de visualização do Termo de Consentimento LGPD com checkbox mandatório.
-  * Botão de auto-serviço "Solicitar novo link para meu e-mail" quando o token retornado for `HTTP 410 (Expirado)`, consumindo o e-mail retornado no payload.
-  * Submissão via mutação `POST /api/auth/invites/complete` e redirecionamento com login automático.
+  * Botão de auto-serviço "Solicitar novo link para meu e-mail" quando o token retornado for `HTTP 410 (Expirado)`, consumindo `error.response?.data?.detail?.email`.
+  * Submissão via mutação `POST /api/auth/invites/complete` e redirecionamento com login automático (consumindo tokens retornados).
 
-#### 15. `frontend/src/features/admin/pages/UserInviteManagement.tsx` (Create)
+#### 18. `frontend/src/features/admin/pages/UserInviteManagement.tsx` (Create)
 * **Type / Scope:** Interface de Gestão de Convites e Governança Multi-Admin.
 * **Proposed Changes:**
   * Rota `/admin/convites`.
@@ -542,7 +586,7 @@ Esta seção enumera categoricamente todos os arquivos que serão criados ou mod
     * Quando em `BOOTSTRAP`: Card de aviso alertando sobre a necessidade de convidar o 2º administrador.
     * Quando em `FULLY_GOVERNED`: Ícone de cadeado e tooltip de bloqueio nos botões de exclusão caso haja apenas 2 admins ativos.
 
-#### 16. `frontend/src/features/admin/components/SolidesMigrationModal.tsx` (Create)
+#### 19. `frontend/src/features/admin/components/SolidesMigrationModal.tsx` (Create)
 * **Type / Scope:** Componente Modal de Importação Cadastral.
 * **Proposed Changes:**
   * Interface drag-and-drop para arquivos `.csv` e `.xlsx`.
@@ -550,13 +594,13 @@ Esta seção enumera categoricamente todos os arquivos que serão criados ou mod
   * Ação de execução com opção de checkbox: "Disparar convites de ativação por e-mail automaticamente após a carga".
   * Barra de progresso conectada ao polling de `GET /api/auth/invites/bulk/{batch_id}`.
 
-#### 17. `frontend/src/App.tsx` (Modify)
+#### 20. `frontend/src/App.tsx` (Modify)
 * **Type / Scope:** Roteamento Principal da Aplicação React.
 * **Proposed Changes:**
   * Declarar rota pública `/onboarding` desacoplada do layout autenticado.
   * Declarar rotas administrativas `/admin/convites` e `/admin/migracao` integradas ao painel de administração.
 
-#### 18. `tests/unit/test_convites_domain.py` (Create)
+#### 21. `tests/test_convites_domain.py` (Create)
 * **Type / Scope:** Testes Unitários de Domínio (pytest).
 * **Proposed Changes:**
   * Teste de cálculo e validação do TTL diferenciado (24h para admin, 48h para gestor, 7 dias para colaborador).
@@ -566,19 +610,20 @@ Esta seção enumera categoricamente todos os arquivos que serão criados ou mod
   * Teste de descomissionamento seguro com 3 admins ativos e proteção sobre admins já inativos.
   * Teste de validação de entropia e complexidade de senhas.
 
-#### 19. `tests/unit/test_solides_migracao.py` (Create)
+#### 22. `tests/test_solides_migracao.py` (Create)
 * **Type / Scope:** Testes Unitários de Migração ETL (pytest).
 * **Proposed Changes:**
   * Teste de detecção automática de encodings (`utf-8-sig`, `cp1252`) e suporte a XLSX (`openpyxl`).
   * Teste de normalização de sinônimos de colunas do Solides Ponto.
   * Teste de sanitização de CPFs (rejeição de CPFs inválidos ou incompletos com isolamento em relatório).
+  * Teste de persistência de e-mail corporativo em `colaboradores.email`.
   * Teste de mapeamento de escalas e dados contratuais.
 
-#### 20. `tests/integration/test_onboarding_lifecycle.py` (Create)
+#### 23. `tests/test_onboarding_lifecycle.py` (Create)
 * **Type / Scope:** Testes de Integração de API (pytest / TestClient).
 * **Proposed Changes:**
   * Teste de idempotência do bootstrapping Day-0 no startup do FastAPI (sem criação prematura em `usuarios`).
-  * Teste do ciclo completo de ativação com gravação imutável em `auditoria_lgpd`.
+  * Teste do ciclo completo de ativação com gravação imutável em `auditoria_lgpd` e retorno de tokens de sessão.
   * Teste do ciclo de vida: Dev ativa $\rightarrow$ importa base Solides $\rightarrow$ convida 2 admins de RH $\rightarrow$ ambos ativam $\rightarrow$ Dev desativa conta com sucesso.
   * Teste de concorrência anti-TOCTOU com simulação de 2 demotes simultâneos bloqueando ambos em quórum mínimo.
   * Teste de emissão assíncrona em lote (`POST /api/auth/invites/bulk` $\rightarrow$ `202 Accepted` e polling).
@@ -590,8 +635,7 @@ Esta seção enumera categoricamente todos os arquivos que serão criados ou mod
 
 #### 1. Execução de Testes Automatizados
 ```bash
-pytest tests/unit/test_convites_domain.py tests/unit/test_solides_migracao.py -v
-pytest tests/integration/test_onboarding_lifecycle.py -v
+pytest tests/test_convites_domain.py tests/test_solides_migracao.py tests/test_onboarding_lifecycle.py -v
 ```
 *Critério de Sucesso:* 100% dos testes unitários e de integração executados com status `PASSED` e cobertura sobre todas as ramificações de erro (tokens expirados, duplicidade e governança anti-TOCTOU).
 
@@ -599,13 +643,19 @@ pytest tests/integration/test_onboarding_lifecycle.py -v
 ```bash
 python reset_ambiente.py
 ```
-*Critério de Sucesso:* A execução de `reset_ambiente.py` deve restaurar o banco `pontos.db` para o estado de schema homologado, truncando inclusive `convites_usuario` e `configuracoes_sistema`.
+*Critério de Sucesso:* A execução de `reset_ambiente.py` deve restaurar o banco `pontos.db` para o estado de schema homologado, exibindo a contagem zerada para `convites_usuario`, `configuracoes_sistema` e `lotes_convite`.
 
 #### 3. Validação do Build do Frontend
 ```bash
-npm run build
+cd frontend && npm run build
 ```
 *Critério de Sucesso:* Compilação limpa sem erros de tipagem TypeScript ou quebras de CSS Tailwind.
+
+#### 4. Validação de Governança Git & GitHub Issues (AGENTS.md §3)
+```bash
+python tools/gh_issues.py list
+```
+*Critério de Sucesso:* Cada entrega vinculada a uma Issue no GitHub, commits seguindo a regra `closes #XX` e validação pelo hook `.githooks/commit-msg`.
 
 --------------------------------------------------------------------------------
 
