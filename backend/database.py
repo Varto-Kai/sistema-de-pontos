@@ -120,7 +120,7 @@ class SQLAlchemyCompatCursor:
         # Adicionar RETURNING id em INSERTs simples para popular lastrowid no PostgreSQL
         needs_returning = False
         if (
-            re.match(r"^INSERT\s+INTO\s+\w+", s, flags=re.IGNORECASE)
+            re.match(r"^INSERT\s+INTO\s+(?!configuracoes_sistema\b)\w+", s, flags=re.IGNORECASE)
             and not is_ignore
             and "RETURNING " not in s.upper()
             and "ON CONFLICT" not in s.upper()
@@ -213,6 +213,9 @@ def get_connection():
     return SQLAlchemyCompatConnection(raw_conn, is_postgres=IS_POSTGRES)
 
 
+get_db_connection = get_connection
+
+
 def init_db():
     conn = get_connection()
     cursor = conn.cursor()
@@ -244,6 +247,7 @@ def init_db():
         cpf TEXT NOT NULL UNIQUE,
         pis TEXT,
         matricula TEXT NOT NULL UNIQUE,
+        email TEXT,
         cargo TEXT NOT NULL,
         departamento TEXT NOT NULL,
         escala_tipo TEXT DEFAULT '5x2',
@@ -259,6 +263,23 @@ def init_db():
         FOREIGN KEY(empresa_id) REFERENCES empresas(id)
     );
     """)
+
+    # Migração idempotente para coluna email em colaboradores caso banco preexistente
+    try:
+        if IS_POSTGRES:
+            cursor.execute("ALTER TABLE colaboradores ADD COLUMN IF NOT EXISTS email TEXT;")
+        else:
+            cursor.execute("SELECT email FROM colaboradores LIMIT 1;")
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        try:
+            cursor.execute("ALTER TABLE colaboradores ADD COLUMN email TEXT;")
+        except Exception:
+            pass
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_colaboradores_email ON colaboradores(email);")
 
     # Tabela de Usuários e Credenciais (RBAC & Autenticação)
     cursor.execute(f"""
@@ -416,61 +437,112 @@ def init_db():
     );
     """)
 
-    # Inserir dados padrão caso o banco esteja vazio
-    cursor.execute("SELECT COUNT(*) as count FROM empresas")
-    if cursor.fetchone()["count"] == 0:
-        cursor.execute("""
-        INSERT INTO empresas (razao_social, cnpj, cnae, local_trabalho, lat_sede, lng_sede, raio_tolerancia_metros)
-        VALUES ('TANGERINO INOVAÇÃO E TECNOLOGIA LTDA', '12.345.678/0001-90', '6202-3/00', 'Sede Principal - Av. Paulista, 1000', -23.561414, -46.655881, 300.0)
-        """)
+    # Tabela de Convites de Usuário e Onboarding (TASK-067)
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS convites_usuario (
+        id {pk_type},
+        token_hash TEXT NOT NULL UNIQUE,
+        email TEXT NOT NULL,
+        role TEXT NOT NULL CHECK(role IN ('admin', 'gestor', 'colaborador')),
+        colaborador_id INTEGER NULL,
+        expira_em TEXT NOT NULL,
+        criado_em TEXT NOT NULL,
+        usado_em TEXT NULL,
+        revogado INTEGER NOT NULL DEFAULT 0,
+        criado_por_usuario_id INTEGER NULL,
+        FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id) ON DELETE SET NULL,
+        FOREIGN KEY(criado_por_usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_convites_email_status ON convites_usuario(email, revogado, usado_em);")
 
-        cursor.execute("""
-        INSERT INTO colaboradores (empresa_id, gestor_id, nome, cpf, pis, matricula, cargo, departamento, escala_tipo, jornada_diaria_minutos, horario_entrada, horario_saida_intervalo, horario_retorno_intervalo, horario_saida, banco_horas_ativo, saldo_banco_minutos)
-        VALUES 
-        (1, 2, 'Victor Lacerda', '12345678901', '12345678901', 'MAT-1001', 'Engenheiro de Software Sênior', 'Engenharia', '5x2', 480, '08:00', '12:00', '13:00', '17:00', 1, 0),
-        (1, NULL, 'Mariana Costa', '23456789012', '23456789012', 'MAT-1002', 'Gestora de RH / DP', 'Recursos Humanos', '5x2', 480, '09:00', '12:30', '13:30', '18:00', 1, 0),
-        (1, 2, 'Carlos Eduardo Rocha', '34567890123', '34567890123', 'MAT-1003', 'Operador de Suporte / Plantonista', 'Suporte Noturno', '12x36', 720, '19:00', '00:00', '01:00', '07:00', 0, 0)
-        """)
+    # Tabela de Configurações e Metadados do Sistema (TASK-067)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS configuracoes_sistema (
+        chave TEXT PRIMARY KEY,
+        valor TEXT NOT NULL,
+        atualizado_em TEXT NOT NULL
+    );
+    """)
 
-    # Inserir usuários padrão caso não existam
-    from .security import SecurityEngine
-    cursor.execute("SELECT COUNT(*) as count FROM usuarios")
-    if cursor.fetchone()["count"] == 0:
-        now_iso = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        cursor.execute("""
-        INSERT INTO usuarios (colaborador_id, email, senha_hash, role, termo_lgpd_aceito, termo_lgpd_data, criado_em)
-        VALUES (NULL, 'admin@tangerino.com.br', ?, 'admin', 1, ?, ?)
-        """, (SecurityEngine.hash_password("admin123"), now_iso, now_iso))
+    # Tabela de Controle de Lotes Assíncronos de Convite (TASK-067)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS lotes_convite (
+        id TEXT PRIMARY KEY,
+        total INTEGER NOT NULL,
+        enviados INTEGER NOT NULL DEFAULT 0,
+        falhas INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'processando' CHECK(status IN ('processando', 'concluido', 'falha')),
+        criado_em TEXT NOT NULL,
+        criado_por INTEGER NOT NULL,
+        FOREIGN KEY(criado_por) REFERENCES usuarios(id) ON DELETE CASCADE
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_lotes_convite_status ON lotes_convite(status, criado_em);")
 
-        cursor.execute("""
-        INSERT INTO usuarios (colaborador_id, email, senha_hash, role, termo_lgpd_aceito, termo_lgpd_data, criado_em)
-        VALUES (2, 'gestor@tangerino.com.br', ?, 'gestor', 1, ?, ?)
-        """, (SecurityEngine.hash_password("gestor123"), now_iso, now_iso))
+    current_env = os.getenv("ENVIRONMENT", "development").lower()
+    is_non_prod = current_env in ("development", "test")
 
-        cursor.execute("""
-        INSERT INTO usuarios (colaborador_id, email, senha_hash, role, termo_lgpd_aceito, termo_lgpd_data, criado_em)
-        VALUES (1, 'colaborador@tangerino.com.br', ?, 'colaborador', 1, ?, ?)
-        """, (SecurityEngine.hash_password("colab123"), now_iso, now_iso))
+    # Inserir dados padrão caso o banco esteja vazio (apenas em development/test)
+    if is_non_prod:
+        cursor.execute("SELECT COUNT(*) as count FROM empresas")
+        if cursor.fetchone()["count"] == 0:
+            cursor.execute("""
+            INSERT INTO empresas (razao_social, cnpj, cnae, local_trabalho, lat_sede, lng_sede, raio_tolerancia_metros)
+            VALUES ('TANGERINO INOVAÇÃO E TECNOLOGIA LTDA', '12.345.678/0001-90', '6202-3/00', 'Sede Principal - Av. Paulista, 1000', -23.561414, -46.655881, 300.0)
+            """)
 
-        cursor.execute("""
-        INSERT INTO usuarios (colaborador_id, email, senha_hash, role, termo_lgpd_aceito, termo_lgpd_data, criado_em)
-        VALUES (3, 'carlos@tangerino.com.br', ?, 'colaborador', 0, NULL, ?)
-        """, (SecurityEngine.hash_password("carlos123"), now_iso))
+            cursor.execute("""
+            INSERT INTO colaboradores (empresa_id, gestor_id, nome, cpf, pis, matricula, email, cargo, departamento, escala_tipo, jornada_diaria_minutos, horario_entrada, horario_saida_intervalo, horario_retorno_intervalo, horario_saida, banco_horas_ativo, saldo_banco_minutos)
+            VALUES 
+            (1, 2, 'Victor Lacerda', '12345678901', '12345678901', 'MAT-1001', 'colaborador@tangerino.com.br', 'Engenheiro de Software Sênior', 'Engenharia', '5x2', 480, '08:00', '12:00', '13:00', '17:00', 1, 0),
+            (1, NULL, 'Mariana Costa', '23456789012', '23456789012', 'MAT-1002', 'gestor@tangerino.com.br', 'Gestora de RH / DP', 'Recursos Humanos', '5x2', 480, '09:00', '12:30', '13:30', '18:00', 1, 0),
+            (1, 2, 'Carlos Eduardo Rocha', '34567890123', '34567890123', 'MAT-1003', 'carlos@tangerino.com.br', 'Operador de Suporte / Plantonista', 'Suporte Noturno', '12x36', 720, '19:00', '00:00', '01:00', '07:00', 0, 0)
+            """)
+        else:
+            cursor.execute("UPDATE colaboradores SET email = 'colaborador@tangerino.com.br' WHERE id = 1 AND email IS NULL")
+            cursor.execute("UPDATE colaboradores SET email = 'gestor@tangerino.com.br' WHERE id = 2 AND email IS NULL")
+            cursor.execute("UPDATE colaboradores SET email = 'carlos@tangerino.com.br' WHERE id = 3 AND email IS NULL")
 
-    # Inserir rubricas de folha padrão caso a tabela esteja vazia (FR-024)
-    cursor.execute("SELECT COUNT(*) as count FROM rubricas_folha")
-    if cursor.fetchone()["count"] == 0:
-        cursor.execute("""
-        INSERT INTO rubricas_folha (empresa_id, tipo_evento, codigo_rubrica, descricao)
-        VALUES 
-        (1, 'HORAS_NORMAIS', '001', 'Horas Normais'),
-        (1, 'HORAS_EXTRAS_50', '050', 'Horas Extras 50%'),
-        (1, 'HORAS_EXTRAS_100', '100', 'Horas Extras 100% / DSR'),
-        (1, 'ADICIONAL_NOTURNO', '200', 'Adicional Noturno Urbano'),
-        (1, 'ATRASOS', '301', 'Atrasos e Saídas Antecipadas'),
-        (1, 'FALTAS', '302', 'Faltas Injustificadas'),
-        (1, 'BANCO_HORAS', '400', 'Crédito/Débito em Banco de Horas')
-        """)
+        # Inserir usuários padrão caso não existam (apenas em development/test)
+        from .security import SecurityEngine
+        cursor.execute("SELECT COUNT(*) as count FROM usuarios")
+        if cursor.fetchone()["count"] == 0:
+            now_iso = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            cursor.execute("""
+            INSERT INTO usuarios (colaborador_id, email, senha_hash, role, termo_lgpd_aceito, termo_lgpd_data, criado_em)
+            VALUES (NULL, 'admin@tangerino.com.br', ?, 'admin', 1, ?, ?)
+            """, (SecurityEngine.hash_password("admin123"), now_iso, now_iso))
+
+            cursor.execute("""
+            INSERT INTO usuarios (colaborador_id, email, senha_hash, role, termo_lgpd_aceito, termo_lgpd_data, criado_em)
+            VALUES (2, 'gestor@tangerino.com.br', ?, 'gestor', 1, ?, ?)
+            """, (SecurityEngine.hash_password("gestor123"), now_iso, now_iso))
+
+            cursor.execute("""
+            INSERT INTO usuarios (colaborador_id, email, senha_hash, role, termo_lgpd_aceito, termo_lgpd_data, criado_em)
+            VALUES (1, 'colaborador@tangerino.com.br', ?, 'colaborador', 1, ?, ?)
+            """, (SecurityEngine.hash_password("colab123"), now_iso, now_iso))
+
+            cursor.execute("""
+            INSERT INTO usuarios (colaborador_id, email, senha_hash, role, termo_lgpd_aceito, termo_lgpd_data, criado_em)
+            VALUES (3, 'carlos@tangerino.com.br', ?, 'colaborador', 0, NULL, ?)
+            """, (SecurityEngine.hash_password("carlos123"), now_iso))
+
+        # Inserir rubricas de folha padrão caso a tabela esteja vazia (FR-024)
+        cursor.execute("SELECT COUNT(*) as count FROM rubricas_folha")
+        if cursor.fetchone()["count"] == 0:
+            cursor.execute("""
+            INSERT INTO rubricas_folha (empresa_id, tipo_evento, codigo_rubrica, descricao)
+            VALUES 
+            (1, 'HORAS_NORMAIS', '001', 'Horas Normais'),
+            (1, 'HORAS_EXTRAS_50', '050', 'Horas Extras 50%'),
+            (1, 'HORAS_EXTRAS_100', '100', 'Horas Extras 100% / DSR'),
+            (1, 'ADICIONAL_NOTURNO', '200', 'Adicional Noturno Urbano'),
+            (1, 'ATRASOS', '301', 'Atrasos e Saídas Antecipadas'),
+            (1, 'FALTAS', '302', 'Faltas Injustificadas'),
+            (1, 'BANCO_HORAS', '400', 'Crédito/Débito em Banco de Horas')
+            """)
 
     conn.commit()
     conn.close()

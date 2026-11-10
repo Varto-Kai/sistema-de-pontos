@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, Clock, FileText, CheckCircle2, LogOut } from 'lucide-react';
+import { ShieldCheck, Clock, FileText, CheckCircle2, LogOut, Users, UploadCloud } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useAuthStore } from '@/core/auth/auth-store';
@@ -11,6 +11,8 @@ const ALL_NAV_ITEMS = [
   { label: 'Painel Gestor (PTRP)', path: '/ptrp', icon: CheckCircle2 },
   { label: 'Espelho de Ponto', path: '/espelho', icon: FileText },
   { label: 'Auditoria Fiscal', path: '/admin', icon: ShieldCheck },
+  { label: 'Convites & Acessos', path: '/admin/convites', icon: Users },
+  { label: 'Migração Solides', path: '/admin/migracao', icon: UploadCloud },
 ];
 
 function initialsOf(name: string): string {

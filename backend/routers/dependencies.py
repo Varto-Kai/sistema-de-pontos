@@ -14,6 +14,8 @@ from ..core.ports import (
     CltRepositoryPort,
     PtrpRepositoryPort,
     FiscalRepositoryPort,
+    MigracaoRepositoryPort,
+    EmailSenderPort,
 )
 from ..repositories import (
     SqlIdentidadeRepository,
@@ -21,12 +23,27 @@ from ..repositories import (
     SqlCltRepository,
     SqlPtrpRepository,
     SqlFiscalRepository,
+    SqlMigracaoRepository,
 )
+from ..adapters import ConsoleEmailSenderAdapter, SMTPEmailSenderAdapter
 from ..domains.identidade import validar_sessao_token, verificar_permissao_rbac
+
+_default_console_sender = ConsoleEmailSenderAdapter()
 
 
 def get_identidade_repo() -> IdentidadeRepositoryPort:
     return SqlIdentidadeRepository()
+
+
+def get_migracao_repo() -> MigracaoRepositoryPort:
+    return SqlMigracaoRepository()
+
+
+def get_email_sender() -> EmailSenderPort:
+    env = os.getenv("ENVIRONMENT", "development").lower()
+    if env == "production" and os.getenv("SMTP_HOST"):
+        return SMTPEmailSenderAdapter()
+    return _default_console_sender
 
 
 def get_rep_p_repo() -> RepPRepositoryPort:

@@ -27,6 +27,9 @@ def reset_ambiente():
         "auditoria_lgpd",
         "termos_consentimento_lgpd",
         "credenciais_offline",
+        "convites_usuario",
+        "configuracoes_sistema",
+        "lotes_convite",
     ]
     tabelas_base = ["rubricas_folha", "usuarios", "colaboradores", "empresas"]
 
@@ -81,6 +84,9 @@ def reset_ambiente():
         "auditoria_lgpd",
         "termos_consentimento_lgpd",
         "credenciais_offline",
+        "convites_usuario",
+        "configuracoes_sistema",
+        "lotes_convite",
     ]
     contagens = {}
     for t in todas_tabelas:

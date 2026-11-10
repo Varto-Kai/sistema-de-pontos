@@ -78,6 +78,7 @@ def test_clean_architecture_dependency_rule_ast():
         root / "core" / "exceptions.py",
         root / "core" / "ports.py",
         root / "domains" / "identidade.py",
+        root / "domains" / "migracao.py",
         root / "domains" / "rep_p.py",
         root / "domains" / "clt.py",
         root / "domains" / "ptrp.py",

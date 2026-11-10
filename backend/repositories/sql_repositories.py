@@ -1,13 +1,14 @@
 import threading
 
 _sqlite_nsr_lock = threading.RLock()
+_sqlite_admin_lock = threading.RLock()
 """
 Camada Interface Adapters — Gateways / Repositórios SQL Concretos (`backend/repositories/`).
 
 Implementa os contratos `typing.Protocol` definidos em `backend/core/ports.py`
-utilizando a engine SQLAlchemy / PostgreSQL 18 (`backend/database.py`).
+utilizando a engine SQLAlchemy / PostgreSQL 16 (`backend/database.py`).
 """
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, List
 from ..database import get_connection
 
@@ -15,40 +16,108 @@ from ..database import get_connection
 class SqlIdentidadeRepository:
     """Implementação SQL concreta de `IdentidadeRepositoryPort`."""
 
+    def __init__(self, conn=None):
+        self._conn = conn
+        self._in_tx = False
+        self._has_admin_lock = False
+
+    def _acquire_conn(self):
+        if self._conn is not None:
+            return self._conn, False
+        return get_connection(), True
+
+    def iniciar_transacao_admin(self) -> None:
+        if self._conn is None:
+            self._conn = get_connection()
+        is_pg = getattr(self._conn, "_is_postgres", False)
+        if not is_pg and not self._has_admin_lock:
+            _sqlite_admin_lock.acquire()
+            self._has_admin_lock = True
+        self._in_tx = True
+        c = self._conn.cursor()
+        if is_pg:
+            c.execute("SELECT pg_advisory_xact_lock(2001);")
+        else:
+            c.execute("BEGIN IMMEDIATE")
+
+    def confirmar_transacao(self) -> None:
+        if self._conn is not None:
+            self._conn.commit()
+        self._in_tx = False
+
+    def desfazer_transacao(self) -> None:
+        if self._conn is not None:
+            try:
+                self._conn.rollback()
+            except Exception:
+                pass
+        self._in_tx = False
+
+    def fechar(self) -> None:
+        self._in_tx = False
+        try:
+            if self._has_admin_lock:
+                self._has_admin_lock = False
+                _sqlite_admin_lock.release()
+        finally:
+            if self._conn is not None:
+                try:
+                    self._conn.close()
+                finally:
+                    self._conn = None
+
     def buscar_usuario_por_id(self, user_id: int) -> Optional[dict]:
-        conn = get_connection()
+        conn, should_close = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("""
             SELECT u.*, c.nome as colaborador_nome, c.matricula, c.cargo, c.gestor_id
             FROM usuarios u
             LEFT JOIN colaboradores c ON u.colaborador_id = c.id
-            WHERE u.id = ? AND u.ativo = 1
+            WHERE u.id = ?
             """, (user_id,))
             row = c.fetchone()
             return dict(row) if row else None
         finally:
-            conn.close()
+            if should_close:
+                conn.close()
 
     def buscar_usuario_por_email(self, email: str) -> Optional[dict]:
-        conn = get_connection()
+        conn, should_close = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("""
             SELECT u.*, c.nome as colaborador_nome, c.matricula, c.cargo, c.gestor_id
             FROM usuarios u
             LEFT JOIN colaboradores c ON u.colaborador_id = c.id
-            WHERE u.email = ? AND u.ativo = 1
+            WHERE LOWER(u.email) = ? AND u.ativo = 1
             """, (email.lower().strip(),))
             row = c.fetchone()
             return dict(row) if row else None
         finally:
-            conn.close()
+            if should_close:
+                conn.close()
+
+    def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            SELECT c.*, e.razao_social as empresa_nome
+            FROM colaboradores c
+            LEFT JOIN empresas e ON c.empresa_id = e.id
+            WHERE c.id = ?
+            """, (colaborador_id,))
+            row = c.fetchone()
+            return dict(row) if row else None
+        finally:
+            if should_close:
+                conn.close()
 
     def registrar_consentimento_lgpd(
         self, usuario_id: int, versao_termo: str, ip_origem: str, aceito_em: str
     ) -> None:
-        conn = get_connection()
+        conn, should_close = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("""
@@ -61,9 +130,11 @@ class SqlIdentidadeRepository:
             SET termo_lgpd_aceito = 1, termo_lgpd_data = ? 
             WHERE id = ?
             """, (aceito_em, usuario_id))
-            conn.commit()
+            if not self._in_tx:
+                conn.commit()
         finally:
-            conn.close()
+            if should_close:
+                conn.close()
 
     def registrar_auditoria_lgpd(
         self,
@@ -74,7 +145,7 @@ class SqlIdentidadeRepository:
         detalhes: Optional[str] = None,
         ip_origem: str = "127.0.0.1"
     ) -> None:
-        conn = get_connection()
+        conn, should_close = self._acquire_conn()
         try:
             c = conn.cursor()
             now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -90,21 +161,24 @@ class SqlIdentidadeRepository:
                 detalhes,
                 now_str
             ))
-            conn.commit()
+            if not self._in_tx:
+                conn.commit()
         finally:
-            conn.close()
+            if should_close:
+                conn.close()
 
     def listar_auditoria_lgpd(self) -> List[dict]:
-        conn = get_connection()
+        conn, should_close = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT * FROM auditoria_lgpd ORDER BY id DESC")
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if should_close:
+                conn.close()
 
     def obter_contadores_sistema(self) -> dict:
-        conn = get_connection()
+        conn, should_close = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT COUNT(*) as total FROM marcacoes")
@@ -119,20 +193,22 @@ class SqlIdentidadeRepository:
                 "ajustes_pendentes": tot_ajustes
             }
         finally:
-            conn.close()
+            if should_close:
+                conn.close()
 
     def obter_empresa_padrao(self) -> dict:
-        conn = get_connection()
+        conn, should_close = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT * FROM empresas LIMIT 1")
             row = c.fetchone()
             return dict(row) if row else {}
         finally:
-            conn.close()
+            if should_close:
+                conn.close()
 
     def listar_colaboradores_visiveis(self, role: str, colaborador_id: Optional[int]) -> List[dict]:
-        conn = get_connection()
+        conn, should_close = self._acquire_conn()
         try:
             c = conn.cursor()
             if role == "admin":
@@ -146,7 +222,376 @@ class SqlIdentidadeRepository:
                 c.execute("SELECT * FROM colaboradores WHERE id = ?", (colaborador_id,))
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if should_close:
+                conn.close()
+
+    def criar_convite(self, convite_data: dict) -> int:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            INSERT INTO convites_usuario (
+                token_hash, email, role, colaborador_id, expira_em, criado_em, revogado, criado_por_usuario_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                convite_data["token_hash"],
+                convite_data["email"].lower().strip(),
+                convite_data["role"],
+                convite_data.get("colaborador_id"),
+                convite_data["expira_em"],
+                convite_data["criado_em"],
+                convite_data.get("revogado", 0),
+                convite_data.get("criado_por_usuario_id"),
+            ))
+            convite_id = c.lastrowid
+            if not self._in_tx:
+                conn.commit()
+            return int(convite_id or 0)
+        finally:
+            if should_close:
+                conn.close()
+
+    def buscar_convite_por_id(self, convite_id: int) -> Optional[dict]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            SELECT cv.*, c.nome as colaborador_nome, c.matricula, c.cargo, e.razao_social as empresa_nome
+            FROM convites_usuario cv
+            LEFT JOIN colaboradores c ON cv.colaborador_id = c.id
+            LEFT JOIN empresas e ON c.empresa_id = e.id
+            WHERE cv.id = ?
+            """, (convite_id,))
+            row = c.fetchone()
+            return dict(row) if row else None
+        finally:
+            if should_close:
+                conn.close()
+
+    def buscar_convite_por_hash(self, token_hash: str) -> Optional[dict]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            SELECT cv.*, c.nome as colaborador_nome, c.matricula, c.cargo, e.razao_social as empresa_nome
+            FROM convites_usuario cv
+            LEFT JOIN colaboradores c ON cv.colaborador_id = c.id
+            LEFT JOIN empresas e ON c.empresa_id = e.id
+            WHERE cv.token_hash = ?
+            """, (token_hash,))
+            row = c.fetchone()
+            return dict(row) if row else None
+        finally:
+            if should_close:
+                conn.close()
+
+    def buscar_ultimo_convite_por_email(self, email: str) -> Optional[dict]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            SELECT cv.*, c.nome as colaborador_nome, c.matricula, c.cargo, e.razao_social as empresa_nome
+            FROM convites_usuario cv
+            LEFT JOIN colaboradores c ON cv.colaborador_id = c.id
+            LEFT JOIN empresas e ON c.empresa_id = e.id
+            WHERE LOWER(cv.email) = ?
+            ORDER BY cv.id DESC LIMIT 1
+            """, (email.lower().strip(),))
+            row = c.fetchone()
+            return dict(row) if row else None
+        finally:
+            if should_close:
+                conn.close()
+
+    def revogar_convites_por_email(self, email: str) -> int:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            UPDATE convites_usuario
+            SET revogado = 1
+            WHERE LOWER(email) = ? AND usado_em IS NULL AND revogado = 0
+            """, (email.lower().strip(),))
+            affected = c.rowcount
+            if not self._in_tx:
+                conn.commit()
+            return affected
+        finally:
+            if should_close:
+                conn.close()
+
+    def marcar_convite_usado(self, convite_id: int, usado_em: Optional[str] = None) -> None:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            ts = usado_em or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            c.execute("""
+            UPDATE convites_usuario
+            SET usado_em = ?
+            WHERE id = ?
+            """, (ts, convite_id))
+            if not self._in_tx:
+                conn.commit()
+        finally:
+            if should_close:
+                conn.close()
+
+    def listar_convites(
+        self, status: Optional[str] = None, limit: int = 50, offset: int = 0
+    ) -> List[dict]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            SELECT cv.*, c.nome as colaborador_nome, c.matricula, c.cargo
+            FROM convites_usuario cv
+            LEFT JOIN colaboradores c ON cv.colaborador_id = c.id
+            ORDER BY cv.id DESC
+            """)
+            rows = [dict(r) for r in c.fetchall()]
+            now_utc = datetime.now(timezone.utc)
+            enriched = []
+            for r in rows:
+                if r.get("usado_em"):
+                    st = "CONCLUIDO"
+                elif r.get("revogado"):
+                    st = "REVOGADO"
+                else:
+                    exp_str = r.get("expira_em", "")
+                    try:
+                        exp_dt = datetime.fromisoformat(exp_str.replace("Z", "+00:00"))
+                        if exp_dt.tzinfo is None:
+                            exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+                        st = "EXPIRADO" if now_utc >= exp_dt else "PENDENTE"
+                        horas_rest = max(0, int((exp_dt - now_utc).total_seconds() // 3600))
+                    except Exception:
+                        st = "PENDENTE"
+                        horas_rest = 0
+                    r["horas_restantes"] = horas_rest
+                if "horas_restantes" not in r:
+                    r["horas_restantes"] = 0
+                r["status"] = st
+                if status and status.upper() != "TODOS" and st != status.upper():
+                    continue
+                enriched.append(r)
+            return enriched[offset: offset + limit]
+        finally:
+            if should_close:
+                conn.close()
+
+    def contar_usuarios_ativos(self) -> int:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT COUNT(*) as count FROM usuarios WHERE ativo = 1")
+            row = c.fetchone()
+            return int(row["count"]) if row else 0
+        finally:
+            if should_close:
+                conn.close()
+
+    def contar_admins_ativos(self) -> int:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT COUNT(*) as count FROM usuarios WHERE role = 'admin' AND ativo = 1")
+            row = c.fetchone()
+            return int(row["count"]) if row else 0
+        finally:
+            if should_close:
+                conn.close()
+
+    def contar_convites_por_email(self, email: str) -> int:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT COUNT(*) as count FROM convites_usuario WHERE LOWER(email) = ?", (email.lower().strip(),))
+            row = c.fetchone()
+            return int(row["count"]) if row else 0
+        finally:
+            if should_close:
+                conn.close()
+
+    def criar_ou_ativar_usuario_onboarding(self, user_data: dict) -> dict:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            email_norm = user_data["email"].lower().strip()
+            c.execute("SELECT * FROM usuarios WHERE LOWER(email) = ?", (email_norm,))
+            existing = c.fetchone()
+            now_str = user_data.get("criado_em") or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            versao_termo = user_data.get("termo_lgpd_versao", "1.0-2026")
+            ip_origem = user_data.get("ip_origem", "127.0.0.1")
+
+            if existing:
+                user_id = existing["id"]
+                c.execute("""
+                UPDATE usuarios
+                SET senha_hash = ?, role = ?, colaborador_id = COALESCE(?, colaborador_id),
+                    ativo = 1, termo_lgpd_aceito = 1, termo_lgpd_data = ?
+                WHERE id = ?
+                """, (
+                    user_data["senha_hash"],
+                    user_data["role"],
+                    user_data.get("colaborador_id"),
+                    now_str,
+                    user_id
+                ))
+            else:
+                c.execute("""
+                INSERT INTO usuarios (
+                    colaborador_id, email, senha_hash, role, ativo, termo_lgpd_aceito, termo_lgpd_data, criado_em
+                ) VALUES (?, ?, ?, ?, 1, 1, ?, ?)
+                """, (
+                    user_data.get("colaborador_id"),
+                    email_norm,
+                    user_data["senha_hash"],
+                    user_data["role"],
+                    now_str,
+                    now_str
+                ))
+                user_id = c.lastrowid
+
+            c.execute("""
+            INSERT INTO termos_consentimento_lgpd (usuario_id, versao_termo, conteudo_resumo, ip_origem, aceito_em)
+            VALUES (?, ?, 'Termo de Ciência de Coleta de Ponto e Biometria Facial para Fins Trabalhistas (Art. 7, II e Art. 11, II, a da LGPD)', ?, ?)
+            """, (user_id, versao_termo, ip_origem, now_str))
+
+            if not self._in_tx:
+                conn.commit()
+
+            c.execute("""
+            SELECT u.*, c.nome as colaborador_nome, c.matricula, c.cargo, c.gestor_id
+            FROM usuarios u
+            LEFT JOIN colaboradores c ON u.colaborador_id = c.id
+            WHERE u.id = ?
+            """, (user_id,))
+            row = c.fetchone()
+            return dict(row) if row else {}
+        finally:
+            if should_close:
+                conn.close()
+
+    def atualizar_role_usuario(self, user_id: int, nova_role: str) -> None:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("UPDATE usuarios SET role = ? WHERE id = ?", (nova_role, user_id))
+            if not self._in_tx:
+                conn.commit()
+        finally:
+            if should_close:
+                conn.close()
+
+    def inativar_usuario(self, user_id: int) -> None:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("UPDATE usuarios SET ativo = 0 WHERE id = ?", (user_id,))
+            if not self._in_tx:
+                conn.commit()
+        finally:
+            if should_close:
+                conn.close()
+
+    def listar_usuarios(self) -> List[dict]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            SELECT u.id, u.email, u.role, u.ativo, u.colaborador_id, u.termo_lgpd_aceito, u.criado_em,
+                   c.nome as colaborador_nome, c.matricula, c.cargo
+            FROM usuarios u
+            LEFT JOIN colaboradores c ON u.colaborador_id = c.id
+            ORDER BY u.id ASC
+            """)
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            if should_close:
+                conn.close()
+
+    def obter_configuracao(self, chave: str) -> Optional[str]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT valor FROM configuracoes_sistema WHERE chave = ?", (chave,))
+            row = c.fetchone()
+            return row["valor"] if row else None
+        finally:
+            if should_close:
+                conn.close()
+
+    def salvar_configuracao(self, chave: str, valor: str) -> None:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            now_str = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            c.execute("SELECT 1 FROM configuracoes_sistema WHERE chave = ?", (chave,))
+            if c.fetchone():
+                c.execute(
+                    "UPDATE configuracoes_sistema SET valor = ?, atualizado_em = ? WHERE chave = ?",
+                    (valor, now_str, chave)
+                )
+            else:
+                c.execute(
+                    "INSERT INTO configuracoes_sistema (chave, valor, atualizado_em) VALUES (?, ?, ?)",
+                    (chave, valor, now_str)
+                )
+            if not self._in_tx:
+                conn.commit()
+        finally:
+            if should_close:
+                conn.close()
+
+    def salvar_lote_convite(self, lote_data: dict) -> None:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            INSERT INTO lotes_convite (id, total, enviados, falhas, status, criado_em, criado_por)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (
+                lote_data["id"],
+                lote_data["total"],
+                lote_data.get("enviados", 0),
+                lote_data.get("falhas", 0),
+                lote_data.get("status", "processando"),
+                lote_data["criado_em"],
+                lote_data["criado_por"],
+            ))
+            if not self._in_tx:
+                conn.commit()
+        finally:
+            if should_close:
+                conn.close()
+
+    def atualizar_progresso_lote_convite(
+        self, lote_id: str, enviados: int, falhas: int, status: str
+    ) -> None:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            UPDATE lotes_convite
+            SET enviados = ?, falhas = ?, status = ?
+            WHERE id = ?
+            """, (enviados, falhas, status, lote_id))
+            if not self._in_tx:
+                conn.commit()
+        finally:
+            if should_close:
+                conn.close()
+
+    def buscar_lote_convite(self, lote_id: str) -> Optional[dict]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT * FROM lotes_convite WHERE id = ?", (lote_id,))
+            row = c.fetchone()
+            return dict(row) if row else None
+        finally:
+            if should_close:
+                conn.close()
 
 
 class SqlRepPRepository:
@@ -1002,4 +1447,162 @@ class SqlFiscalRepository:
             detalhes=detalhes,
             ip_origem=ip_origem
         )
+
+
+class SqlMigracaoRepository:
+    """Implementação SQL concreta de `MigracaoRepositoryPort` para ingestão de dados do Solides Ponto."""
+
+    def upsert_empresa(self, empresa_data: dict) -> int:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            cnpj = empresa_data.get("cnpj", "12.345.678/0001-90")
+            c.execute("SELECT id FROM empresas WHERE cnpj = ? LIMIT 1", (cnpj,))
+            row = c.fetchone()
+            if row:
+                emp_id = row["id"]
+                c.execute("""
+                UPDATE empresas
+                SET razao_social = COALESCE(?, razao_social),
+                    local_trabalho = COALESCE(?, local_trabalho)
+                WHERE id = ?
+                """, (empresa_data.get("razao_social"), empresa_data.get("local_trabalho"), emp_id))
+                conn.commit()
+                return int(emp_id)
+
+            c.execute("SELECT id FROM empresas LIMIT 1")
+            first = c.fetchone()
+            if first and not empresa_data.get("cnpj"):
+                return int(first["id"])
+
+            c.execute("""
+            INSERT INTO empresas (razao_social, cnpj, cnae, local_trabalho, lat_sede, lng_sede, raio_tolerancia_metros)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (
+                empresa_data.get("razao_social", "PROVEDOR CORPORATIVO LTDA"),
+                cnpj,
+                empresa_data.get("cnae", "6110-8/03"),
+                empresa_data.get("local_trabalho", "Sede Principal"),
+                empresa_data.get("lat_sede", -23.561414),
+                empresa_data.get("lng_sede", -46.655881),
+                empresa_data.get("raio_tolerancia_metros", 300.0),
+            ))
+            emp_id = c.lastrowid
+            conn.commit()
+            return int(emp_id or 1)
+        finally:
+            conn.close()
+
+    def upsert_jornada(self, jornada_data: dict) -> int:
+        # No modelo Kairós, os parâmetros de jornada residem em colaboradores (escala_tipo, jornada_diaria_minutos, etc.)
+        return int(jornada_data.get("jornada_diaria_minutos", 480))
+
+    def buscar_colaborador_por_cpf(self, cpf: str) -> Optional[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT * FROM colaboradores WHERE cpf = ?", (cpf,))
+            row = c.fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
+
+    def upsert_colaboradores_em_lote(self, colaboradores: List[dict]) -> dict:
+        conn = get_connection()
+        inseridos = 0
+        atualizados = 0
+        colaborador_ids: List[int] = []
+        try:
+            c = conn.cursor()
+            c.execute("SELECT id FROM empresas LIMIT 1")
+            emp_row = c.fetchone()
+            default_empresa_id = int(emp_row["id"]) if emp_row else 1
+
+            for colab in colaboradores:
+                cpf = colab["cpf"]
+                empresa_id = colab.get("empresa_id") or default_empresa_id
+                c.execute("SELECT id, matricula FROM colaboradores WHERE cpf = ?", (cpf,))
+                existing = c.fetchone()
+
+                if existing:
+                    colab_id = int(existing["id"])
+                    c.execute("""
+                    UPDATE colaboradores
+                    SET nome = ?,
+                        pis = COALESCE(?, pis),
+                        matricula = ?,
+                        email = ?,
+                        cargo = ?,
+                        departamento = ?,
+                        escala_tipo = ?,
+                        jornada_diaria_minutos = ?,
+                        horario_entrada = ?,
+                        horario_saida_intervalo = ?,
+                        horario_retorno_intervalo = ?,
+                        horario_saida = ?
+                    WHERE id = ?
+                    """, (
+                        colab["nome"],
+                        colab.get("pis"),
+                        colab.get("matricula") or existing["matricula"],
+                        colab.get("email"),
+                        colab.get("cargo", "Colaborador"),
+                        colab.get("departamento", "Operações"),
+                        colab.get("escala_tipo", "5x2"),
+                        colab.get("jornada_diaria_minutos", 480),
+                        colab.get("horario_entrada", "08:00"),
+                        colab.get("horario_saida_intervalo", "12:00"),
+                        colab.get("horario_retorno_intervalo", "13:00"),
+                        colab.get("horario_saida", "17:00"),
+                        colab_id,
+                    ))
+                    atualizados += 1
+                    colaborador_ids.append(colab_id)
+                else:
+                    matricula = colab.get("matricula") or f"MAT-{cpf[-6:]}"
+                    # Evita colisão de matrícula
+                    c.execute("SELECT id FROM colaboradores WHERE matricula = ?", (matricula,))
+                    if c.fetchone():
+                        matricula = f"{matricula}-{cpf[:4]}"
+
+                    c.execute("""
+                    INSERT INTO colaboradores (
+                        empresa_id, gestor_id, nome, cpf, pis, matricula, email,
+                        cargo, departamento, escala_tipo, jornada_diaria_minutos,
+                        horario_entrada, horario_saida_intervalo, horario_retorno_intervalo, horario_saida
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, (
+                        empresa_id,
+                        colab.get("gestor_id"),
+                        colab["nome"],
+                        cpf,
+                        colab.get("pis"),
+                        matricula,
+                        colab.get("email"),
+                        colab.get("cargo", "Colaborador"),
+                        colab.get("departamento", "Operações"),
+                        colab.get("escala_tipo", "5x2"),
+                        colab.get("jornada_diaria_minutos", 480),
+                        colab.get("horario_entrada", "08:00"),
+                        colab.get("horario_saida_intervalo", "12:00"),
+                        colab.get("horario_retorno_intervalo", "13:00"),
+                        colab.get("horario_saida", "17:00"),
+                    ))
+                    colab_id = int(c.lastrowid or 0)
+                    inseridos += 1
+                    colaborador_ids.append(colab_id)
+
+            conn.commit()
+            return {
+                "inseridos": inseridos,
+                "atualizados": atualizados,
+                "total_importados": inseridos + atualizados,
+                "colaborador_ids": colaborador_ids,
+            }
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
 

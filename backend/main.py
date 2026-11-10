@@ -8,9 +8,9 @@ from sqlalchemy import text
 
 from .core.exceptions import DomainError
 from .database import init_db, engine, IS_POSTGRES
-from .routers import auth_lgpd, rep_p, ptrp, fiscal
-from .routers.dependencies import get_current_user, require_role
-from .domains.identidade import LoginRequest, ConsentimentoLGPDRequest
+from .routers import auth_lgpd, rep_p, ptrp, fiscal, migracao
+from .routers.dependencies import get_current_user, require_role, get_identidade_repo, get_email_sender
+from .domains.identidade import LoginRequest, ConsentimentoLGPDRequest, provisionar_admin_day_zero
 from .domains.rep_p import RegistroPontoRequest, SincronizarPontosRequest, calcular_distancia_haversine
 from .domains.clt import apurar_tratamento_mensal as get_tratamento_mes
 from .domains.ptrp import AjusteRequest, DecisaoAjusteRequest, AcaoAjusteRequest, ReabrirCompetenciaRequest, AssinarEspelhoRequest
@@ -42,6 +42,14 @@ async def lifespan(app: FastAPI):
         init_db()
         if IS_POSTGRES:
             init_conn.commit()
+    try:
+        provisionar_admin_day_zero(
+            initial_email=os.getenv("INITIAL_ADMIN_EMAIL"),
+            repo=get_identidade_repo(),
+            email_sender=get_email_sender(),
+        )
+    except Exception as exc:
+        logger.error(f"Erro ao executar provisionamento Day-0 no lifespan: {exc}")
     yield
     engine.dispose()
 
@@ -68,6 +76,7 @@ app.include_router(auth_lgpd.router)
 app.include_router(rep_p.router)
 app.include_router(ptrp.router)
 app.include_router(fiscal.router)
+app.include_router(migracao.router)
 
 frontend_dist = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend", "dist")
 if os.path.exists(frontend_dist):

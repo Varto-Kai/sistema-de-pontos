@@ -4,6 +4,7 @@ from .sql_repositories import (
     SqlCltRepository,
     SqlPtrpRepository,
     SqlFiscalRepository,
+    SqlMigracaoRepository,
 )
 
 __all__ = [
@@ -12,5 +13,6 @@ __all__ = [
     "SqlCltRepository",
     "SqlPtrpRepository",
     "SqlFiscalRepository",
+    "SqlMigracaoRepository",
 ]
 

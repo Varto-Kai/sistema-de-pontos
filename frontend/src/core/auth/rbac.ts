@@ -11,6 +11,8 @@ export const ROUTE_ROLES: Record<string, UserRole[]> = {
   '/espelho': ['colaborador', 'gestor', 'admin'],
   '/ptrp': ['gestor', 'admin'],
   '/admin': ['admin'],
+  '/admin/convites': ['admin'],
+  '/admin/migracao': ['admin'],
 };
 
 export function canAccess(role: UserRole | undefined | null, path: string): boolean {

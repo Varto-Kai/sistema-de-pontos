@@ -1,10 +1,12 @@
 export class ApiError extends Error {
   status: number;
+  detail?: any;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, detail?: any) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.detail = detail;
   }
 }
 
@@ -29,14 +31,20 @@ export async function apiClient<T = any>(
   });
 
   if (!response.ok) {
-    let errorDetail = `Erro HTTP ${response.status}`;
+    let errorMessage = `Erro HTTP ${response.status}`;
+    let rawDetail: any = undefined;
     try {
       const errorJson = await response.json();
-      errorDetail = errorJson.detail || errorDetail;
+      rawDetail = errorJson.detail;
+      if (typeof rawDetail === 'string') {
+        errorMessage = rawDetail;
+      } else if (rawDetail && typeof rawDetail === 'object' && rawDetail.mensagem) {
+        errorMessage = rawDetail.mensagem;
+      }
     } catch {
       // Ignora erro de parse de erro
     }
-    throw new ApiError(errorDetail, response.status);
+    throw new ApiError(errorMessage, response.status, rawDetail);
   }
 
   return response.json();

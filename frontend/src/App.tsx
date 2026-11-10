@@ -2,10 +2,12 @@ import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AppLayout } from '@/layouts/AppLayout';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
+import { OnboardingPage } from '@/features/auth/pages/OnboardingPage';
 import { PunchClockPage } from '@/features/ponto/pages/PunchClockPage';
 import { ManagerDashboardPage } from '@/features/ptrp/pages/ManagerDashboardPage';
 import { TimesheetPage } from '@/features/espelho/pages/TimesheetPage';
 import { AuditCompliancePage } from '@/features/admin/pages/AuditCompliancePage';
+import { UserInviteManagement } from '@/features/admin/pages/UserInviteManagement';
 import { RequireAuth, RequireRole, RedirectIfAuthenticated } from '@/core/auth/RouteGuards';
 import { ROUTE_ROLES } from '@/core/auth/rbac';
 
@@ -20,6 +22,7 @@ export const App: React.FC = () => {
           </RedirectIfAuthenticated>
         }
       />
+      <Route path="/onboarding" element={<OnboardingPage />} />
 
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
@@ -52,6 +55,22 @@ export const App: React.FC = () => {
             element={
               <RequireRole roles={ROUTE_ROLES['/admin']}>
                 <AuditCompliancePage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/admin/convites"
+            element={
+              <RequireRole roles={ROUTE_ROLES['/admin/convites']}>
+                <UserInviteManagement />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/admin/migracao"
+            element={
+              <RequireRole roles={ROUTE_ROLES['/admin/migracao']}>
+                <UserInviteManagement />
               </RequireRole>
             }
           />
