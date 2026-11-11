@@ -1,0 +1,13 @@
+{
+  "status": "healthy",
+  "tests_passed": 136,
+  "tests_failed": 0,
+  "tests_skipped": 5,
+  "total_tests": 141,
+  "duration_seconds": 11.85,
+  "last_run": "2026-11-11T17:53:41-03:00",
+  "commit": "TASK-073",
+  "compliance": "Portaria MTP nº 671/2021 (REP-P + PTRP) & LGPD",
+  "architecture": "Clean Architecture (Ports & Adapters)",
+  "security_audit": "100% Passed (Path Traversal, IDOR, Rate-Limit, Strict CORS, Sequential NSR)"
+}

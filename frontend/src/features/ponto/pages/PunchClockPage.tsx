@@ -221,6 +221,7 @@ export const PunchClockPage: React.FC = () => {
 
         <form
           onSubmit={handlePunch}
+          data-tour="ponto-clock"
           className="rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 shadow-xl backdrop-blur-md p-7 sm:p-9 space-y-6"
         >
           {avisoAtraso && (

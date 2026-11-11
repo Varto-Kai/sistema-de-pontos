@@ -2,6 +2,7 @@ import threading
 
 _sqlite_nsr_lock = threading.RLock()
 _sqlite_admin_lock = threading.RLock()
+_sqlite_user_lock = threading.RLock()
 """
 Camada Interface Adapters — Gateways / Repositórios SQL Concretos (`backend/repositories/`).
 
@@ -67,20 +68,21 @@ class SqlIdentidadeRepository:
                     self._conn = None
 
     def buscar_usuario_por_id(self, user_id: int) -> Optional[dict]:
-        conn, should_close = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute("""
-            SELECT u.*, c.nome as colaborador_nome, c.matricula, c.cargo, c.gestor_id
-            FROM usuarios u
-            LEFT JOIN colaboradores c ON u.colaborador_id = c.id
-            WHERE u.id = ?
-            """, (user_id,))
-            row = c.fetchone()
-            return dict(row) if row else None
-        finally:
-            if should_close:
-                conn.close()
+        with _sqlite_user_lock:
+            conn, should_close = self._acquire_conn()
+            try:
+                c = conn.cursor()
+                c.execute("""
+                SELECT u.*, c.nome as colaborador_nome, c.matricula, c.cargo, c.gestor_id
+                FROM usuarios u
+                LEFT JOIN colaboradores c ON u.colaborador_id = c.id
+                WHERE u.id = ?
+                """, (user_id,))
+                row = c.fetchone()
+                return dict(row) if row else None
+            finally:
+                if should_close:
+                    conn.close()
 
     def buscar_usuario_por_email(self, email: str) -> Optional[dict]:
         conn, should_close = self._acquire_conn()

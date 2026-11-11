@@ -8,7 +8,7 @@ from sqlalchemy import text
 
 from .core.exceptions import DomainError
 from .database import init_db, engine, IS_POSTGRES
-from .routers import auth_lgpd, rep_p, ptrp, fiscal, migracao
+from .routers import auth_lgpd, rep_p, ptrp, fiscal, migracao, demo
 from .routers.dependencies import get_current_user, require_role, get_identidade_repo, get_email_sender
 from .domains.identidade import LoginRequest, ConsentimentoLGPDRequest, provisionar_admin_day_zero
 from .domains.rep_p import RegistroPontoRequest, SincronizarPontosRequest, calcular_distancia_haversine
@@ -72,11 +72,8 @@ app.add_middleware(
 async def domain_error_handler(request: Request, exc: DomainError):
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail}, headers=exc.headers or None)
 
-app.include_router(auth_lgpd.router)
-app.include_router(rep_p.router)
-app.include_router(ptrp.router)
-app.include_router(fiscal.router)
-app.include_router(migracao.router)
+for r in (auth_lgpd.router, rep_p.router, ptrp.router, fiscal.router, migracao.router, demo.router):
+    app.include_router(r)
 
 frontend_dist = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend", "dist")
 if os.path.exists(frontend_dist):
