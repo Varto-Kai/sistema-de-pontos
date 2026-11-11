@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { ChevronRight, ChevronLeft, X, Sparkles, Target } from 'lucide-react';
+import { ChevronRight, ChevronLeft, X, Sparkles } from 'lucide-react';
 import { PersonaRole, TourStep } from './types';
 
 interface GuidedTourProps {

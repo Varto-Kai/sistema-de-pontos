@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Play, RotateCcw, ShieldCheck, CheckCircle2, ChevronDown, Sparkles, Activity } from 'lucide-react';
+import { Play, RotateCcw, ShieldCheck, CheckCircle2, ChevronDown } from 'lucide-react';
 import { apiClient } from '@/core/api/client';
 import { PersonaRole, HealthManifest, DemoResetResult } from './types';
 import { GuidedTour } from './GuidedTour';
