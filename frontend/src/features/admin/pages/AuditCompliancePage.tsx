@@ -107,7 +107,7 @@ export const AuditCompliancePage: React.FC = () => {
           </div>
         </Card>
 
-        <Card className="border-l-4 border-l-[#141CC9]">
+        <Card className="border-l-4 border-l-sky-600">
           <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400 font-bold mb-2">
             <ShieldCheck className="w-5 h-5" /> Arquivos Fiscais Oficiais (MTP)
           </div>

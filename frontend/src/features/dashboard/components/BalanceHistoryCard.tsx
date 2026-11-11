@@ -53,7 +53,7 @@ export const BalanceHistoryCard: React.FC = () => {
             Histórico semestral de saldo acumulado (horas apuradas)
           </p>
         </div>
-        <span className="text-xs font-mono font-medium text-[#141CC9] dark:text-[#3E4BFA] bg-blue-50 dark:bg-blue-950/40 px-2.5 py-0.5 rounded-full border border-blue-200 dark:border-blue-800/60">
+        <span className="text-xs font-mono font-medium text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/40 px-2.5 py-0.5 rounded-full border border-sky-200 dark:border-sky-800/60">
           +10.0h atual
         </span>
       </div>
@@ -62,8 +62,8 @@ export const BalanceHistoryCard: React.FC = () => {
         <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-36 overflow-visible">
           <defs>
             <linearGradient id="balanceHistoryGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#141CC9" stopOpacity="0.18" />
-              <stop offset="100%" stopColor="#141CC9" stopOpacity="0.0" />
+              <stop offset="0%" stopColor="#0284C7" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="#0284C7" stopOpacity="0.0" />
             </linearGradient>
           </defs>
 
@@ -110,8 +110,8 @@ export const BalanceHistoryCard: React.FC = () => {
           {/* Área sombreada suave */}
           <path d={fillD} fill="url(#balanceHistoryGrad)" />
 
-          {/* Linha principal com tom Royal Blue GBSN */}
-          <path d={pathD} fill="none" stroke="#141CC9" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          {/* Linha principal com tom Nordic Cyan */}
+          <path d={pathD} fill="none" stroke="#0284C7" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
 
           {/* Pontos de dados */}
           {points.map((p, idx) => {
@@ -125,8 +125,8 @@ export const BalanceHistoryCard: React.FC = () => {
                   cx={cx}
                   cy={cy}
                   r={isLast ? 4.5 : 3}
-                  fill={isLast ? '#FF4800' : '#FFFFFF'}
-                  stroke={isLast ? '#FF4800' : '#141CC9'}
+                  fill={isLast ? '#0284C7' : '#FFFFFF'}
+                  stroke="#0284C7"
                   strokeWidth="2"
                   className="transition-transform group-hover:scale-125"
                 />

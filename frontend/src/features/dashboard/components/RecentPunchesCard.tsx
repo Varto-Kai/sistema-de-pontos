@@ -74,7 +74,7 @@ export const RecentPunchesCard: React.FC<RecentPunchesCardProps> = ({ punches })
         </div>
         <Link
           to="/espelho"
-          className="text-xs font-semibold text-[#141CC9] dark:text-[#3E4BFA] hover:text-[#5646CE] dark:hover:text-blue-300 flex items-center gap-1 transition-colors"
+          className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 flex items-center gap-1 transition-colors"
         >
           Ver Todas
           <ArrowRight className="w-3.5 h-3.5" />

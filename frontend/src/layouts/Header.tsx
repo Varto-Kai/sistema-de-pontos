@@ -113,7 +113,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
               placeholder="Buscar no Kairós..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 rounded-full text-xs bg-[#F5F7FA] dark:bg-slate-900 text-slate-800 dark:text-slate-200 placeholder-slate-400 border border-transparent focus:border-[#FF4800]/50 focus:bg-white dark:focus:bg-slate-900 focus:outline-hidden transition-all duration-200"
+              className="w-full pl-9 pr-4 py-2 rounded-full text-xs bg-[#F8FAFC] dark:bg-slate-900 text-slate-800 dark:text-slate-200 placeholder-slate-400 border border-transparent focus:border-sky-500/50 focus:bg-white dark:focus:bg-slate-900 focus:outline-hidden transition-all duration-200"
             />
           </div>
 
@@ -132,7 +132,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
           ) : (
             <div
               title="Dispositivo conectado e sincronizado"
-              className="hidden sm:flex items-center justify-center w-10 h-10 rounded-full bg-[#F5F7FA] dark:bg-slate-900 text-emerald-500 border border-slate-200/50 dark:border-slate-800/60"
+              className="hidden sm:flex items-center justify-center w-10 h-10 rounded-full bg-[#F8FAFC] dark:bg-slate-900 text-emerald-500 border border-slate-200/50 dark:border-slate-800/60"
             >
               <Wifi className="w-4 h-4" />
             </div>
@@ -142,21 +142,21 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
           <button
             type="button"
             title="Notificações e Avisos"
-            className="relative w-10 h-10 rounded-full bg-[#F5F7FA] dark:bg-slate-900 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-200/50 dark:border-slate-800/60 transition cursor-pointer"
+            className="relative w-10 h-10 rounded-full bg-[#F8FAFC] dark:bg-slate-900 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-200/50 dark:border-slate-800/60 transition cursor-pointer"
           >
             <Bell className="w-4 h-4" />
-            <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-[#FF4800]" />
+            <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-sky-500" />
           </button>
 
           {/* Toggle de Tema Claro/Escuro */}
-          <div className="w-10 h-10 rounded-full bg-[#F5F7FA] dark:bg-slate-900 flex items-center justify-center border border-slate-200/50 dark:border-slate-800/60">
+          <div className="w-10 h-10 rounded-full bg-[#F8FAFC] dark:bg-slate-900 flex items-center justify-center border border-slate-200/50 dark:border-slate-800/60">
             <ThemeToggle />
           </div>
 
           {/* Card do Usuário / Avatar */}
           {user && (
-            <div className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-full bg-[#F5F7FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80">
-              <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-[#141CC9] to-[#5646CE] text-white flex items-center justify-center text-xs font-bold font-display shadow-xs">
+            <div className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-full bg-[#F8FAFC] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80">
+              <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-sky-600 to-sky-800 text-white flex items-center justify-center text-xs font-bold font-display shadow-xs">
                 {initialsOf(displayName)}
               </div>
               <div className="hidden xl:block text-left pr-2 leading-tight">

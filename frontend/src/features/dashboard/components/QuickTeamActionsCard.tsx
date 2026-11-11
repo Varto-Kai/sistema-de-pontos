@@ -69,20 +69,20 @@ export const QuickTeamActionsCard: React.FC<QuickTeamActionsCardProps> = ({
                 onClick={() => setSelectedMember(m.id)}
                 className={`flex flex-col items-center gap-1.5 p-2 rounded-xl transition-all duration-150 shrink-0 cursor-pointer border ${
                   isSelected
-                    ? 'bg-orange-50/70 dark:bg-orange-950/25 border-[#FF4800]/40 dark:border-orange-500/50 shadow-2xs'
+                    ? 'bg-sky-50/70 dark:bg-sky-950/30 border-sky-500/40 dark:border-sky-500/50 shadow-2xs'
                     : 'border-transparent opacity-80 hover:opacity-100 hover:bg-slate-50 dark:hover:bg-slate-800/40'
                 }`}
               >
                 <div
                   className={`relative w-11 h-11 rounded-full flex items-center justify-center font-display font-semibold text-xs shadow-2xs transition-colors ${
                     isSelected
-                      ? 'bg-gradient-to-tr from-[#FF4800] to-[#FF671C] text-white ring-2 ring-[#FF4800]/25'
+                      ? 'bg-sky-600 text-white ring-2 ring-sky-500/30'
                       : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                   }`}
                 >
                   {m.iniciais}
                   {m.status === 'Pendente' && (
-                    <span className="absolute top-0 right-0 w-2.5 h-2.5 rounded-full bg-[#FF4800] ring-2 ring-white dark:ring-slate-900" />
+                    <span className="absolute top-0 right-0 w-2.5 h-2.5 rounded-full bg-sky-500 ring-2 ring-white dark:ring-slate-900" />
                   )}
                 </div>
                 <div className="text-center w-20">
@@ -107,12 +107,12 @@ export const QuickTeamActionsCard: React.FC<QuickTeamActionsCardProps> = ({
             value={nota}
             onChange={(e) => setNota(e.target.value)}
             placeholder={`Nota para ${currentMember?.nome.split(' ')[0] || 'colaborador'}...`}
-            className="flex-1 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#141CC9] focus:ring-1 focus:ring-[#141CC9]/30 transition-all font-sans"
+            className="flex-1 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500/30 transition-all font-sans"
           />
           <button
             type="button"
             onClick={handleAction}
-            className="btn-pressable inline-flex items-center gap-1.5 bg-[#141CC9] hover:bg-[#5646CE] text-white px-4 py-2 rounded-xl text-xs font-semibold shadow-xs cursor-pointer shrink-0"
+            className="btn-pressable inline-flex items-center gap-1.5 bg-sky-600 hover:bg-sky-500 text-white px-4 py-2 rounded-xl text-xs font-semibold shadow-xs cursor-pointer shrink-0"
           >
             <span>Despachar</span>
             <Send className="w-3.5 h-3.5" />

@@ -129,14 +129,14 @@ export const OnboardingPage: React.FC = () => {
       id="view-onboarding"
       className="min-h-screen w-full flex items-center justify-center p-4 sm:p-6 relative overflow-hidden bg-slate-50 dark:bg-slate-950 bg-mesh-kairos transition-colors duration-200"
     >
-      {/* Halos atmosféricos GBSN Orange & Deep Indigo */}
+      {/* Halos atmosféricos Nordic Cyan */}
       <div
         className="pointer-events-none fixed -top-32 -left-32 w-96 h-96 rounded-full opacity-20 blur-3xl"
-        style={{ background: 'radial-gradient(circle, #FF4800 0%, transparent 70%)' }}
+        style={{ background: 'radial-gradient(circle, #0284C7 0%, transparent 70%)' }}
       />
       <div
         className="pointer-events-none fixed -bottom-32 -right-32 w-96 h-96 rounded-full opacity-20 blur-3xl"
-        style={{ background: 'radial-gradient(circle, #5646CE 0%, transparent 70%)' }}
+        style={{ background: 'radial-gradient(circle, #0EA5E9 0%, transparent 70%)' }}
       />
 
       <div className="fixed top-5 right-5 z-40 flex items-center gap-2">
@@ -147,7 +147,7 @@ export const OnboardingPage: React.FC = () => {
         {/* Cabeçalho Kairós */}
         <div className="flex items-start justify-between">
           <div className="flex items-center space-x-3">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-[#FF4800] to-[#FF671C] flex items-center justify-center text-white shadow-md shadow-[#FF4800]/25">
+            <div className="w-11 h-11 rounded-2xl bg-sky-600 flex items-center justify-center text-white shadow-xs shadow-sky-600/30">
               <Clock className="w-5 h-5" />
             </div>
             <div>
@@ -155,7 +155,7 @@ export const OnboardingPage: React.FC = () => {
                 <h1 className="text-2xl font-extrabold tracking-tight font-display text-slate-900 dark:text-white">
                   Ativação de Credencial Kairós
                 </h1>
-                <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-[#5646CE]/10 text-[#5646CE] dark:text-indigo-300 border border-[#5646CE]/20">
+                <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-300 border border-sky-500/20">
                   IAM ZERO-TRUST
                 </span>
               </div>
@@ -176,7 +176,7 @@ export const OnboardingPage: React.FC = () => {
             <p>Verifique o link recebido no seu e-mail corporativo ou solicite um novo convite ao RH.</p>
             <Link
               to="/login"
-              className="inline-flex items-center gap-1.5 font-semibold text-[#FF4800] hover:underline"
+              className="inline-flex items-center gap-1.5 font-semibold text-sky-600 hover:underline"
             >
               Ir para a tela de login <ArrowRight className="w-3.5 h-3.5" />
             </Link>
@@ -186,7 +186,7 @@ export const OnboardingPage: React.FC = () => {
         {/* Carregando validação */}
         {rawToken && validationQuery.isLoading && (
           <div className="py-10 text-center space-y-3">
-            <RefreshCw className="w-7 h-7 text-[#FF4800] animate-spin mx-auto" />
+            <RefreshCw className="w-7 h-7 text-sky-600 animate-spin mx-auto" />
             <p className="text-xs font-mono uppercase tracking-wider text-slate-500">
               Verificando assinatura criptográfica SHA-256 do convite...
             </p>
@@ -220,7 +220,7 @@ export const OnboardingPage: React.FC = () => {
 
             {resendMessage ? (
               <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-xs text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#46C655] shrink-0" />
+                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                 <span>{resendMessage}</span>
               </div>
             ) : (
@@ -230,7 +230,7 @@ export const OnboardingPage: React.FC = () => {
                   id="btn-solicitar-novo-link"
                   disabled={resendSelfMutation.isPending}
                   onClick={() => resendSelfMutation.mutate(expiredEmail)}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#FF4800] hover:bg-[#E03E00] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-md shadow-[#FF4800]/20 transition cursor-pointer"
+                  className="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-xs shadow-sky-600/20 transition cursor-pointer"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${resendSelfMutation.isPending ? 'animate-spin' : ''}`}
@@ -258,7 +258,7 @@ export const OnboardingPage: React.FC = () => {
             </div>
             <Link
               to="/login"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#FF4800] hover:underline"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-600 hover:underline"
             >
               Voltar para autenticação <ArrowRight className="w-3.5 h-3.5" />
             </Link>
@@ -271,7 +271,7 @@ export const OnboardingPage: React.FC = () => {
             {/* Cartão Somente Leitura dos Dados Cadastrais */}
             <div className="p-4 rounded-xl bg-slate-100/80 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/70 grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="flex items-start gap-2.5">
-                <UserCheck className="w-4 h-4 text-[#FF4800] shrink-0 mt-0.5" />
+                <UserCheck className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
                 <div>
                   <span className="block text-[10px] font-mono uppercase tracking-wider text-slate-500">
                     Titular da Credencial
@@ -283,7 +283,7 @@ export const OnboardingPage: React.FC = () => {
               </div>
 
               <div className="flex items-start gap-2.5">
-                <Mail className="w-4 h-4 text-[#141CC9] dark:text-indigo-400 shrink-0 mt-0.5" />
+                <Mail className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
                 <div className="min-w-0">
                   <span className="block text-[10px] font-mono uppercase tracking-wider text-slate-500">
                     E-mail Corporativo
@@ -295,7 +295,7 @@ export const OnboardingPage: React.FC = () => {
               </div>
 
               <div className="flex items-start gap-2.5">
-                <Building2 className="w-4 h-4 text-[#5646CE] shrink-0 mt-0.5" />
+                <Building2 className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
                 <div>
                   <span className="block text-[10px] font-mono uppercase tracking-wider text-slate-500">
                     Empresa
@@ -307,7 +307,7 @@ export const OnboardingPage: React.FC = () => {
               </div>
 
               <div className="flex items-start gap-2.5">
-                <Hash className="w-4 h-4 text-[#46C655] shrink-0 mt-0.5" />
+                <Hash className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
                 <div>
                   <span className="block text-[10px] font-mono uppercase tracking-wider text-slate-500">
                     Matrícula / Perfil RBAC
@@ -322,7 +322,7 @@ export const OnboardingPage: React.FC = () => {
 
             {completeMutation.isError && (
               <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-[#E95095] shrink-0" />
+                <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0" />
                 <span>{completeMutation.error.message}</span>
               </div>
             )}
@@ -345,12 +345,12 @@ export const OnboardingPage: React.FC = () => {
                     value={senha}
                     onChange={(e) => setSenha(e.target.value)}
                     placeholder="Mínimo 8 caracteres"
-                    className="w-full rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 pl-10 pr-10 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#FF4800] focus:ring-2 focus:ring-[#FF4800]/15 transition"
+                    className="w-full rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 pl-10 pr-10 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 transition"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#FF4800] cursor-pointer"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-sky-500 cursor-pointer"
                     aria-label="Alternar visibilidade da senha"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -374,7 +374,7 @@ export const OnboardingPage: React.FC = () => {
                     value={confirmacaoSenha}
                     onChange={(e) => setConfirmacaoSenha(e.target.value)}
                     placeholder="Repita a senha"
-                    className="w-full rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 pl-10 pr-4 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#FF4800] focus:ring-2 focus:ring-[#FF4800]/15 transition"
+                    className="w-full rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 pl-10 pr-4 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 transition"
                   />
                 </div>
               </div>
@@ -397,8 +397,8 @@ export const OnboardingPage: React.FC = () => {
                     className={`rounded-full transition-colors ${
                       passwordChecks.score >= step
                         ? passwordChecks.score === 5
-                          ? 'bg-[#46C655]'
-                          : 'bg-[#FF4800]'
+                          ? 'bg-emerald-500'
+                          : 'bg-sky-500'
                         : 'bg-slate-200 dark:bg-slate-700'
                     }`}
                   />
@@ -408,7 +408,7 @@ export const OnboardingPage: React.FC = () => {
                 <div
                   className={
                     passwordChecks.minLen
-                      ? 'text-[#46C655] font-medium'
+                      ? 'text-emerald-500 font-medium'
                       : 'text-slate-500 dark:text-slate-400'
                   }
                 >
@@ -417,7 +417,7 @@ export const OnboardingPage: React.FC = () => {
                 <div
                   className={
                     passwordChecks.hasUpper
-                      ? 'text-[#46C655] font-medium'
+                      ? 'text-emerald-500 font-medium'
                       : 'text-slate-500 dark:text-slate-400'
                   }
                 >
@@ -426,7 +426,7 @@ export const OnboardingPage: React.FC = () => {
                 <div
                   className={
                     passwordChecks.hasLower
-                      ? 'text-[#46C655] font-medium'
+                      ? 'text-emerald-500 font-medium'
                       : 'text-slate-500 dark:text-slate-400'
                   }
                 >
@@ -435,7 +435,7 @@ export const OnboardingPage: React.FC = () => {
                 <div
                   className={
                     passwordChecks.hasDigit
-                      ? 'text-[#46C655] font-medium'
+                      ? 'text-emerald-500 font-medium'
                       : 'text-slate-500 dark:text-slate-400'
                   }
                 >
@@ -444,7 +444,7 @@ export const OnboardingPage: React.FC = () => {
                 <div
                   className={
                     passwordChecks.matches
-                      ? 'text-[#46C655] font-medium sm:col-span-2'
+                      ? 'text-emerald-500 font-medium sm:col-span-2'
                       : 'text-slate-500 dark:text-slate-400 sm:col-span-2'
                   }
                 >
@@ -456,7 +456,7 @@ export const OnboardingPage: React.FC = () => {
             {/* Termo de Consentimento e Ciência LGPD */}
             <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 space-y-2.5">
               <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
-                <ShieldCheck className="w-4 h-4 text-[#5646CE]" />
+                <ShieldCheck className="w-4 h-4 text-sky-600" />
                 <span>Termo de Ciência e Tratamento de Dados Pessoais (LGPD — v1.0-2026)</span>
               </div>
               <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
@@ -471,7 +471,7 @@ export const OnboardingPage: React.FC = () => {
                   type="checkbox"
                   checked={aceitouLgpd}
                   onChange={(e) => setAceitouLgpd(e.target.checked)}
-                  className="w-4 h-4 rounded accent-[#FF4800] cursor-pointer"
+                  className="w-4 h-4 rounded accent-sky-600 cursor-pointer"
                 />
                 <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                   Li e aceito o Termo de Ciência LGPD e Governança de Acesso
@@ -483,7 +483,7 @@ export const OnboardingPage: React.FC = () => {
               type="submit"
               id="onboarding-btn-submit"
               disabled={!passwordChecks.allValid || !aceitouLgpd || completeMutation.isPending}
-              className="w-full py-3 bg-[#FF4800] hover:bg-[#E03E00] disabled:opacity-50 text-white font-semibold text-xs rounded-xl shadow-md shadow-[#FF4800]/20 transition flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-3 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-semibold text-xs rounded-xl shadow-xs shadow-sky-600/20 transition flex items-center justify-center gap-2 cursor-pointer"
             >
               <span>
                 {completeMutation.isPending

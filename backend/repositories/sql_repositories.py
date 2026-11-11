@@ -672,6 +672,11 @@ class SqlRepPRepository:
         if not is_pg and not self._has_nsr_lock:
             _sqlite_nsr_lock.acquire()
             self._has_nsr_lock = True
+        if not is_pg:
+            try:
+                conn.commit()
+            except Exception:
+                pass
         c = conn.cursor()
         c.execute("BEGIN IMMEDIATE")
 

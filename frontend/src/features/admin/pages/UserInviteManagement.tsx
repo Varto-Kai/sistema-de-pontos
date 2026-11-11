@@ -207,7 +207,7 @@ export const UserInviteManagement: React.FC = () => {
             <h1 className="text-2xl sm:text-3xl font-display font-extrabold text-slate-900 dark:text-white">
               Provisionamento & Governança Multi-Admin
             </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-[#FF4800]/10 text-[#FF4800] border border-[#FF4800]/20">
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
               IAM & LGPD
             </span>
           </div>
@@ -309,7 +309,7 @@ export const UserInviteManagement: React.FC = () => {
         className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4"
       >
         <h2 className="text-base font-display font-bold text-slate-900 dark:text-white flex items-center gap-2">
-          <Send className="w-4 h-4 text-[#FF4800]" />
+          <Send className="w-4 h-4 text-sky-600 dark:text-sky-400" />
           Emitir Novo Convite de Acesso
         </h2>
 
@@ -375,7 +375,7 @@ export const UserInviteManagement: React.FC = () => {
               type="submit"
               id="btn-enviar-convite"
               disabled={createInviteMutation.isPending || (!emailInput.trim() && !colabIdInput)}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#FF4800] hover:bg-[#E03E00] disabled:opacity-50 text-white text-xs font-semibold shadow-md shadow-[#FF4800]/20 flex items-center justify-center gap-2 transition cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-semibold shadow-xs shadow-sky-600/20 flex items-center justify-center gap-2 transition cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" />
               <span>{createInviteMutation.isPending ? 'Enviando...' : 'Enviar Convite'}</span>
@@ -388,7 +388,7 @@ export const UserInviteManagement: React.FC = () => {
       <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h2 className="text-base font-display font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <Clock className="w-4 h-4 text-[#141CC9] dark:text-indigo-400" />
+            <Clock className="w-4 h-4 text-sky-600 dark:text-sky-400" />
             Histórico de Convites & Links Temporários ({inviteItems.length})
           </h2>
 
@@ -400,7 +400,7 @@ export const UserInviteManagement: React.FC = () => {
                 onClick={() => setStatusFilter(st)}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold transition cursor-pointer ${
                   statusFilter === st
-                    ? 'bg-[#FF4800] text-white'
+                    ? 'bg-sky-600 text-white'
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
                 }`}
               >
@@ -467,7 +467,7 @@ export const UserInviteManagement: React.FC = () => {
                         type="button"
                         disabled={resendMutation.isPending}
                         onClick={() => resendMutation.mutate(inv.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-[#FF4800] hover:text-white text-slate-700 dark:text-slate-200 text-[11px] font-semibold transition cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-sky-600 hover:text-white text-slate-700 dark:text-slate-200 text-[11px] font-semibold transition cursor-pointer"
                       >
                         <RefreshCw className="w-3 h-3" />
                         <span>Reenviar Convite</span>

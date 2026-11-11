@@ -275,13 +275,13 @@ export const PunchClockPage: React.FC = () => {
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
                 placeholder="Confirme sua senha"
-                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 pl-10 pr-10 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#FF4800] focus:ring-2 focus:ring-[#FF4800]/15 transition"
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 pl-10 pr-10 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 transition"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
                 aria-label="Exibir ou ocultar senha"
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#FF4800] transition cursor-pointer"
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-sky-500 transition cursor-pointer"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -315,7 +315,7 @@ export const PunchClockPage: React.FC = () => {
             type="submit"
             id="btn-registrar-ponto"
             disabled={loading || !senha}
-            className="w-full py-3.5 rounded-xl bg-[#FF4800] hover:bg-[#E03E00] disabled:opacity-60 text-white font-bold text-base shadow-lg shadow-[#FF4800]/25 transition flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full py-3.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white font-bold text-base shadow-md shadow-sky-600/25 transition flex items-center justify-center gap-2 cursor-pointer"
           >
             <Fingerprint className={`w-5 h-5 ${loading ? 'animate-pulse' : ''}`} />
             {loading ? 'Registrando…' : 'Registrar'}

@@ -75,7 +75,7 @@ export const LgpdConsentModal: React.FC = () => {
             type="button"
             onClick={handleAccept}
             disabled={loading}
-            className="px-4 py-2.5 rounded-xl text-xs font-semibold text-white bg-[#FF4800] hover:bg-[#E03E00] disabled:opacity-60 shadow-md shadow-[#FF4800]/20 transition cursor-pointer"
+            className="px-4 py-2.5 rounded-xl text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 disabled:opacity-60 shadow-xs shadow-sky-600/20 transition cursor-pointer"
           >
             {loading ? 'Registrando…' : 'Li e aceito o termo'}
           </button>

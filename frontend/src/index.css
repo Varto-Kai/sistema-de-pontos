@@ -7,36 +7,37 @@
   --font-sans: 'Plus Jakarta Sans', 'Chivo', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'DM Mono', monospace;
 
-  /* Cores Institucionais GBSN */
-  --color-gbsn-orange: #FF4800;
-  --color-gbsn-orange-light: #FF671C;
-  --color-gbsn-royal: #141CC9;
-  --color-gbsn-indigo: #5646CE;
-  --color-gbsn-emerald: #46C655;
-  --color-gbsn-rose: #E95095;
+  /* Paleta Nordic Cyan (Minimalismo Escandinavo & Telemetria) */
+  --color-nordic-cyan: #0284C7;
+  --color-nordic-cyan-light: #38BDF8;
+  --color-nordic-slate: #0B0F17;
+  --color-nordic-border: #1E293B;
+  --color-nordic-emerald: #10B981;
+  --color-nordic-amber: #F59E0B;
+  --color-nordic-rose: #F43F5E;
 }
 
 @layer base {
   :root {
-    --p-bg: #F4F6F9;
+    --p-bg: #F8FAFC;
     --p-surface: #FFFFFF;
     --p-surface-card: #FFFFFF;
-    --p-ink: #0B0F19;
-    --p-muted: #526077;
-    --p-border: rgba(219, 226, 239, 0.9);
-    --p-accent: #FF4800;
-    --p-accent-royal: #141CC9;
+    --p-ink: #0F172A;
+    --p-muted: #64748B;
+    --p-border: #E2E8F0;
+    --p-accent: #0284C7;
+    --p-accent-cyan: #0EA5E9;
   }
 
   .dark {
-    --p-bg: #070B12;
-    --p-surface: #0E1422;
-    --p-surface-card: #0E1422;
+    --p-bg: #0B0F17;
+    --p-surface: #111827;
+    --p-surface-card: #111827;
     --p-ink: #F8FAFC;
-    --p-muted: #8E9DB5;
-    --p-border: rgba(30, 41, 62, 0.85);
-    --p-accent: #FF671C;
-    --p-accent-royal: #3E4BFA;
+    --p-muted: #94A3B8;
+    --p-border: #1E293B;
+    --p-accent: #38BDF8;
+    --p-accent-cyan: #0284C7;
   }
 
   body {
@@ -58,21 +59,19 @@
   }
 }
 
-/* Background com textura executiva & atmosfera de alta precisão */
+/* Background com textura escandinava & atmosfera de instrumentação */
 .bg-mesh-kairos {
   background-color: var(--p-bg);
   background-image: 
-    radial-gradient(at 0% 0%, rgba(20, 28, 201, 0.04) 0px, transparent 45%),
-    radial-gradient(at 100% 0%, rgba(255, 72, 0, 0.035) 0px, transparent 40%),
-    radial-gradient(at 50% 100%, rgba(86, 70, 206, 0.03) 0px, transparent 50%);
+    radial-gradient(at 0% 0%, rgba(2, 132, 199, 0.035) 0px, transparent 50%),
+    radial-gradient(at 100% 100%, rgba(14, 165, 233, 0.025) 0px, transparent 50%);
 }
 
 .dark .bg-mesh-kairos {
   background-color: var(--p-bg);
   background-image: 
-    radial-gradient(at 0% 0%, rgba(30, 42, 230, 0.07) 0px, transparent 45%),
-    radial-gradient(at 100% 0%, rgba(255, 72, 0, 0.06) 0px, transparent 40%),
-    radial-gradient(at 50% 100%, rgba(86, 70, 206, 0.05) 0px, transparent 50%);
+    radial-gradient(at 0% 0%, rgba(56, 189, 248, 0.04) 0px, transparent 50%),
+    radial-gradient(at 100% 100%, rgba(2, 132, 199, 0.03) 0px, transparent 50%);
 }
 
 /* Micro-interação tátil de botão */
@@ -93,8 +92,8 @@
 }
 .card-taste:hover {
   transform: translateY(-2px);
-  border-color: rgba(255, 72, 0, 0.3);
+  border-color: rgba(2, 132, 199, 0.4);
 }
 .dark .card-taste:hover {
-  border-color: rgba(255, 103, 28, 0.35);
+  border-color: rgba(56, 189, 248, 0.4);
 }

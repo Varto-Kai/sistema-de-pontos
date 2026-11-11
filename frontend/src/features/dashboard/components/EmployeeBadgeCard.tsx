@@ -24,7 +24,7 @@ export const EmployeeBadgeCard: React.FC<EmployeeBadgeCardProps> = ({
       <div className="relative z-10 flex items-start justify-between">
         <div>
           <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 text-[10px] font-mono uppercase tracking-widest">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#141CC9] dark:text-[#3E4BFA] shrink-0" />
+            <ShieldCheck className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
             <span>Crachá Funcional Digital</span>
           </div>
           <div className="text-xl font-bold font-display tracking-tight text-slate-900 dark:text-white mt-1">
@@ -32,12 +32,12 @@ export const EmployeeBadgeCard: React.FC<EmployeeBadgeCardProps> = ({
           </div>
         </div>
 
-        {/* Selo Criptográfico de Governança com acento GBSN */}
+        {/* Selo Criptográfico de Governança Nordic Cyan */}
         <div
-          className="relative w-9 h-9 rounded-xl bg-orange-50 dark:bg-orange-950/30 border border-orange-200/80 dark:border-orange-800/40 flex items-center justify-center p-1.5 shadow-2xs group-hover:scale-105 transition-all"
+          className="relative w-9 h-9 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200/80 dark:border-sky-800/40 flex items-center justify-center p-1.5 shadow-2xs group-hover:scale-105 transition-all"
           title="Autenticação Digital Verificada"
         >
-          <Fingerprint className="w-5 h-5 text-[#FF4800] dark:text-[#FF671C] transition-colors" />
+          <Fingerprint className="w-5 h-5 text-sky-600 dark:text-sky-400 transition-colors" />
         </div>
       </div>
 

@@ -31,11 +31,15 @@
 
 ## 2. Identidade Visual de Kairós (Sistema de Ponto & Compliance Fiscal)
 
-- **Conceito:** *Modern HR SaaS (TeamHub Layout) & Cryptographic Ledger* — cartões arredondados (`rounded-2xl`), anéis de progresso (Donut SVG), gráficos executivos e suporte nativo a **Modo Claro e Modo Escuro**.
+- **Conceito:** *Modern HR SaaS & Telemetry Ledger (Minimalismo Escandinavo & Instrumentação de Precisão)* — cartões arredondados (`rounded-2xl`), anéis de progresso (Donut SVG), gráficos executivos e suporte nativo a **Modo Claro e Modo Escuro**.
 - **Display / Marca / Acentos:** `Syne` (Google Fonts: 600, 700, 800)
 - **Interface / Textos / Navegação:** `Plus Jakarta Sans` & `Chivo` (Google Fonts: 300, 400, 500, 600, 700)
 - **Registros Fiscais / NSR / NTP / Hashes SHA-256:** `DM Mono` (Google Fonts: 400, 500)
-- **Paleta Dominante (Referência GBSN):** GBSN Orange (`#FF4800` / `#FF671C`), Royal Blue (`#141CC9`), Deep Indigo (`#5646CE`), Mint Emerald (`#46C655`), Rose Accent (`#E95095`).
+- **Paleta Dominante (Nordic Cyan):**
+  - **Acento Primário:** Nordic Cyan (`#0284C7` / `#38BDF8` / `#0EA5E9`)
+  - **Bases & Superfícies:** Slate 950 (`#0B0F17`) / Canvas Claro (`#F8FAFC`) / Cards (`#FFFFFF` no claro, `#111827` no escuro)
+  - **Bordas & Estrutura:** Slate 800 (`#1E293B`) / Slate 200 (`#E2E8F0`)
+  - **Semântica:** Soft Emerald (`#10B981`), Amber Muted (`#F59E0B`), Rose (`#F43F5E`)
 
 ---
 

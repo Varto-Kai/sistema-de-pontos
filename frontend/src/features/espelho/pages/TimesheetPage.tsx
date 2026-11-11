@@ -206,12 +206,12 @@ export const TimesheetPage: React.FC = () => {
           <Card>
             <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-[#FF4800]" />
+                <Clock className="w-4 h-4 text-sky-600 dark:text-sky-400" />
                 <h3 className="font-semibold text-slate-800 dark:text-slate-200 text-sm">
                   Detalhamento de Apuração Diária ({mesAno})
                 </h3>
               </div>
-              <Badge variant="blue">Escala: {tratamento.colaborador.escala_tipo}</Badge>
+              <Badge variant="cyan">Escala: {tratamento.colaborador.escala_tipo}</Badge>
             </div>
 
             <div className="mt-4 overflow-x-auto">

@@ -136,7 +136,7 @@ export const SolidesMigrationModal: React.FC<SolidesMigrationModalProps> = ({
     <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl p-6 sm:p-8 space-y-6 w-full max-w-3xl mx-auto">
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-[#FF4800] to-[#FF671C] flex items-center justify-center text-white shadow-md shadow-[#FF4800]/25">
+          <div className="w-11 h-11 rounded-2xl bg-sky-600 flex items-center justify-center text-white shadow-xs shadow-sky-600/30">
             <UploadCloud className="w-5 h-5" />
           </div>
           <div>
@@ -171,8 +171,8 @@ export const SolidesMigrationModal: React.FC<SolidesMigrationModalProps> = ({
         onClick={() => fileInputRef.current?.click()}
         className={`border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition ${
           isDragging
-            ? 'border-[#FF4800] bg-[#FF4800]/5'
-            : 'border-slate-300 dark:border-slate-700 hover:border-[#FF4800] bg-slate-50/70 dark:bg-slate-800/40'
+            ? 'border-sky-500 bg-sky-500/5'
+            : 'border-slate-300 dark:border-slate-700 hover:border-sky-500 bg-slate-50/70 dark:bg-slate-800/40'
         }`}
       >
         <input
@@ -183,7 +183,7 @@ export const SolidesMigrationModal: React.FC<SolidesMigrationModalProps> = ({
           className="hidden"
           onChange={(e) => handleFileSelect(e.target.files?.[0])}
         />
-        <FileSpreadsheet className="w-9 h-9 text-[#FF4800] mx-auto mb-2" />
+        <FileSpreadsheet className="w-9 h-9 text-sky-600 mx-auto mb-2" />
         {selectedFile ? (
           <div className="space-y-1">
             <p className="text-sm font-semibold text-slate-900 dark:text-white">
@@ -212,7 +212,7 @@ export const SolidesMigrationModal: React.FC<SolidesMigrationModalProps> = ({
             type="checkbox"
             checked={autoSendInvites}
             onChange={(e) => setAutoSendInvites(e.target.checked)}
-            className="w-4 h-4 rounded accent-[#FF4800] cursor-pointer"
+            className="w-4 h-4 rounded accent-sky-600 cursor-pointer"
           />
           <span className="text-xs font-medium text-slate-800 dark:text-slate-200">
             Disparar convites de ativação por e-mail automaticamente após a carga
@@ -224,7 +224,7 @@ export const SolidesMigrationModal: React.FC<SolidesMigrationModalProps> = ({
           id="btn-executar-migracao-solides"
           disabled={!selectedFile || uploadMutation.isPending}
           onClick={() => selectedFile && uploadMutation.mutate(selectedFile)}
-          className="px-5 py-2.5 rounded-xl bg-[#FF4800] hover:bg-[#E03E00] disabled:opacity-50 text-white text-xs font-semibold shadow-md shadow-[#FF4800]/20 flex items-center justify-center gap-2 transition cursor-pointer"
+          className="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-semibold shadow-xs shadow-sky-600/20 flex items-center justify-center gap-2 transition cursor-pointer"
         >
           {uploadMutation.isPending ? (
             <>
@@ -311,9 +311,9 @@ export const SolidesMigrationModal: React.FC<SolidesMigrationModalProps> = ({
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2">
                   {batchStatusQuery.data.status === 'concluido' ? (
-                    <CheckCircle2 className="w-4 h-4 text-[#46C655]" />
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                   ) : (
-                    <RefreshCw className="w-4 h-4 text-[#FF4800] animate-spin" />
+                    <RefreshCw className="w-4 h-4 text-sky-600 animate-spin" />
                   )}
                   Despacho de Convites em Lote ({batchStatusQuery.data.status.toUpperCase()})
                 </span>
@@ -324,7 +324,7 @@ export const SolidesMigrationModal: React.FC<SolidesMigrationModalProps> = ({
               </div>
               <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-[#FF4800] to-[#46C655] transition-all duration-300"
+                  className="h-full bg-gradient-to-r from-sky-600 to-emerald-500 transition-all duration-300"
                   style={{ width: `${progressPct}%` }}
                 />
               </div>

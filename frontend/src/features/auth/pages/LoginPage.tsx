@@ -102,7 +102,7 @@ export const LoginPage: React.FC = () => {
       <div className="w-full max-w-md">
         {/* Cabeçalho da Marca */}
         <div className="text-center mb-8 space-y-2">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-display font-extrabold text-xl shadow-sm mb-1">
+          <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-sky-600 text-white font-display font-extrabold text-xl shadow-xs shadow-sky-600/30 mb-1">
             K
           </div>
           <h1 className="font-display font-bold text-2xl tracking-tight text-slate-900 dark:text-white">
@@ -158,7 +158,7 @@ export const LoginPage: React.FC = () => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="usuario@vanguardalog.com.br"
-                  className="w-full rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 pl-10 pr-4 py-2.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:outline-hidden focus:border-slate-900 dark:focus:border-slate-300 focus:ring-1 focus:ring-slate-900 dark:focus:ring-slate-300 transition"
+                  className="w-full rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 pl-10 pr-4 py-2.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:outline-hidden focus:border-sky-500 focus:ring-1 focus:ring-sky-500/20 transition"
                 />
               </div>
             </div>
@@ -179,14 +179,14 @@ export const LoginPage: React.FC = () => {
                   value={senha}
                   onChange={(e) => setSenha(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 pl-10 pr-10 py-2.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:outline-hidden focus:border-slate-900 dark:focus:border-slate-300 focus:ring-1 focus:ring-slate-900 dark:focus:ring-slate-300 transition font-mono"
+                  className="w-full rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 pl-10 pr-10 py-2.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:outline-hidden focus:border-sky-500 focus:ring-1 focus:ring-sky-500/20 transition font-mono"
                 />
                 <button
                   type="button"
                   id="btn-ver-senha"
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label="Exibir ou ocultar senha"
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 focus:outline-hidden transition cursor-pointer"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-sky-500 focus:outline-hidden transition cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -197,7 +197,7 @@ export const LoginPage: React.FC = () => {
               type="submit"
               id="login-btn-submit"
               disabled={loading || rateLimitSeconds > 0}
-              className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 dark:text-slate-900 text-white font-semibold text-xs rounded-xl shadow-xs transition flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50 mt-1"
+              className="w-full py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs rounded-xl shadow-xs shadow-sky-600/20 transition flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50 mt-1"
             >
               <span>{loading ? 'Entrando...' : 'Entrar na Plataforma'}</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -215,7 +215,7 @@ export const LoginPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => preencherDemo('diretor')}
-                className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 text-left transition cursor-pointer"
+                className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-sky-500/50 hover:bg-sky-50/50 dark:hover:bg-sky-950/20 bg-slate-50/50 dark:bg-slate-900/50 text-left transition cursor-pointer"
               >
                 <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs">
                   Roberto Mendes
@@ -228,7 +228,7 @@ export const LoginPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => preencherDemo('gestor')}
-                className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 text-left transition cursor-pointer"
+                className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-sky-500/50 hover:bg-sky-50/50 dark:hover:bg-sky-950/20 bg-slate-50/50 dark:bg-slate-900/50 text-left transition cursor-pointer"
               >
                 <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs">
                   Mariana Costa
@@ -241,7 +241,7 @@ export const LoginPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => preencherDemo('colaborador')}
-                className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 text-left transition cursor-pointer"
+                className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-sky-500/50 hover:bg-sky-50/50 dark:hover:bg-sky-950/20 bg-slate-50/50 dark:bg-slate-900/50 text-left transition cursor-pointer"
               >
                 <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs">
                   Lucas Silva
@@ -254,7 +254,7 @@ export const LoginPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => preencherDemo('admin')}
-                className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 text-left transition cursor-pointer"
+                className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-sky-500/50 hover:bg-sky-50/50 dark:hover:bg-sky-950/20 bg-slate-50/50 dark:bg-slate-900/50 text-left transition cursor-pointer"
               >
                 <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs">
                   Auditor Fiscal
