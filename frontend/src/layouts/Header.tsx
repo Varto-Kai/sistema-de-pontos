@@ -80,7 +80,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
   };
 
   return (
-    <header className="sticky top-0 z-30 w-full bg-white/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-8 py-3.5">
+    <header className="sticky top-0 z-30 w-full bg-white/90 dark:bg-[#0D1524]/90 backdrop-blur-md border-b border-slate-200/80 dark:border-[#1E2D44] px-4 sm:px-8 py-3.5">
       <div className="flex items-center justify-between gap-4">
         {/* Lado Esquerdo: Mobile Hamburger + Título da Página (Estilo BankDash) */}
         <div className="flex items-center gap-3">

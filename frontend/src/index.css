@@ -10,8 +10,9 @@
   /* Paleta Nordic Cyan (Minimalismo Escandinavo & Telemetria) */
   --color-nordic-cyan: #0284C7;
   --color-nordic-cyan-light: #38BDF8;
-  --color-nordic-slate: #0B0F17;
-  --color-nordic-border: #1E293B;
+  --color-nordic-slate: #0A101D;
+  --color-nordic-card: #0F172A;
+  --color-nordic-border: #1E2C42;
   --color-nordic-emerald: #10B981;
   --color-nordic-amber: #F59E0B;
   --color-nordic-rose: #F43F5E;
@@ -30,12 +31,13 @@
   }
 
   .dark {
-    --p-bg: #0B0F17;
-    --p-surface: #111827;
-    --p-surface-card: #111827;
-    --p-ink: #F8FAFC;
+    /* Nordic Deep Oceanic Cyan (sem preto breu, elegância marítima ártica) */
+    --p-bg: #0A101D;
+    --p-surface: #0F172A;
+    --p-surface-card: #131E33;
+    --p-ink: #F1F5F9;
     --p-muted: #94A3B8;
-    --p-border: #1E293B;
+    --p-border: #1E2D44;
     --p-accent: #38BDF8;
     --p-accent-cyan: #0284C7;
   }

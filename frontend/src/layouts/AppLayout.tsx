@@ -9,7 +9,7 @@ export const AppLayout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#F5F7FA] dark:bg-slate-950 bg-mesh-kairos transition-colors duration-200">
+    <div className="min-h-screen bg-[#F5F7FA] dark:bg-[#0A101D] bg-mesh-kairos transition-colors duration-200">
       {/* Sidebar BankDash */}
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 

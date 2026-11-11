@@ -91,7 +91,7 @@ export const LoginPage: React.FC = () => {
   return (
     <div
       id="view-login"
-      className="min-h-screen w-full flex flex-col items-center justify-center p-4 sm:p-6 relative bg-[#F8FAFC] dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200"
+      className="min-h-screen w-full flex flex-col items-center justify-center p-4 sm:p-6 relative bg-[#F8FAFC] dark:bg-[#0A101D] text-slate-900 dark:text-slate-100 transition-colors duration-200"
     >
       {/* Botão de Alternância de Tema no Canto Superior */}
       <div className="fixed top-5 right-5 z-20">
@@ -114,7 +114,7 @@ export const LoginPage: React.FC = () => {
         </div>
 
         {/* Card Principal */}
-        <div className="card-taste rounded-2xl bg-white dark:bg-[#111622] p-7 sm:p-8 border border-slate-200/90 dark:border-slate-800 shadow-sm space-y-6">
+        <div className="card-taste rounded-2xl bg-white dark:bg-[#0D1524] p-7 sm:p-8 border border-slate-200/90 dark:border-[#1E2D44] shadow-sm space-y-6">
           {/* Alerta de Bloqueio por Tentativas (Rate Limit) */}
           {rateLimitSeconds > 0 && (
             <div
