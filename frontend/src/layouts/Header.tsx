@@ -94,7 +94,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
           </button>
 
           <div>
-            <h1 className="font-display font-extrabold text-xl sm:text-2xl tracking-tight text-slate-900 dark:text-white">
+            <h1 className="font-display font-bold text-base sm:text-xl lg:text-2xl tracking-tight text-slate-900 dark:text-white truncate max-w-[180px] sm:max-w-none">
               {pageMeta.title}
             </h1>
             <p className="hidden sm:block text-xs text-slate-500 dark:text-slate-400 font-medium">

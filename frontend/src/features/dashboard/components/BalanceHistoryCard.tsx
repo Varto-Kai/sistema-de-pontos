@@ -2,7 +2,7 @@ import React from 'react';
 
 interface BalancePoint {
   mes: string;
-  saldo: number; // em horas
+  saldo: number;
 }
 
 export const BalanceHistoryCard: React.FC = () => {
@@ -16,11 +16,10 @@ export const BalanceHistoryCard: React.FC = () => {
     { mes: 'Jan', saldo: 10 },
   ];
 
-  // SVG dimensions
   const width = 500;
   const height = 150;
-  const paddingX = 30;
-  const paddingY = 20;
+  const paddingX = 35;
+  const paddingY = 22;
 
   const minVal = 0;
   const maxVal = 12;
@@ -28,7 +27,6 @@ export const BalanceHistoryCard: React.FC = () => {
   const getX = (idx: number) => paddingX + (idx / (points.length - 1)) * (width - 2 * paddingX);
   const getY = (val: number) => height - paddingY - ((val - minVal) / (maxVal - minVal)) * (height - 2 * paddingY);
 
-  // Construção do path suave com curvas cúbicas
   let pathD = `M ${getX(0)} ${getY(points[0].saldo)}`;
   for (let i = 0; i < points.length - 1; i++) {
     const x0 = getX(i);
@@ -45,31 +43,31 @@ export const BalanceHistoryCard: React.FC = () => {
   const fillD = `${pathD} L ${getX(points.length - 1)} ${height - paddingY} L ${getX(0)} ${height - paddingY} Z`;
 
   return (
-    <div className="rounded-2xl bg-white dark:bg-slate-900 p-6 shadow-sm border border-slate-200/90 dark:border-slate-800 flex flex-col justify-between">
+    <div className="card-taste rounded-2xl bg-white dark:bg-[#0E1422] p-6 shadow-sm border border-slate-200/90 dark:border-slate-800 flex flex-col justify-between hover:border-[#1F2DE6]/40 transition-all duration-200">
       <div className="pb-3 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
         <div>
-          <h3 className="font-display font-bold text-base text-slate-900 dark:text-white">
+          <h3 className="font-display font-bold text-base text-slate-900 dark:text-white tracking-tight">
             Evolução do Banco de Horas
           </h3>
           <p className="text-xs text-slate-400">
-            Histórico semestral de saldo acumulado (horas)
+            Histórico semestral de saldo acumulado (horas apuradas)
           </p>
         </div>
-        <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
-          +10h atual
+        <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+          +10.0h atual
         </span>
       </div>
 
       <div className="my-auto pt-2">
         <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-36 overflow-visible">
           <defs>
-            <linearGradient id="balanceGradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#141CC9" stopOpacity="0.25" />
-              <stop offset="100%" stopColor="#141CC9" stopOpacity="0.0" />
+            <linearGradient id="balanceHistoryGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1F2DE6" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="#1F2DE6" stopOpacity="0.0" />
             </linearGradient>
           </defs>
 
-          {/* Linhas de Grade de Fundo */}
+          {/* Linhas de Grade Técnicas */}
           <line
             x1={paddingX}
             y1={getY(0)}
@@ -98,39 +96,51 @@ export const BalanceHistoryCard: React.FC = () => {
             strokeDasharray="4 4"
           />
 
-          {/* Área preenchida */}
-          <path d={fillD} fill="url(#balanceGradient)" />
+          {/* Rótulos dos eixos horizontais */}
+          <text x={paddingX - 10} y={getY(0) + 3} textAnchor="end" className="text-[9px] fill-slate-400 font-mono">
+            0h
+          </text>
+          <text x={paddingX - 10} y={getY(6) + 3} textAnchor="end" className="text-[9px] fill-slate-400 font-mono">
+            6h
+          </text>
+          <text x={paddingX - 10} y={getY(12) + 3} textAnchor="end" className="text-[9px] fill-slate-400 font-mono">
+            12h
+          </text>
 
-          {/* Linha de contorno spline */}
-          <path
-            d={pathD}
-            fill="none"
-            stroke="#141CC9"
-            strokeWidth="3.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
+          {/* Área sombreada suave */}
+          <path d={fillD} fill="url(#balanceHistoryGrad)" />
 
-          {/* Pontos nas coordenadas */}
-          {points.map((p, idx) => (
-            <g key={p.mes}>
-              <circle
-                cx={getX(idx)}
-                cy={getY(p.saldo)}
-                r="4.5"
-                className="fill-white dark:fill-slate-900 stroke-[#141CC9]"
-                strokeWidth="2.5"
-              />
-              <text
-                x={getX(idx)}
-                y={height - 4}
-                textAnchor="middle"
-                className="text-[11px] font-semibold fill-slate-500 font-sans"
-              >
-                {p.mes}
-              </text>
-            </g>
-          ))}
+          {/* Linha principal com espessura cirúrgica */}
+          <path d={pathD} fill="none" stroke="#1F2DE6" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+
+          {/* Pontos de dados */}
+          {points.map((p, idx) => {
+            const cx = getX(idx);
+            const cy = getY(p.saldo);
+            const isLast = idx === points.length - 1;
+
+            return (
+              <g key={p.mes} className="cursor-pointer group">
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={isLast ? 4.5 : 3.5}
+                  fill={isLast ? '#1F2DE6' : '#FFFFFF'}
+                  stroke="#1F2DE6"
+                  strokeWidth="2"
+                  className="transition-transform group-hover:scale-125"
+                />
+                <text
+                  x={cx}
+                  y={height - 4}
+                  textAnchor="middle"
+                  className="text-[10px] font-mono fill-slate-500 dark:fill-slate-400"
+                >
+                  {p.mes}
+                </text>
+              </g>
+            );
+          })}
         </svg>
       </div>
     </div>

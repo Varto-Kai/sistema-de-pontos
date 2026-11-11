@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck } from 'lucide-react';
+import { ShieldCheck, Fingerprint, QrCode } from 'lucide-react';
 
 interface EmployeeBadgeCardProps {
   nome: string;
@@ -12,81 +12,85 @@ interface EmployeeBadgeCardProps {
 
 export const EmployeeBadgeCard: React.FC<EmployeeBadgeCardProps> = ({
   nome,
-  cargo = 'Colaborador',
-  matricula = '0001',
+  cargo = 'Liderança de Operações',
+  matricula = '0042',
   pis = '123.45678.90-1',
-  regime = 'CLT • 44h',
+  regime = 'CLT • Liderança',
   dataAdmissao = '01/2024',
 }) => {
   return (
-    <div className="relative overflow-hidden rounded-2xl bg-gradient-to-tr from-[#141CC9] via-[#2A37E5] to-[#5646CE] p-6 text-white shadow-xl shadow-blue-900/20 flex flex-col justify-between h-[235px] border border-white/10 group">
-      {/* Detalhes de iluminação e malha de fundo (Anti-Slop) */}
-      <div className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-white/10 blur-2xl pointer-events-none group-hover:scale-125 transition-transform duration-700" />
-      <div className="absolute right-0 bottom-0 w-36 h-36 rounded-full bg-[#E95095]/15 blur-2xl pointer-events-none" />
+    <div className="card-taste relative overflow-hidden rounded-2xl bg-[#0F172A] dark:bg-[#090D16] p-6 text-white shadow-md shadow-slate-950/20 flex flex-col justify-between h-[235px] border border-slate-700/60 dark:border-slate-800 group">
+      {/* Micro-textura de segurança criptográfica (linhas de reticulado de alta precisão) */}
+      <div
+        className="absolute inset-0 opacity-[0.07] pointer-events-none"
+        style={{
+          backgroundImage: 'radial-gradient(circle at 1px 1px, #ffffff 1px, transparent 0)',
+          backgroundSize: '16px 16px',
+        }}
+      />
+      {/* Halo de profundidade luminescente Cobalt & Orange */}
+      <div className="absolute -right-16 -top-16 w-52 h-52 rounded-full bg-[#1F2DE6]/30 blur-3xl pointer-events-none group-hover:scale-110 transition-transform duration-700" />
+      <div className="absolute left-1/3 -bottom-20 w-44 h-44 rounded-full bg-[#FF4800]/15 blur-3xl pointer-events-none" />
 
-      {/* Top Header: Tipo de Documento & Chip Smartcard */}
+      {/* Top Header: Certificação Fiscal & QR/Token de Verificação */}
       <div className="relative z-10 flex items-start justify-between">
         <div>
-          <div className="flex items-center gap-1.5 text-blue-200 text-[11px] font-mono uppercase tracking-widest">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
-            Crachá Digital REP-P
+          <div className="flex items-center gap-1.5 text-slate-300 text-[10px] font-mono uppercase tracking-widest">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span>REP-P ICP-Brasil • Portaria 671</span>
           </div>
-          <div className="text-xl font-bold font-display tracking-tight text-white mt-0.5">
+          <div className="text-xl font-bold font-display tracking-tight text-white mt-1">
             {regime}
           </div>
         </div>
 
-        {/* Chip Estilo BankDash */}
-        <div className="relative w-10 h-8 rounded-md bg-gradient-to-br from-amber-200 via-amber-300 to-amber-500 shadow-inner flex items-center justify-center p-1 border border-amber-100/60">
-          <div className="w-full h-full border border-amber-700/30 rounded-xs grid grid-cols-2 gap-0.5">
-            <div className="border-r border-b border-amber-700/30" />
-            <div className="border-b border-amber-700/30" />
-            <div className="border-r border-amber-700/30" />
-            <div />
-          </div>
+        {/* Selo Criptográfico de Governança (em vez de chip bancário falso) */}
+        <div
+          className="relative w-9 h-9 rounded-xl bg-slate-800/90 border border-slate-600/70 flex items-center justify-center p-1.5 shadow-inner group-hover:border-blue-400/60 transition-colors"
+          title="Autenticação Digital Verificada"
+        >
+          <Fingerprint className="w-5 h-5 text-blue-400 group-hover:text-emerald-300 transition-colors" />
         </div>
       </div>
 
-      {/* Meio: Nome do Titular & Cargo */}
+      {/* Meio: Titular da Identidade & Hash de Encadeamento */}
       <div className="relative z-10 my-auto">
-        <div className="text-[10px] text-blue-200 font-mono uppercase tracking-wider">
-          Titular
+        <div className="text-[10px] text-slate-400 font-mono uppercase tracking-wider">
+          Titular Autenticado
         </div>
-        <div className="text-lg font-bold font-display text-white truncate max-w-[260px]">
+        <div className="text-lg font-bold font-display text-white truncate max-w-[260px] tracking-tight">
           {nome}
         </div>
-        <div className="text-xs text-blue-100/80 font-medium">
+        <div className="text-xs text-slate-300 font-medium">
           {cargo} • Desde {dataAdmissao}
         </div>
       </div>
 
-      {/* Rodapé: PIS/Matrícula em DM Mono & Logo Kairós */}
-      <div className="relative z-10 pt-3 border-t border-white/15 flex items-center justify-between">
-        <div className="flex items-center gap-6">
+      {/* Rodapé: PIS, Matrícula & Assinatura Digital */}
+      <div className="relative z-10 pt-3 border-t border-slate-700/60 flex items-center justify-between">
+        <div className="flex items-center gap-5">
           <div>
-            <div className="text-[9px] text-blue-200 font-mono uppercase">
+            <div className="text-[9px] text-slate-400 font-mono uppercase">
               PIS / PASEP
             </div>
-            <div className="font-mono text-xs font-semibold text-white tracking-wider">
+            <div className="font-mono text-xs font-semibold text-slate-200 tracking-wider">
               {pis}
             </div>
           </div>
           <div>
-            <div className="text-[9px] text-blue-200 font-mono uppercase">
+            <div className="text-[9px] text-slate-400 font-mono uppercase">
               Matrícula
             </div>
-            <div className="font-mono text-xs font-semibold text-white tracking-wider">
+            <div className="font-mono text-xs font-semibold text-slate-200 tracking-wider">
               #{matricula}
             </div>
           </div>
         </div>
 
-        {/* Marca d'água Kairós */}
-        <div className="flex items-center gap-1.5 opacity-80">
-          <div className="w-5 h-5 rounded-md bg-white/20 flex items-center justify-center text-[10px] font-black font-display">
-            K
-          </div>
-          <span className="font-display font-bold text-xs tracking-tight">Kairós</span>
+        {/* Hash Resumido do Ledger */}
+        <div className="flex items-center gap-1.5 bg-slate-800/80 px-2 py-1 rounded-lg border border-slate-700/60 text-[10px] font-mono text-slate-300">
+          <QrCode className="w-3 h-3 text-slate-400" />
+          <span className="text-[9px] text-emerald-400">LEDGER-OK</span>
         </div>
       </div>
     </div>

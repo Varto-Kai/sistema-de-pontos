@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 
 interface DayActivity {
   dia: string;
-  realizado: number; // em horas (ex: 8.5)
-  previsto: number;  // em horas (ex: 8.0)
+  realizado: number;
+  previsto: number;
 }
 
 interface WeeklyActivityCardProps {
@@ -19,35 +19,43 @@ export const WeeklyActivityCard: React.FC<WeeklyActivityCardProps> = ({ data }) 
     { dia: 'Qua', realizado: 7.5, previsto: 8.0 },
     { dia: 'Qui', realizado: 8.0, previsto: 8.0 },
     { dia: 'Sex', realizado: 8.2, previsto: 8.0 },
-    { dia: 'Sáb', realizado: 3.5, previsto: 0.0 },
+    { dia: 'Sáb', realizado: 3.2, previsto: 0.0 },
     { dia: 'Dom', realizado: 0.0, previsto: 0.0 },
   ];
 
   const items = data || defaultData;
-  const maxHours = 12; // escala máxima do gráfico
+  const maxHours = 12;
+
+  const totalRealizado = items.reduce((acc, curr) => acc + curr.realizado, 0).toFixed(1);
+  const totalPrevisto = items.reduce((acc, curr) => acc + curr.previsto, 0).toFixed(1);
 
   return (
-    <div className="rounded-2xl bg-white dark:bg-slate-900 p-6 shadow-sm border border-slate-200/90 dark:border-slate-800 flex flex-col justify-between">
-      {/* Header com Título e Legenda estilo BankDash */}
+    <div className="card-taste rounded-2xl bg-white dark:bg-[#0E1422] p-6 shadow-sm border border-slate-200/90 dark:border-slate-800 flex flex-col justify-between hover:border-[#1F2DE6]/40 transition-all duration-200">
+      {/* Header com Título e Legenda */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 gap-2 border-b border-slate-100 dark:border-slate-800/80">
         <div>
-          <h3 className="font-display font-bold text-base text-slate-900 dark:text-white">
-            Atividade Semanal de Jornada
-          </h3>
-          <p className="text-xs text-slate-400">
-            Comparativo de horas realizadas vs escala prevista
+          <div className="flex items-center gap-2">
+            <h3 className="font-display font-bold text-base text-slate-900 dark:text-white tracking-tight">
+              Atividade Semanal de Jornada
+            </h3>
+            <span className="font-mono text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-md">
+              {totalRealizado}h / {totalPrevisto}h
+            </span>
+          </div>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Comparativo de horas realizadas vs escala prevista CLT
           </p>
         </div>
 
-        {/* Legendas coloridas */}
-        <div className="flex items-center gap-4 text-xs font-semibold">
+        {/* Legendas com acentos intencionais */}
+        <div className="flex items-center gap-4 text-xs font-medium">
           <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-full bg-[#141CC9] dark:bg-blue-500" />
-            <span className="text-slate-600 dark:text-slate-300">Horas Trabalhadas</span>
+            <span className="w-2.5 h-2.5 rounded-sm bg-[#1F2DE6]" />
+            <span className="text-slate-600 dark:text-slate-300">Realizado</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-full bg-[#46C655]" />
-            <span className="text-slate-600 dark:text-slate-300">Escala Prevista</span>
+            <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />
+            <span className="text-slate-600 dark:text-slate-300">Previsto</span>
           </div>
         </div>
       </div>
@@ -55,12 +63,20 @@ export const WeeklyActivityCard: React.FC<WeeklyActivityCardProps> = ({ data }) 
       {/* Área do Gráfico de Barras Duplas SVG */}
       <div className="pt-6 pb-2">
         <div className="relative h-48 flex items-end justify-between gap-2 sm:gap-6 px-2">
-          {/* Linhas de grade horizontais */}
-          <div className="absolute inset-0 flex flex-col justify-between pointer-events-none opacity-40">
-            <div className="border-b border-dashed border-slate-200 dark:border-slate-800 w-full" />
-            <div className="border-b border-dashed border-slate-200 dark:border-slate-800 w-full" />
-            <div className="border-b border-dashed border-slate-200 dark:border-slate-800 w-full" />
-            <div className="border-b border-slate-200 dark:border-slate-800 w-full" />
+          {/* Linhas de grade horizontais técnicas */}
+          <div className="absolute inset-0 flex flex-col justify-between pointer-events-none opacity-50">
+            <div className="border-b border-dashed border-slate-200 dark:border-slate-800 w-full flex justify-end">
+              <span className="text-[9px] font-mono text-slate-400 pr-1 -mt-2.5">12h</span>
+            </div>
+            <div className="border-b border-dashed border-slate-200 dark:border-slate-800 w-full flex justify-end">
+              <span className="text-[9px] font-mono text-slate-400 pr-1 -mt-2.5">8h</span>
+            </div>
+            <div className="border-b border-dashed border-slate-200 dark:border-slate-800 w-full flex justify-end">
+              <span className="text-[9px] font-mono text-slate-400 pr-1 -mt-2.5">4h</span>
+            </div>
+            <div className="border-b border-slate-200 dark:border-slate-800 w-full flex justify-end">
+              <span className="text-[9px] font-mono text-slate-400 pr-1 -mt-2.5">0h</span>
+            </div>
           </div>
 
           {/* Colunas do gráfico */}
@@ -68,6 +84,8 @@ export const WeeklyActivityCard: React.FC<WeeklyActivityCardProps> = ({ data }) 
             const hRealizado = Math.min(100, (item.realizado / maxHours) * 100);
             const hPrevisto = Math.min(100, (item.previsto / maxHours) * 100);
             const isHovered = hoveredIdx === idx;
+            const delta = (item.realizado - item.previsto).toFixed(1);
+            const deltaSignal = Number(delta) > 0 ? `+${delta}h` : `${delta}h`;
 
             return (
               <div
@@ -76,30 +94,33 @@ export const WeeklyActivityCard: React.FC<WeeklyActivityCardProps> = ({ data }) 
                 onMouseLeave={() => setHoveredIdx(null)}
                 className="relative z-10 flex-1 flex flex-col items-center h-full justify-end group cursor-pointer"
               >
-                {/* Tooltip no Hover */}
+                {/* Tooltip de alta telemetria */}
                 {isHovered && (
-                  <div className="absolute -top-12 z-20 bg-slate-900 text-white text-[11px] font-mono py-1 px-2.5 rounded-lg shadow-lg whitespace-nowrap pointer-events-none border border-slate-700">
-                    <div>Realizado: <strong>{item.realizado}h</strong></div>
-                    <div>Previsto: <strong>{item.previsto}h</strong></div>
+                  <div className="absolute -top-14 z-20 bg-slate-900 text-white text-[11px] font-mono py-1.5 px-3 rounded-lg shadow-xl whitespace-nowrap pointer-events-none border border-slate-700 animate-in fade-in zoom-in-95 duration-150">
+                    <div className="text-[10px] text-slate-400 uppercase font-semibold">{item.dia} • Detalhes</div>
+                    <div>Real: <strong className="text-white">{item.realizado}h</strong> | Prev: <span className="text-slate-300">{item.previsto}h</span></div>
+                    <div className={Number(delta) >= 0 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
+                      Balanço: {deltaSignal}
+                    </div>
                   </div>
                 )}
 
-                {/* Duas barras lado a lado estilo BankDash */}
+                {/* Duas barras lado a lado */}
                 <div className="flex items-end gap-1.5 h-full w-full justify-center">
-                  {/* Barra Realizada (Royal Blue) */}
+                  {/* Barra Realizada (Royal Cobalt) */}
                   <div
                     style={{ height: `${hRealizado}%` }}
-                    className="w-3 sm:w-4 rounded-full bg-gradient-to-t from-[#141CC9] to-[#2D45E0] transition-all duration-300 group-hover:brightness-110"
+                    className="w-3 sm:w-4 rounded-t-sm bg-[#1F2DE6] transition-all duration-200 group-hover:brightness-125"
                   />
                   {/* Barra Prevista (Mint Emerald) */}
                   <div
                     style={{ height: `${hPrevisto}%` }}
-                    className="w-3 sm:w-4 rounded-full bg-[#46C655]/90 transition-all duration-300 group-hover:brightness-110"
+                    className="w-3 sm:w-4 rounded-t-sm bg-emerald-500/80 transition-all duration-200 group-hover:brightness-125"
                   />
                 </div>
 
-                {/* Nome do Dia */}
-                <span className="mt-3 text-xs font-semibold text-slate-500 dark:text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white transition-colors">
+                {/* Rótulo do dia */}
+                <span className="font-mono text-xs font-semibold text-slate-500 dark:text-slate-400 mt-2">
                   {item.dia}
                 </span>
               </div>
