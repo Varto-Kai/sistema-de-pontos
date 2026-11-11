@@ -93,9 +93,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
                 </span>
                 <span className="w-1.5 h-1.5 rounded-full bg-[#FF4800]" />
               </div>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 font-mono tracking-wider -mt-0.5 uppercase">
-                Portaria 671 • REP-P
-              </p>
             </div>
           </Link>
 
@@ -155,35 +152,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
               </Link>
             );
           })}
-        </div>
-
-        {/* Card de Compliance Fiscal & Telemetria no rodapé da Sidebar */}
-        <div className="p-4 m-3 rounded-2xl bg-gradient-to-br from-slate-50 to-blue-50/50 dark:from-slate-900/80 dark:to-slate-900/40 border border-slate-200/80 dark:border-slate-800/80 space-y-2.5">
-          <div className="flex items-center gap-2 text-slate-800 dark:text-slate-200">
-            <div className="w-7 h-7 rounded-lg bg-emerald-500/10 text-[#46C655] flex items-center justify-center">
-              <ShieldCheck className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="text-xs font-bold font-display leading-tight">
-                Ledger Imutável
-              </div>
-              <div className="text-[10px] font-mono text-slate-500">
-                SHA-256 • Portaria 671
-              </div>
-            </div>
-          </div>
-
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-            Coleta livre e irrestrita com assinatura digital e encadeamento criptográfico.
-          </p>
-
-          <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-slate-800 text-[10px] text-slate-500 font-mono">
-            <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              REP-P Online
-            </span>
-            <span className="text-slate-500">v1.0.0</span>
-          </div>
         </div>
       </aside>
     </>

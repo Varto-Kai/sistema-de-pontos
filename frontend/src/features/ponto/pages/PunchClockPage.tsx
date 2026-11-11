@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Fingerprint, Eye, EyeOff, CheckCircle2, AlertTriangle, RefreshCw, Lock, AtSign, ShieldCheck } from 'lucide-react';
+import { Fingerprint, Eye, EyeOff, CheckCircle2, AlertTriangle, RefreshCw, Lock, AtSign } from 'lucide-react';
 import { useOfflineQueueStore } from '@/core/store/offline-queue-store';
 import { useAuthStore, loadOfflineCredential } from '@/core/auth/auth-store';
 import { apiClient, ApiError } from '@/core/api/client';
@@ -262,10 +262,6 @@ export const PunchClockPage: React.FC = () => {
               <label htmlFor="registro-senha-usuario" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                 Senha
               </label>
-              <span className="text-[10px] text-slate-400 font-mono flex items-center gap-1">
-                <ShieldCheck className="w-3 h-3 text-[#46C655]" />
-                Não-Repúdio Portaria 671
-              </span>
             </div>
             <div className="relative">
               <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />

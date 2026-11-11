@@ -25,7 +25,7 @@ export const EmployeeBadgeCard: React.FC<EmployeeBadgeCardProps> = ({
         <div>
           <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 text-[10px] font-mono uppercase tracking-widest">
             <ShieldCheck className="w-3.5 h-3.5 text-[#1F2DE6] dark:text-blue-400 shrink-0" />
-            <span>REP-P ICP-Brasil • Portaria 671</span>
+            <span>Crachá Funcional Digital</span>
           </div>
           <div className="text-xl font-bold font-display tracking-tight text-slate-900 dark:text-white mt-1">
             {regime}

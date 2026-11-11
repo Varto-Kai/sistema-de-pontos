@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
-import { Cpu, ShieldCheck } from 'lucide-react';
 import { LgpdConsentModal } from '@/features/auth/components/LgpdConsentModal';
 
 export const AppLayout: React.FC = () => {
@@ -26,18 +25,10 @@ export const AppLayout: React.FC = () => {
             <div className="flex items-center gap-2">
               <span className="font-semibold text-slate-700 dark:text-slate-300">Kairós</span>
               <span>•</span>
-              <span>Gestão de Jornada & REP-P</span>
+              <span>Gestão de Jornada & Ponto Eletrônico</span>
             </div>
-            <div className="flex items-center gap-3">
-              <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-mono text-[11px]">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                Portaria MTP nº 671/2021
-              </span>
-              <span className="text-slate-400">|</span>
-              <div className="flex items-center gap-1.5 font-mono text-[11px]">
-                <Cpu className="w-3.5 h-3.5 text-[#141CC9] dark:text-blue-400" />
-                <span>Kairós Engine v1.0.0</span>
-              </div>
+            <div className="flex items-center gap-3 text-[11px] text-slate-400">
+              <span>© {new Date().getFullYear()} Kairós</span>
             </div>
           </div>
         </footer>

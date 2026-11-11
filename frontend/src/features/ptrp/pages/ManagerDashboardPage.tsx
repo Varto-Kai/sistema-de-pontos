@@ -150,12 +150,9 @@ export const ManagerDashboardPage: React.FC = () => {
               Identidade & Indicadores de Jornada
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Telemetria operacional em conformidade com REP-P
+              Visão analítica de turnos e indicadores da equipe
             </p>
           </div>
-          <span className="text-[11px] font-mono text-slate-500 bg-slate-100 dark:bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700/60">
-            Portaria MTP 671 • Art. 84
-          </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -267,7 +264,7 @@ export const ManagerDashboardPage: React.FC = () => {
                 Solicitações de Ajuste de Marcação
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Despacho oficial de inconsistências voluntárias conforme Portaria 671
+                Despacho de justificativas e solicitações da equipe
               </p>
             </div>
             <span className="text-xs font-mono font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-700">
