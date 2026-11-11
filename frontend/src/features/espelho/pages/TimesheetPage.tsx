@@ -230,10 +230,12 @@ export const TimesheetPage: React.FC = () => {
                   {tratamento.dias && tratamento.dias.length > 0 ? (
                     tratamento.dias.map((d) => {
                       const marcacoes = d.marcacoes || (d as any).batidas || [];
-                      const saldoFmt = d.saldo_banco_formatado ?? '00:00';
-                      const trabalhadoFmt = d.total_trabalhado_formatado ?? '00:00';
+                      const hojeIso = new Date().toISOString().slice(0, 10);
+                      const isFuture = d.data > hojeIso;
+                      const saldoFmt = isFuture ? '—' : (d.saldo_banco_formatado ?? '00:00');
+                      const trabalhadoFmt = isFuture ? '—' : (d.total_trabalhado_formatado ?? '00:00');
                       const previstoFmt = d.total_previsto_formatado ?? '00:00';
-                      const isNegativo = saldoFmt.startsWith('-');
+                      const isNegativo = !isFuture && saldoFmt.startsWith('-');
                       return (
                         <tr key={d.data} className={!d.eh_dia_util ? 'opacity-60 bg-slate-50/50 dark:bg-slate-900/30' : ''}>
                           <td className="py-3 px-3 font-semibold text-slate-800 dark:text-slate-200">
@@ -252,6 +254,10 @@ export const TimesheetPage: React.FC = () => {
                                   </span>
                                 ))}
                               </div>
+                            ) : isFuture ? (
+                              <span className="text-slate-400/70 italic text-[11px]">
+                                {d.eh_dia_util ? 'Jornada Futura' : 'Folga / DSR'}
+                              </span>
                             ) : (
                               <span className="text-slate-400 italic">
                                 {d.eh_dia_util ? 'Sem batida (falta)' : 'Folga / DSR'}
@@ -264,7 +270,9 @@ export const TimesheetPage: React.FC = () => {
                           <td className="py-3 px-3 text-slate-500">{previstoFmt}</td>
                           <td
                             className={`py-3 px-3 font-bold ${
-                              isNegativo
+                              isFuture
+                                ? 'text-slate-400'
+                                : isNegativo
                                 ? 'text-rose-600 dark:text-rose-400'
                                 : 'text-emerald-600'
                             }`}

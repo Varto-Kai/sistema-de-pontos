@@ -140,74 +140,85 @@ def executar_seed_demo():
     nsr = 1
     total_marcacoes = 0
 
-    # Gerar histórico para Colaborador 1 (Roberto Mendes - 5x2) e Colaborador 2 (Mariana Costa - 5x2)
-    # e Colaborador 13 (Rafael Barbosa - 5x2)
+    # Histórico de dias úteis recentes (a partir de 2026-11-01 ou T-10)
+    # Garante que todo o mês corrente até hoje tenha dados cheios e coerentes
+    dias_trabalho = []
     for dias_atras in range(14, 0, -1):
         dt = hoje - timedelta(days=dias_atras)
-        if dt.weekday() in (5, 6):  # Sábado e domingo
-            continue
+        dias_trabalho.append(dt)
 
+    def gravar_batida(cid: int, cpf: str, iso_str: str, coletor: str = "01"):
+        nonlocal nsr, ultimo_hash, total_marcacoes
+        h = Portaria671AFD.calcular_hash_registro_tipo_7(
+            nsr=nsr,
+            data_hora_marcacao_iso=iso_str,
+            cpf=cpf,
+            data_hora_gravacao_iso=iso_str,
+            tipo_coletor=coletor,
+            indicador_conexao="0",
+            hash_anterior=ultimo_hash
+        )
+        c.execute("""
+            INSERT INTO marcacoes (
+                nsr, colaborador_id, cpf, data_hora_marcacao, data_hora_gravacao,
+                tipo_coletor, indicador_conexao, latitude, longitude, precisao_gps,
+                distancia_sede_metros, hash_sha256, hash_anterior
+            ) VALUES (?, ?, ?, ?, ?, ?, '0', -23.561414, -46.655881, 5.0, 10.0, ?, ?);
+        """, (nsr, cid, cpf, iso_str, iso_str, coletor, h, ultimo_hash))
+        ultimo_hash = h
+        nsr += 1
+        total_marcacoes += 1
+
+    for dt in dias_trabalho:
         dia_iso = dt.strftime("%Y-%m-%d")
-        
-        # Colaborador 1: Batidas regulares
-        batidas = [
-            f"{dia_iso}T07:58:00-03:00",
-            f"{dia_iso}T12:02:00-03:00",
-            f"{dia_iso}T13:01:00-03:00",
-            f"{dia_iso}T17:15:00-03:00",  # 15m extras
-        ]
-        for b_dh in batidas:
-            h = Portaria671AFD.calcular_hash_registro_tipo_7(
-                nsr=nsr,
-                data_hora_marcacao_iso=b_dh,
-                cpf="12345678901",
-                data_hora_gravacao_iso=b_dh,
-                tipo_coletor="01",
-                indicador_conexao="0",
-                hash_anterior=ultimo_hash
-            )
-            c.execute("""
-                INSERT INTO marcacoes (
-                    nsr, colaborador_id, cpf, data_hora_marcacao, data_hora_gravacao,
-                    tipo_coletor, indicador_conexao, latitude, longitude, precisao_gps,
-                    distancia_sede_metros, hash_sha256, hash_anterior
-                ) VALUES (?, 1, '12345678901', ?, ?, '01', '0', -23.561414, -46.655881, 5.0, 10.0, ?, ?);
-            """, (nsr, b_dh, b_dh, h, ultimo_hash))
-            ultimo_hash = h
-            nsr += 1
-            total_marcacoes += 1
+        w = dt.weekday()  # 0=Seg, 4=Sex, 5=Sab, 6=Dom
 
-        # Colaborador 13: Regular
-        batidas_13 = [
-            f"{dia_iso}T08:00:00-03:00",
-            f"{dia_iso}T12:00:00-03:00",
-            f"{dia_iso}T13:00:00-03:00",
-            f"{dia_iso}T17:30:00-03:00",  # 30m extras
-        ]
-        for b_dh in batidas_13:
-            h = Portaria671AFD.calcular_hash_registro_tipo_7(
-                nsr=nsr,
-                data_hora_marcacao_iso=b_dh,
-                cpf="33445566778",
-                data_hora_gravacao_iso=b_dh,
-                tipo_coletor="02",
-                indicador_conexao="0",
-                hash_anterior=ultimo_hash
-            )
-            c.execute("""
-                INSERT INTO marcacoes (
-                    nsr, colaborador_id, cpf, data_hora_marcacao, data_hora_gravacao,
-                    tipo_coletor, indicador_conexao, latitude, longitude, precisao_gps,
-                    distancia_sede_metros, hash_sha256, hash_anterior
-                ) VALUES (?, 13, '33445566778', ?, ?, '02', '0', -23.561414, -46.655881, 4.0, 8.0, ?, ?);
-            """, (nsr, b_dh, b_dh, h, ultimo_hash))
-            ultimo_hash = h
-            nsr += 1
-            total_marcacoes += 1
+        # 1. Colaborador 2: Mariana Costa (Gerente de RH / Usuário Padrão do Gestor - 5x2)
+        if w in (0, 1, 2, 3, 4):
+            # Variações sutis e realistas de horário
+            if w == 0:  # Segunda: Pontual com leve saída tardia
+                for h_str in ["08:58:00", "12:31:00", "13:30:00", "18:06:00"]:
+                    gravar_batida(2, "23456789012", f"{dia_iso}T{h_str}-03:00", "01")
+            elif w == 1:  # Terça: Variação de -2 min
+                for h_str in ["09:02:00", "12:28:00", "13:32:00", "18:00:00"]:
+                    gravar_batida(2, "23456789012", f"{dia_iso}T{h_str}-03:00", "01")
+            elif w == 2:  # Quarta: Hora extra autorizada (+45m)
+                for h_str in ["09:00:00", "12:30:00", "13:30:00", "18:45:00"]:
+                    gravar_batida(2, "23456789012", f"{dia_iso}T{h_str}-03:00", "01")
+            elif w == 3:  # Quinta: Leve adiantamento (+7m)
+                for h_str in ["08:55:00", "12:30:00", "13:30:00", "18:02:00"]:
+                    gravar_batida(2, "23456789012", f"{dia_iso}T{h_str}-03:00", "01")
+            elif w == 4:  # Sexta: Fechamento normal
+                for h_str in ["09:01:00", "12:35:00", "13:35:00", "18:00:00"]:
+                    gravar_batida(2, "23456789012", f"{dia_iso}T{h_str}-03:00", "01")
+
+        # 2. Colaborador 1: Roberto Mendes (Diretor de Operações - 5x2)
+        if w in (0, 1, 2, 3, 4):
+            for h_str in ["07:58:00", "12:02:00", "13:01:00", "17:15:00"]:
+                gravar_batida(1, "12345678901", f"{dia_iso}T{h_str}-03:00", "01")
+
+        # 3. Colaborador 13: Rafael Barbosa (Analista de Roteirização - 5x2)
+        if w in (0, 1, 2, 3, 4):
+            for h_str in ["08:00:00", "12:00:00", "13:00:00", "17:30:00"]:
+                gravar_batida(13, "33445566778", f"{dia_iso}T{h_str}-03:00", "02")
+
+        # 4. Colaborador 8: Felipe Oliveira (Operador de Empilhadeira - 6x1)
+        if w != 6:  # Folga somente aos domingos
+            for h_str in ["06:00:00", "11:00:00", "12:00:00", "14:20:00"]:
+                gravar_batida(8, "89012345678", f"{dia_iso}T{h_str}-03:00", "02")
+
+        # 5. Colaborador 4: Lucas Silva (Motorista Rodoviário - 12x36 em dias pares)
+        if dt.day % 2 == 0:
+            for h_str in ["07:02:00", "12:00:00", "13:00:00", "19:05:00"]:
+                gravar_batida(4, "45678901234", f"{dia_iso}T{h_str}-03:00", "02")
 
     # Marcações de Hoje (T0): Turno em andamento para a demonstração ao vivo
     hoje_iso = hoje.strftime("%Y-%m-%d")
     batidas_hoje = [
+        # Colaborador 2 (Mariana Costa - RH) - Entrada e intervalo já cumpridos hoje
+        (2, "23456789012", f"{hoje_iso}T08:59:00-03:00"),
+        (2, "23456789012", f"{hoje_iso}T12:30:00-03:00"),
+        (2, "23456789012", f"{hoje_iso}T13:30:00-03:00"),
         # Colaborador 1 (Roberto - Diretor)
         (1, "12345678901", f"{hoje_iso}T08:02:00-03:00"),
         (1, "12345678901", f"{hoje_iso}T12:05:00-03:00"),
@@ -221,25 +232,7 @@ def executar_seed_demo():
         (8, "89012345678", f"{hoje_iso}T11:02:00-03:00"),
     ]
     for cid, cpf, b_dh in batidas_hoje:
-        h = Portaria671AFD.calcular_hash_registro_tipo_7(
-            nsr=nsr,
-            data_hora_marcacao_iso=b_dh,
-            cpf=cpf,
-            data_hora_gravacao_iso=b_dh,
-            tipo_coletor="01",
-            indicador_conexao="0",
-            hash_anterior=ultimo_hash
-        )
-        c.execute("""
-            INSERT INTO marcacoes (
-                nsr, colaborador_id, cpf, data_hora_marcacao, data_hora_gravacao,
-                tipo_coletor, indicador_conexao, latitude, longitude, precisao_gps,
-                distancia_sede_metros, hash_sha256, hash_anterior
-            ) VALUES (?, ?, ?, ?, ?, '01', '0', -23.561414, -46.655881, 5.0, 10.0, ?, ?);
-        """, (nsr, cid, cpf, b_dh, b_dh, h, ultimo_hash))
-        ultimo_hash = h
-        nsr += 1
-        total_marcacoes += 1
+        gravar_batida(cid, cpf, b_dh, "01")
 
     # 6. Inserção de Ajustes e Justificativas Realistas (2 Pendentes, 3 Aprovados)
     ontem_iso = (hoje - timedelta(days=1)).strftime("%Y-%m-%d")

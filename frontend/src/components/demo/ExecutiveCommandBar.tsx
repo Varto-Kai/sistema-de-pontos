@@ -90,16 +90,16 @@ export const ExecutiveCommandBar: React.FC = () => {
 
           <div className="h-4 w-px bg-slate-800" />
 
-          {/* Selo Criptográfico e de Testes */}
+          {/* Selo Operacional e Telemetria de Produção */}
           <button
             onClick={() => setIsHealthModalOpen(true)}
             data-tour="demo-health-badge"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 font-mono text-[11px] border border-emerald-500/20 transition-colors cursor-pointer"
-            title="Clique para ver o laudo de conformidade técnica do backend"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 font-mono text-[11px] border border-emerald-500/20 transition-colors cursor-pointer"
+            title="Telemetria em tempo real • Clique para auditoria técnica detalhada"
           >
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="hidden md:inline font-semibold">
-              {health ? `${health.tests_passed}/${health.tests_passed} Testes OK` : '136 Testes OK'}
+            <span className="hidden md:inline font-sans font-medium text-emerald-300">
+              Operação Ativa • Vanguarda Logística | 15 Colaboradores
             </span>
             <span className="text-slate-400 font-sans hidden lg:inline">• Portaria 671</span>
           </button>

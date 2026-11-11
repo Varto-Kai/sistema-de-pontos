@@ -20,7 +20,7 @@ export const JourneyDistributionCard: React.FC = () => {
   let accumulatedOffset = 0;
 
   return (
-    <div className="card-taste rounded-2xl bg-white dark:bg-[#111622] p-6 shadow-xs border border-slate-200/90 dark:border-slate-800 flex flex-col justify-between">
+    <div className="card-taste rounded-2xl bg-white dark:bg-[#111622] p-5 sm:p-6 shadow-xs border border-slate-200/90 dark:border-slate-800 flex flex-col justify-between h-full">
       <div className="pb-3 border-b border-slate-100 dark:border-slate-800/80">
         <h3 className="font-display font-bold text-base text-slate-900 dark:text-white tracking-tight">
           Composição da Jornada
@@ -30,9 +30,9 @@ export const JourneyDistributionCard: React.FC = () => {
         </p>
       </div>
 
-      <div className="my-auto py-2 flex flex-col sm:flex-row items-center justify-around gap-5">
+      <div className="my-auto py-3 flex flex-col items-center justify-center gap-4">
         {/* Gráfico Donut de Alta Precisão */}
-        <div className="relative w-36 h-36 flex items-center justify-center shrink-0">
+        <div className="relative w-32 h-32 sm:w-36 sm:h-36 flex items-center justify-center shrink-0">
           <svg className="w-full h-full -rotate-90 transform" viewBox="0 0 100 100">
             {slices.map((slice, i) => {
               const strokeLength = (slice.percent / 100) * circumference;
@@ -57,31 +57,31 @@ export const JourneyDistributionCard: React.FC = () => {
             })}
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-            <span className="font-mono font-bold text-lg text-slate-900 dark:text-white tracking-tight">
+            <span className="font-mono font-bold text-base sm:text-lg text-slate-900 dark:text-white tracking-tight tabular-nums">
               174.5h
             </span>
-            <span className="text-[9px] font-mono text-slate-400 uppercase tracking-widest">
+            <span className="text-[8px] sm:text-[9px] font-mono text-slate-400 uppercase tracking-widest">
               Total Mês
             </span>
           </div>
         </div>
 
-        {/* Legendas de telemetria com cores harmonizadas */}
-        <div className="space-y-2.5 w-full sm:w-auto">
+        {/* Legendas de telemetria alinhadas em lista limpa */}
+        <div className="space-y-2 w-full pt-1">
           {slices.map((slice, idx) => (
-            <div key={idx} className="flex items-center justify-between gap-5 text-xs">
-              <div className="flex items-center gap-2">
+            <div key={idx} className="flex items-center justify-between text-xs gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <span
                   className="w-2.5 h-2.5 rounded-xs shrink-0"
                   style={{ backgroundColor: slice.color }}
                 />
-                <span className="text-slate-700 dark:text-slate-300 font-medium">
+                <span className="text-slate-700 dark:text-slate-300 font-medium truncate">
                   {slice.label}
                 </span>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-slate-400 text-[11px]">{slice.horas}</span>
-                <span className="font-mono font-bold text-slate-900 dark:text-white w-8 text-right">
+              <div className="flex items-center gap-2.5 shrink-0">
+                <span className="font-mono text-slate-400 text-[11px] tabular-nums">{slice.horas}</span>
+                <span className="font-mono font-bold text-slate-900 dark:text-white w-9 text-right tabular-nums">
                   {slice.percent}%
                 </span>
               </div>
