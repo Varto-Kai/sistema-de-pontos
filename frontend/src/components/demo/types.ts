@@ -1,14 +1,5 @@
 export type PersonaRole = 'diretor' | 'rh' | 'lider';
 
-export interface TourStep {
-  target: string;
-  route: string;
-  title: string;
-  description: string;
-  badge: string;
-  placement?: 'top' | 'bottom' | 'left' | 'right';
-}
-
 export interface HealthManifest {
   status: string;
   tests_passed: number;

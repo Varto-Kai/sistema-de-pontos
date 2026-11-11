@@ -1,14 +1,12 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Play, RotateCcw, ShieldCheck, CheckCircle2, ChevronDown } from 'lucide-react';
+import { RotateCcw, ShieldCheck, CheckCircle2, ChevronDown } from 'lucide-react';
 import { apiClient } from '@/core/api/client';
 import { PersonaRole, HealthManifest, DemoResetResult } from './types';
-import { GuidedTour } from './GuidedTour';
 
 export const ExecutiveCommandBar: React.FC = () => {
   const queryClient = useQueryClient();
   const [activePersona, setActivePersona] = useState<PersonaRole>('diretor');
-  const [isTourOpen, setIsTourOpen] = useState(false);
   const [isHealthModalOpen, setIsHealthModalOpen] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -68,15 +66,6 @@ export const ExecutiveCommandBar: React.FC = () => {
 
           <div className="h-4 w-px bg-slate-800 hidden sm:block" />
 
-          {/* Botão Iniciar Tour */}
-          <button
-            onClick={() => setIsTourOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-orange-500 hover:bg-orange-600 text-white font-semibold transition-colors cursor-pointer shadow-xs shadow-orange-500/20"
-          >
-            <Play className="w-3.5 h-3.5 fill-current" />
-            <span>Tour Guiado</span>
-          </button>
-
           {/* Botão Restaurar Demo */}
           <button
             onClick={() => resetMutation.mutate()}
@@ -93,7 +82,6 @@ export const ExecutiveCommandBar: React.FC = () => {
           {/* Selo Operacional e Telemetria de Produção */}
           <button
             onClick={() => setIsHealthModalOpen(true)}
-            data-tour="demo-health-badge"
             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 font-mono text-[11px] border border-emerald-500/20 transition-colors cursor-pointer"
             title="Telemetria em tempo real • Clique para auditoria técnica detalhada"
           >
@@ -165,13 +153,6 @@ export const ExecutiveCommandBar: React.FC = () => {
           </div>
         </div>
       )}
-
-      {/* Engine do Tour Guiado */}
-      <GuidedTour
-        isOpen={isTourOpen}
-        onClose={() => setIsTourOpen(false)}
-        activePersona={activePersona}
-      />
     </>
   );
 };

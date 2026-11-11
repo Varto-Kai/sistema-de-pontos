@@ -143,7 +143,7 @@ export const ManagerDashboardPage: React.FC = () => {
       )}
 
       {/* LINHA 1: Indicadores e Identidade de Jornada */}
-      <section aria-labelledby="section-telemetria" data-tour="ptrp-kpis">
+      <section aria-labelledby="section-telemetria">
         <div className="flex items-center justify-between mb-4">
           <div>
             <h2 id="section-telemetria" className="font-display font-bold text-lg text-slate-900 dark:text-white tracking-tight">
@@ -173,7 +173,7 @@ export const ManagerDashboardPage: React.FC = () => {
       </section>
 
       {/* LINHA 2: Análise Semanal & Distribuição da Jornada */}
-      <section aria-labelledby="section-graficos" data-tour="ptrp-banco-horas" className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <section aria-labelledby="section-graficos" className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
           <WeeklyActivityCard />
         </div>
@@ -256,7 +256,7 @@ export const ManagerDashboardPage: React.FC = () => {
       </section>
 
       {/* LINHA 5: Solicitações de Ajuste de Marcação (PTRP) */}
-      <section aria-labelledby="section-ajustes" data-tour="ptrp-justificativas">
+      <section aria-labelledby="section-ajustes">
         <div className="card-taste rounded-2xl bg-white dark:bg-[#111622] p-6 border border-slate-200/90 dark:border-slate-800 shadow-xs">
           <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800/80">
             <div>
