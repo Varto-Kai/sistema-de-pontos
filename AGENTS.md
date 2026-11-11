@@ -31,14 +31,14 @@
 
 ## 2. Identidade Visual de Kairós (Sistema de Ponto & Compliance Fiscal)
 
-- **Conceito:** *Modern HR SaaS & Telemetry Ledger (Minimalismo Escandinavo & Instrumentação de Precisão)* — cartões arredondados (`rounded-2xl`), anéis de progresso (Donut SVG), gráficos executivos e suporte nativo a **Modo Claro e Modo Escuro**.
-- **Display / Marca / Acentos:** `Syne` (Google Fonts: 600, 700, 800)
-- **Interface / Textos / Navegação:** `Plus Jakarta Sans` & `Chivo` (Google Fonts: 300, 400, 500, 600, 700)
-- **Registros Fiscais / NSR / NTP / Hashes SHA-256:** `DM Mono` (Google Fonts: 400, 500)
-- **Paleta Dominante (Nordic Cyan):**
+- **Conceito:** *Swiss Horology & Chrono-Ledger (Instrumentação de Alta Precisão & Cronógrafo Suíço)* — navegação superior fluida (*Top Dynamic Action Bar* com relógio atômico ao vivo), cartões de alta precisão (`rounded-3xl` / `rounded-2xl`), anéis de progresso cronográficos (Donut SVG), gráficos executivos e suporte nativo a **Modo Claro e Modo Escuro Deep Oceanic Cyan**.
+- **Display / Marca / Acentos:** `Playfair Display` (Google Fonts: 600, 700 itálico e regular — elegância e autoridade institucional)
+- **Interface / Textos / Navegação:** `Instrument Sans` (Google Fonts: 400, 500, 600, 700 — clareza contemporânea, ultra legível e neutra)
+- **Registros Fiscais / NSR / NTP / Hashes SHA-256:** `Fira Code` (Google Fonts: 400, 500, 600 — números tabulares e precisão técnica cirúrgica)
+- **Paleta Dominante (Deep Oceanic Cyan):**
   - **Acento Primário:** Nordic Cyan (`#0284C7` / `#38BDF8` / `#0EA5E9`)
-  - **Bases & Superfícies:** Slate 950 (`#0B0F17`) / Canvas Claro (`#F8FAFC`) / Cards (`#FFFFFF` no claro, `#111827` no escuro)
-  - **Bordas & Estrutura:** Slate 800 (`#1E293B`) / Slate 200 (`#E2E8F0`)
+  - **Bases & Superfícies:** Deep Oceanic Midnight (`#0A101D`) / Canvas Claro (`#F8FAFC`) / Cards (`#FFFFFF` no claro, `#0D1524` e `#131E33` no escuro)
+  - **Bordas & Estrutura:** Oceanic Border (`#1E2D44`) / Slate 200 (`#E2E8F0`)
   - **Semântica:** Soft Emerald (`#10B981`), Amber Muted (`#F59E0B`), Rose (`#F43F5E`)
 
 ---

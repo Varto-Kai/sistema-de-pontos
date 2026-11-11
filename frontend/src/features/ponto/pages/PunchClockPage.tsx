@@ -221,7 +221,7 @@ export const PunchClockPage: React.FC = () => {
 
         <form
           onSubmit={handlePunch}
-          className="rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 shadow-xl backdrop-blur-md p-7 sm:p-9 space-y-6"
+          className="rounded-3xl bg-white dark:bg-[#0D1524] border border-slate-200/80 dark:border-[#1E2D44] shadow-xl p-7 sm:p-9 space-y-6"
         >
           {avisoAtraso && (
             <div id="card-justificativa-divergencia" className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-xs font-semibold flex items-center gap-2">
@@ -229,13 +229,17 @@ export const PunchClockPage: React.FC = () => {
               <span id="justificativa-alerta-desc">{avisoAtraso}</span>
             </div>
           )}
-          {/* Data & Horário ao vivo */}
+          {/* Data & Horário ao vivo estilo Swiss Chronograph */}
           <div className="text-center space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400 capitalize">
+            <p className="text-xs font-mono font-semibold uppercase tracking-widest text-slate-400 capitalize">
               {time.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
             </p>
-            <div className="font-mono text-6xl sm:text-7xl font-medium tracking-tight text-slate-900 dark:text-white tabular-nums">
+            <div className="font-mono text-6xl sm:text-7xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums my-2">
               {time.toLocaleTimeString('pt-BR')}
+            </div>
+            <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-mono text-emerald-500 bg-emerald-500/10 border border-emerald-500/20">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              Sincronizado NTP.br (UTC-3)
             </div>
           </div>
 
@@ -251,7 +255,7 @@ export const PunchClockPage: React.FC = () => {
                 type="email"
                 readOnly
                 value={user?.email ?? ''}
-                className="w-full rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 pl-10 pr-4 py-2.5 text-sm text-slate-700 dark:text-slate-200 cursor-not-allowed"
+                className="w-full rounded-xl bg-slate-100 dark:bg-[#131E33] border border-slate-200 dark:border-[#1E2D44] pl-10 pr-4 py-2.5 text-sm text-slate-700 dark:text-slate-200 cursor-not-allowed font-mono text-xs"
               />
             </div>
           </div>
@@ -275,7 +279,7 @@ export const PunchClockPage: React.FC = () => {
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
                 placeholder="Confirme sua senha"
-                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 pl-10 pr-10 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 transition"
+                className="w-full rounded-xl bg-slate-50 dark:bg-[#131E33] border border-slate-200 dark:border-[#1E2D44] pl-10 pr-10 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500/20 transition font-mono"
               />
               <button
                 type="button"

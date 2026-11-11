@@ -61,18 +61,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
   return (
     <>
-      {/* Backdrop para mobile */}
+      {/* Backdrop para mobile / gaveta */}
       {isOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs lg:hidden transition-opacity"
+          className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs transition-opacity"
           onClick={onClose}
           aria-hidden="true"
         />
       )}
 
-      {/* Sidebar container estilo BankDash */}
+      {/* Gaveta Off-Canvas de Navegação */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-white dark:bg-[#0D1524] border-r border-slate-200/80 dark:border-[#1E2D44] flex flex-col transition-transform duration-300 ease-in-out lg:translate-x-0 ${
+        className={`fixed top-0 bottom-0 left-0 z-50 w-72 bg-white dark:bg-[#0D1524] border-r border-slate-200/80 dark:border-[#1E2D44] flex flex-col transition-transform duration-300 ease-in-out shadow-2xl ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -83,20 +83,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             onClick={onClose}
             className="flex items-center gap-3.5 group"
           >
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-500 to-sky-700 p-0.5 shadow-md shadow-sky-500/20 group-hover:scale-105 transition-all">
-              <div className="w-full h-full bg-slate-900 rounded-[14px] flex items-center justify-center text-white font-display font-black text-xl">
-                K
-              </div>
+            <div className="w-10 h-10 rounded-full border border-sky-500/40 bg-sky-500/10 flex items-center justify-center text-sky-600 dark:text-sky-400 font-display italic font-bold text-xl shadow-xs group-hover:scale-105 transition-transform">
+              K
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="font-display font-extrabold text-2xl tracking-tight text-slate-900 dark:text-white">
+                <span className="font-display font-bold text-xl tracking-tight text-slate-900 dark:text-white">
                   Kairós
                 </span>
-                <span className="w-2 h-2 rounded-full bg-sky-500 shadow-xs shadow-sky-500/50" />
+                <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
               </div>
-              <p className="text-[10px] font-mono tracking-wider text-slate-400 uppercase">
-                Nordic Precision
+              <p className="text-[10px] font-mono tracking-widest text-slate-400 uppercase">
+                Swiss Chrono-Ledger
               </p>
             </div>
           </Link>
@@ -104,7 +102,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 lg:hidden cursor-pointer"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
             aria-label="Fechar menu"
           >
             <X className="w-5 h-5" />
