@@ -201,8 +201,8 @@ def test_geracao_afd_oficial_com_filtros_e_sem_ajustes_manuais(client, admin_hea
     c.execute("SELECT COUNT(*) as total FROM marcacoes")
     if c.fetchone()["total"] == 0:
         client.post("/api/ponto/registrar", json={"senha": "colab123", "tipo_coletor": "01"}, headers=colab_headers)
-    c.execute("SELECT id FROM colaboradores LIMIT 1")
-    colab_id = c.fetchone()["id"]
+    c.execute("SELECT colaborador_id FROM marcacoes LIMIT 1")
+    colab_id = c.fetchone()["colaborador_id"]
     c.execute("""
     INSERT INTO ajustes (colaborador_id, data_ajuste, hora_ajuste, tipo_ajuste, justificativa, status, aprovado_por)
     VALUES (?, '2026-11-15', '09:00', 'INCLUSAO_PONTO', 'Esqueceu de bater o ponto na volta do almoço', 'APROVADO', 'Gestor Teste')
@@ -270,8 +270,8 @@ def test_geracao_aej_oficial_com_marcacoes_originais_e_incluidas(client, admin_h
     c.execute("SELECT COUNT(*) as total FROM marcacoes")
     if c.fetchone()["total"] == 0:
         client.post("/api/ponto/registrar", json={"senha": "colab123", "tipo_coletor": "01"}, headers=colab_headers)
-    c.execute("SELECT id FROM colaboradores LIMIT 1")
-    colab_id = c.fetchone()["id"]
+    c.execute("SELECT colaborador_id FROM marcacoes LIMIT 1")
+    colab_id = c.fetchone()["colaborador_id"]
 
     c.execute("""
     INSERT INTO ajustes (colaborador_id, data_ajuste, hora_ajuste, tipo_ajuste, justificativa, status, aprovado_por)

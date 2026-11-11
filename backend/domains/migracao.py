@@ -12,7 +12,10 @@ import json
 import unicodedata
 from datetime import datetime, timezone
 from typing import Optional, List, Dict, Tuple, Any
-import openpyxl
+try:
+    import openpyxl
+except ImportError:
+    openpyxl = None
 
 from ..core.exceptions import MigracaoFormatoInvalidoError
 from ..core.ports import MigracaoRepositoryPort, IdentidadeRepositoryPort
@@ -276,6 +279,8 @@ def extrair_linhas_planilha(file_bytes: bytes, nome_arquivo: str) -> Tuple[List[
 
     nome_lower = (nome_arquivo or "").strip().lower()
     if nome_lower.endswith(".xlsx") or file_bytes[:4] == b"PK\x03\x04":
+        if openpyxl is None:
+            raise MigracaoFormatoInvalidoError("A biblioteca 'openpyxl' é necessária para processar planilhas Excel (.xlsx).")
         try:
             wb = openpyxl.load_workbook(io.BytesIO(file_bytes), data_only=True)
             ws = wb.active
