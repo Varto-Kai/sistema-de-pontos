@@ -11,8 +11,8 @@ export const JourneyDistributionCard: React.FC = () => {
   const slices: Slice[] = [
     { label: 'Jornada Regular', percent: 70, color: '#1F2DE6', horas: '122.1h' },
     { label: 'Horas Extras', percent: 15, color: '#FF4800', horas: '26.2h' },
-    { label: 'Intervalos CLT', percent: 10, color: '#4A3EE0', horas: '17.4h' },
-    { label: 'Compensado', percent: 5, color: '#10B981', horas: '8.8h' },
+    { label: 'Intervalos CLT', percent: 10, color: '#64748B', horas: '17.4h' },
+    { label: 'Compensado', percent: 5, color: '#94A3B8', horas: '8.8h' },
   ];
 
   const radius = 38;
@@ -20,7 +20,7 @@ export const JourneyDistributionCard: React.FC = () => {
   let accumulatedOffset = 0;
 
   return (
-    <div className="card-taste rounded-2xl bg-white dark:bg-[#0E1422] p-6 shadow-sm border border-slate-200/90 dark:border-slate-800 flex flex-col justify-between hover:border-[#1F2DE6]/40 transition-all duration-200">
+    <div className="card-taste rounded-2xl bg-white dark:bg-[#111622] p-6 shadow-xs border border-slate-200/90 dark:border-slate-800 flex flex-col justify-between">
       <div className="pb-3 border-b border-slate-100 dark:border-slate-800/80">
         <h3 className="font-display font-bold text-base text-slate-900 dark:text-white tracking-tight">
           Composição da Jornada
@@ -48,7 +48,7 @@ export const JourneyDistributionCard: React.FC = () => {
                   r={radius}
                   fill="transparent"
                   stroke={slice.color}
-                  strokeWidth="12"
+                  strokeWidth="11"
                   strokeDasharray={strokeDasharray}
                   strokeDashoffset={strokeDashoffset}
                   className="transition-all duration-300 hover:opacity-85 cursor-pointer"
@@ -66,16 +66,16 @@ export const JourneyDistributionCard: React.FC = () => {
           </div>
         </div>
 
-        {/* Legendas de telemetria */}
+        {/* Legendas de telemetria com cores harmonizadas */}
         <div className="space-y-2.5 w-full sm:w-auto">
           {slices.map((slice, idx) => (
             <div key={idx} className="flex items-center justify-between gap-5 text-xs">
               <div className="flex items-center gap-2">
                 <span
-                  className="w-2.5 h-2.5 rounded-sm shrink-0"
+                  className="w-2.5 h-2.5 rounded-xs shrink-0"
                   style={{ backgroundColor: slice.color }}
                 />
-                <span className="text-slate-600 dark:text-slate-300 font-medium">
+                <span className="text-slate-700 dark:text-slate-300 font-medium">
                   {slice.label}
                 </span>
               </div>

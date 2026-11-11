@@ -43,7 +43,7 @@ export const BalanceHistoryCard: React.FC = () => {
   const fillD = `${pathD} L ${getX(points.length - 1)} ${height - paddingY} L ${getX(0)} ${height - paddingY} Z`;
 
   return (
-    <div className="card-taste rounded-2xl bg-white dark:bg-[#0E1422] p-6 shadow-sm border border-slate-200/90 dark:border-slate-800 flex flex-col justify-between hover:border-[#1F2DE6]/40 transition-all duration-200">
+    <div className="card-taste rounded-2xl bg-white dark:bg-[#111622] p-6 shadow-xs border border-slate-200/90 dark:border-slate-800 flex flex-col justify-between">
       <div className="pb-3 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
         <div>
           <h3 className="font-display font-bold text-base text-slate-900 dark:text-white tracking-tight">
@@ -53,7 +53,7 @@ export const BalanceHistoryCard: React.FC = () => {
             Histórico semestral de saldo acumulado (horas apuradas)
           </p>
         </div>
-        <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+        <span className="text-xs font-mono font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 px-2.5 py-0.5 rounded-full border border-slate-200 dark:border-slate-700">
           +10.0h atual
         </span>
       </div>
@@ -62,7 +62,7 @@ export const BalanceHistoryCard: React.FC = () => {
         <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-36 overflow-visible">
           <defs>
             <linearGradient id="balanceHistoryGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#1F2DE6" stopOpacity="0.22" />
+              <stop offset="0%" stopColor="#1F2DE6" stopOpacity="0.12" />
               <stop offset="100%" stopColor="#1F2DE6" stopOpacity="0.0" />
             </linearGradient>
           </defs>
@@ -96,7 +96,7 @@ export const BalanceHistoryCard: React.FC = () => {
             strokeDasharray="4 4"
           />
 
-          {/* Rótulos dos eixos horizontais */}
+          {/* Rótulos dos eixos */}
           <text x={paddingX - 10} y={getY(0) + 3} textAnchor="end" className="text-[9px] fill-slate-400 font-mono">
             0h
           </text>
@@ -110,8 +110,8 @@ export const BalanceHistoryCard: React.FC = () => {
           {/* Área sombreada suave */}
           <path d={fillD} fill="url(#balanceHistoryGrad)" />
 
-          {/* Linha principal com espessura cirúrgica */}
-          <path d={pathD} fill="none" stroke="#1F2DE6" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          {/* Linha principal */}
+          <path d={pathD} fill="none" stroke="#1F2DE6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
 
           {/* Pontos de dados */}
           {points.map((p, idx) => {
@@ -124,17 +124,17 @@ export const BalanceHistoryCard: React.FC = () => {
                 <circle
                   cx={cx}
                   cy={cy}
-                  r={isLast ? 4.5 : 3.5}
+                  r={isLast ? 4 : 3}
                   fill={isLast ? '#1F2DE6' : '#FFFFFF'}
                   stroke="#1F2DE6"
-                  strokeWidth="2"
+                  strokeWidth="1.5"
                   className="transition-transform group-hover:scale-125"
                 />
                 <text
                   x={cx}
                   y={height - 4}
                   textAnchor="middle"
-                  className="text-[10px] font-mono fill-slate-500 dark:fill-slate-400"
+                  className="text-[10px] font-mono fill-slate-400 dark:fill-slate-500"
                 >
                   {p.mes}
                 </text>

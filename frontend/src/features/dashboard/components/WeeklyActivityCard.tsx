@@ -30,7 +30,7 @@ export const WeeklyActivityCard: React.FC<WeeklyActivityCardProps> = ({ data }) 
   const totalPrevisto = items.reduce((acc, curr) => acc + curr.previsto, 0).toFixed(1);
 
   return (
-    <div className="card-taste rounded-2xl bg-white dark:bg-[#0E1422] p-6 shadow-sm border border-slate-200/90 dark:border-slate-800 flex flex-col justify-between hover:border-[#1F2DE6]/40 transition-all duration-200">
+    <div className="card-taste rounded-2xl bg-white dark:bg-[#111622] p-6 shadow-xs border border-slate-200/90 dark:border-slate-800 flex flex-col justify-between">
       {/* Header com Título e Legenda */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 gap-2 border-b border-slate-100 dark:border-slate-800/80">
         <div>
@@ -38,7 +38,7 @@ export const WeeklyActivityCard: React.FC<WeeklyActivityCardProps> = ({ data }) 
             <h3 className="font-display font-bold text-base text-slate-900 dark:text-white tracking-tight">
               Atividade Semanal de Jornada
             </h3>
-            <span className="font-mono text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-md">
+            <span className="font-mono text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700/60">
               {totalRealizado}h / {totalPrevisto}h
             </span>
           </div>
@@ -47,15 +47,15 @@ export const WeeklyActivityCard: React.FC<WeeklyActivityCardProps> = ({ data }) 
           </p>
         </div>
 
-        {/* Legendas com acentos intencionais */}
+        {/* Legendas harmonizadas */}
         <div className="flex items-center gap-4 text-xs font-medium">
           <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm bg-[#1F2DE6]" />
-            <span className="text-slate-600 dark:text-slate-300">Realizado</span>
+            <span className="w-2.5 h-2.5 rounded-xs bg-[#1F2DE6] dark:bg-blue-500" />
+            <span className="text-slate-700 dark:text-slate-200">Realizado</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />
-            <span className="text-slate-600 dark:text-slate-300">Previsto</span>
+            <span className="w-2.5 h-2.5 rounded-xs bg-slate-200 dark:bg-slate-700" />
+            <span className="text-slate-500 dark:text-slate-400">Previsto</span>
           </div>
         </div>
       </div>
@@ -64,7 +64,7 @@ export const WeeklyActivityCard: React.FC<WeeklyActivityCardProps> = ({ data }) 
       <div className="pt-6 pb-2">
         <div className="relative h-48 flex items-end justify-between gap-2 sm:gap-6 px-2">
           {/* Linhas de grade horizontais técnicas */}
-          <div className="absolute inset-0 flex flex-col justify-between pointer-events-none opacity-50">
+          <div className="absolute inset-0 flex flex-col justify-between pointer-events-none opacity-40">
             <div className="border-b border-dashed border-slate-200 dark:border-slate-800 w-full flex justify-end">
               <span className="text-[9px] font-mono text-slate-400 pr-1 -mt-2.5">12h</span>
             </div>
@@ -74,7 +74,7 @@ export const WeeklyActivityCard: React.FC<WeeklyActivityCardProps> = ({ data }) 
             <div className="border-b border-dashed border-slate-200 dark:border-slate-800 w-full flex justify-end">
               <span className="text-[9px] font-mono text-slate-400 pr-1 -mt-2.5">4h</span>
             </div>
-            <div className="border-b border-slate-200 dark:border-slate-800 w-full flex justify-end">
+            <div className="border-b border-dashed border-slate-200 dark:border-slate-800 w-full flex justify-end">
               <span className="text-[9px] font-mono text-slate-400 pr-1 -mt-2.5">0h</span>
             </div>
           </div>
@@ -99,23 +99,23 @@ export const WeeklyActivityCard: React.FC<WeeklyActivityCardProps> = ({ data }) 
                   <div className="absolute -top-14 z-20 bg-slate-900 text-white text-[11px] font-mono py-1.5 px-3 rounded-lg shadow-xl whitespace-nowrap pointer-events-none border border-slate-700 animate-in fade-in zoom-in-95 duration-150">
                     <div className="text-[10px] text-slate-400 uppercase font-semibold">{item.dia} • Detalhes</div>
                     <div>Real: <strong className="text-white">{item.realizado}h</strong> | Prev: <span className="text-slate-300">{item.previsto}h</span></div>
-                    <div className={Number(delta) >= 0 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
+                    <div className={Number(delta) >= 0 ? 'text-blue-300 font-bold' : 'text-rose-400 font-bold'}>
                       Balanço: {deltaSignal}
                     </div>
                   </div>
                 )}
 
-                {/* Duas barras lado a lado */}
+                {/* Duas barras com contraste tonal elegante */}
                 <div className="flex items-end gap-1.5 h-full w-full justify-center">
-                  {/* Barra Realizada (Royal Cobalt) */}
+                  {/* Barra Realizada (Cobalt sólido) */}
                   <div
                     style={{ height: `${hRealizado}%` }}
-                    className="w-3 sm:w-4 rounded-t-sm bg-[#1F2DE6] transition-all duration-200 group-hover:brightness-125"
+                    className="w-3 sm:w-4 rounded-t-xs bg-[#1F2DE6] dark:bg-blue-500 transition-all duration-200 group-hover:brightness-110"
                   />
-                  {/* Barra Prevista (Mint Emerald) */}
+                  {/* Barra Prevista (Ardósia estrutural discreta) */}
                   <div
                     style={{ height: `${hPrevisto}%` }}
-                    className="w-3 sm:w-4 rounded-t-sm bg-emerald-500/80 transition-all duration-200 group-hover:brightness-125"
+                    className="w-3 sm:w-4 rounded-t-xs bg-slate-200 dark:bg-slate-700/60 transition-all duration-200 group-hover:bg-slate-300 dark:group-hover:bg-slate-600"
                   />
                 </div>
 

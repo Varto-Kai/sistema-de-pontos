@@ -42,7 +42,7 @@ export const QuickTeamActionsCard: React.FC<QuickTeamActionsCardProps> = ({
   };
 
   return (
-    <div className="card-taste rounded-2xl bg-white dark:bg-[#0E1422] p-6 shadow-sm border border-slate-200/90 dark:border-slate-800 flex flex-col justify-between hover:border-[#1F2DE6]/40 transition-all duration-200">
+    <div className="card-taste rounded-2xl bg-white dark:bg-[#111622] p-6 shadow-xs border border-slate-200/90 dark:border-slate-800 flex flex-col justify-between">
       <div className="pb-3 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
         <div>
           <h3 className="font-display font-bold text-base text-slate-900 dark:text-white tracking-tight">
@@ -52,7 +52,7 @@ export const QuickTeamActionsCard: React.FC<QuickTeamActionsCardProps> = ({
             Aprovação e anotação imediata de tolerâncias e escala
           </p>
         </div>
-        <span className="text-xs font-mono font-semibold text-[#1F2DE6] dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 px-2.5 py-0.5 rounded-full border border-blue-200/60 dark:border-blue-900/60">
+        <span className="text-xs font-mono font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 px-2.5 py-0.5 rounded-full border border-slate-200 dark:border-slate-700">
           {members.length} liderados
         </span>
       </div>
@@ -69,15 +69,15 @@ export const QuickTeamActionsCard: React.FC<QuickTeamActionsCardProps> = ({
                 onClick={() => setSelectedMember(m.id)}
                 className={`flex flex-col items-center gap-1.5 p-2 rounded-xl transition-all duration-150 shrink-0 cursor-pointer border ${
                   isSelected
-                    ? 'bg-slate-100 dark:bg-slate-800 border-blue-500/80 shadow-xs'
-                    : 'border-transparent opacity-75 hover:opacity-100 hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                    ? 'bg-slate-50 dark:bg-slate-800/80 border-[#1F2DE6]/40 dark:border-blue-500/50 shadow-2xs'
+                    : 'border-transparent opacity-80 hover:opacity-100 hover:bg-slate-50 dark:hover:bg-slate-800/40'
                 }`}
               >
                 <div
-                  className={`relative w-11 h-11 rounded-full flex items-center justify-center font-display font-bold text-xs text-white shadow-xs ${
+                  className={`relative w-11 h-11 rounded-full flex items-center justify-center font-display font-semibold text-xs shadow-2xs transition-colors ${
                     isSelected
-                      ? 'bg-[#1F2DE6] ring-2 ring-[#1F2DE6]/40'
-                      : 'bg-slate-700 dark:bg-slate-800'
+                      ? 'bg-[#1F2DE6] text-white ring-2 ring-[#1F2DE6]/25'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                   }`}
                 >
                   {m.iniciais}
@@ -107,7 +107,7 @@ export const QuickTeamActionsCard: React.FC<QuickTeamActionsCardProps> = ({
             value={nota}
             onChange={(e) => setNota(e.target.value)}
             placeholder={`Nota para ${currentMember?.nome.split(' ')[0] || 'colaborador'}...`}
-            className="flex-1 bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1F2DE6] focus:ring-1 focus:ring-[#1F2DE6] transition-all font-sans"
+            className="flex-1 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1F2DE6] focus:ring-1 focus:ring-[#1F2DE6] transition-all font-sans"
           />
           <button
             type="button"
@@ -120,8 +120,8 @@ export const QuickTeamActionsCard: React.FC<QuickTeamActionsCardProps> = ({
         </div>
 
         {feedback && (
-          <div className="mt-2 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-            <CheckCircle2 className="w-3.5 h-3.5" />
+          <div className="mt-2 text-[11px] font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
             <span>{feedback}</span>
           </div>
         )}

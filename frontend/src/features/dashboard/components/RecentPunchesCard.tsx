@@ -16,34 +16,22 @@ interface RecentPunchesCardProps {
   onViewAll?: () => void;
 }
 
-const TIPO_CONFIG: Record<string, { label: string; icon: any; textClass: string; bgClass: string; borderClass: string }> = {
+const TIPO_CONFIG: Record<string, { label: string; icon: any }> = {
   ENTRADA: {
     label: 'Entrada Turno',
     icon: LogIn,
-    textClass: 'text-emerald-700 dark:text-emerald-400',
-    bgClass: 'bg-emerald-50 dark:bg-emerald-950/40',
-    borderClass: 'border-emerald-200 dark:border-emerald-800/60',
   },
   SAIDA_INTERVALO: {
     label: 'Saída Intervalo',
     icon: Coffee,
-    textClass: 'text-amber-700 dark:text-amber-400',
-    bgClass: 'bg-amber-50 dark:bg-amber-950/40',
-    borderClass: 'border-amber-200 dark:border-amber-800/60',
   },
   RETORNO_INTERVALO: {
     label: 'Retorno Intervalo',
     icon: Clock,
-    textClass: 'text-[#1F2DE6] dark:text-blue-400',
-    bgClass: 'bg-blue-50 dark:bg-blue-950/40',
-    borderClass: 'border-blue-200 dark:border-blue-800/60',
   },
   SAIDA: {
     label: 'Saída Turno',
     icon: LogOut,
-    textClass: 'text-rose-700 dark:text-rose-400',
-    bgClass: 'bg-rose-50 dark:bg-rose-950/40',
-    borderClass: 'border-rose-200 dark:border-rose-800/60',
   },
 };
 
@@ -76,7 +64,7 @@ export const RecentPunchesCard: React.FC<RecentPunchesCardProps> = ({ punches })
   ];
 
   return (
-    <div className="card-taste rounded-2xl bg-white dark:bg-[#0E1422] p-6 shadow-sm border border-slate-200/90 dark:border-slate-800 flex flex-col justify-between h-[235px] hover:border-[#1F2DE6]/40 transition-all duration-200">
+    <div className="card-taste rounded-2xl bg-white dark:bg-[#111622] p-6 shadow-xs border border-slate-200/90 dark:border-slate-800 flex flex-col justify-between h-[235px]">
       <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800/80">
         <div>
           <h3 className="font-display font-bold text-base text-slate-900 dark:text-white tracking-tight">
@@ -104,7 +92,7 @@ export const RecentPunchesCard: React.FC<RecentPunchesCardProps> = ({ punches })
               className="flex items-center justify-between py-1.5 px-2.5 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors border border-transparent hover:border-slate-200/60 dark:hover:border-slate-700/50"
             >
               <div className="flex items-center gap-2.5">
-                <div className={`p-1.5 rounded-lg border ${config.bgClass} ${config.textClass} ${config.borderClass}`}>
+                <div className="p-1.5 rounded-lg border bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/70">
                   <Icon className="w-3.5 h-3.5" />
                 </div>
                 <div>
@@ -122,7 +110,7 @@ export const RecentPunchesCard: React.FC<RecentPunchesCardProps> = ({ punches })
                   {item.horario}
                 </div>
                 <div className="text-[9px] font-mono text-slate-400 flex items-center justify-end gap-1">
-                  <ShieldCheck className="w-2.5 h-2.5 text-emerald-500" />
+                  <ShieldCheck className="w-2.5 h-2.5 text-slate-400" />
                   <span>NSR #{item.nsr}</span>
                 </div>
               </div>

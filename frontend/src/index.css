@@ -7,44 +7,46 @@
   --font-sans: 'Instrument Sans', 'Plus Jakarta Sans', sans-serif;
   --font-mono: 'DM Mono', monospace;
 
-  /* Paleta Fintech / Telemetria Fiscal (Deal cool-grey-cobalt + Acentos Kairós) */
+  /* Cores de Acento Controladas (Taste Skill: 90-95% neutro, <3% acento) */
   --color-gbsn-orange: #FF4800;
   --color-gbsn-orange-light: #FF671C;
-  --color-gbsn-royal: #1F2DE6;
-  --color-gbsn-indigo: #4A3EE0;
-  --color-gbsn-mint: #10B981;
-  --color-gbsn-rose: #F43F5E;
+  --color-cobalt: #1F2DE6;
+  --color-cobalt-hover: #1622BF;
 }
 
 @layer base {
   :root {
-    --p-bg: #EEF0F3;
+    --p-bg: #F8F9FA;
     --p-surface: #FFFFFF;
     --p-surface-card: #FFFFFF;
-    --p-ink: #0B0C0E;
-    --p-muted: #5D6470;
+    --p-ink: #0F172A;
+    --p-muted: #64748B;
+    --p-border: rgba(226, 232, 240, 0.9);
     --p-accent: #1F2DE6;
     --p-accent-hover: #1622BF;
   }
 
   .dark {
-    --p-bg: #090D15;
-    --p-surface: #0E1422;
-    --p-surface-card: #12192B;
-    --p-ink: #F1F4F9;
-    --p-muted: #8E99A8;
+    --p-bg: #0B0F17;
+    --p-surface: #111622;
+    --p-surface-card: #111622;
+    --p-ink: #F8FAFC;
+    --p-muted: #94A3B8;
+    --p-border: rgba(30, 41, 59, 0.85);
     --p-accent: #3B82F6;
     --p-accent-hover: #60A5FA;
   }
 
   body {
     font-family: var(--font-sans);
+    background-color: var(--p-bg);
+    color: var(--p-ink);
     letter-spacing: -0.011em;
   }
 
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
-    letter-spacing: -0.028em;
+    letter-spacing: -0.026em;
   }
 
   code, pre, .font-mono, .hash-code {
@@ -52,26 +54,24 @@
   }
 }
 
-/* Background com textura técnica de instrumentos suíços e micro-coordenadas */
+/* Background com textura neutra de telemetria sem ruído cromático */
 .bg-mesh-kairos {
   background-color: var(--p-bg);
   background-image: 
-    radial-gradient(at 0% 0%, rgba(31, 45, 230, 0.06) 0px, transparent 50%),
-    radial-gradient(at 100% 0%, rgba(255, 72, 0, 0.04) 0px, transparent 40%),
-    radial-gradient(at 50% 100%, rgba(16, 185, 129, 0.04) 0px, transparent 50%);
+    radial-gradient(at 0% 0%, rgba(31, 45, 230, 0.03) 0px, transparent 40%),
+    radial-gradient(at 100% 100%, rgba(15, 23, 42, 0.02) 0px, transparent 50%);
 }
 
 .dark .bg-mesh-kairos {
   background-color: var(--p-bg);
   background-image: 
-    radial-gradient(at 0% 0%, rgba(31, 45, 230, 0.14) 0px, transparent 45%),
-    radial-gradient(at 100% 0%, rgba(255, 72, 0, 0.08) 0px, transparent 40%),
-    radial-gradient(at 50% 100%, rgba(16, 185, 129, 0.05) 0px, transparent 50%);
+    radial-gradient(at 0% 0%, rgba(59, 130, 246, 0.05) 0px, transparent 40%),
+    radial-gradient(at 100% 100%, rgba(15, 23, 42, 0.3) 0px, transparent 50%);
 }
 
-/* Botões com micro-interações táteis (Regra 5 do Taste Skill) */
+/* Micro-interação tátil de botão */
 .btn-pressable {
-  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.15s ease, background-color 0.15s ease;
+  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
 .btn-pressable:hover {
   transform: translateY(-1px);
@@ -80,10 +80,15 @@
   transform: translateY(1px) scale(0.985);
 }
 
-/* Card hover lift sutil (2px conforme especificação) */
+/* Elevação suave e borda cirúrgica de cartão */
 .card-taste {
+  background-color: var(--p-surface-card);
   transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease;
 }
 .card-taste:hover {
   transform: translateY(-2px);
+  border-color: rgba(31, 45, 230, 0.35);
+}
+.dark .card-taste:hover {
+  border-color: rgba(59, 130, 246, 0.4);
 }
