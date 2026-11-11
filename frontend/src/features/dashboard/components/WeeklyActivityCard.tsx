@@ -50,7 +50,7 @@ export const WeeklyActivityCard: React.FC<WeeklyActivityCardProps> = ({ data }) 
         {/* Legendas harmonizadas */}
         <div className="flex items-center gap-4 text-xs font-medium">
           <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-[#1F2DE6] dark:bg-blue-500" />
+            <span className="w-2.5 h-2.5 rounded-xs bg-[#141CC9] dark:bg-[#3E4BFA]" />
             <span className="text-slate-700 dark:text-slate-200">Realizado</span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -107,10 +107,10 @@ export const WeeklyActivityCard: React.FC<WeeklyActivityCardProps> = ({ data }) 
 
                 {/* Duas barras com contraste tonal elegante */}
                 <div className="flex items-end gap-1.5 h-full w-full justify-center">
-                  {/* Barra Realizada (Cobalt sólido) */}
+                  {/* Barra Realizada (Royal Blue GBSN sólido) */}
                   <div
                     style={{ height: `${hRealizado}%` }}
-                    className="w-3 sm:w-4 rounded-t-xs bg-[#1F2DE6] dark:bg-blue-500 transition-all duration-200 group-hover:brightness-110"
+                    className="w-3 sm:w-4 rounded-t-xs bg-[#141CC9] dark:bg-[#3E4BFA] transition-all duration-200 group-hover:brightness-110"
                   />
                   {/* Barra Prevista (Ardósia estrutural discreta) */}
                   <div

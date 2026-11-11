@@ -9,10 +9,10 @@ interface Slice {
 
 export const JourneyDistributionCard: React.FC = () => {
   const slices: Slice[] = [
-    { label: 'Jornada Regular', percent: 70, color: '#1F2DE6', horas: '122.1h' },
+    { label: 'Jornada Regular', percent: 70, color: '#141CC9', horas: '122.1h' },
     { label: 'Horas Extras', percent: 15, color: '#FF4800', horas: '26.2h' },
-    { label: 'Intervalos CLT', percent: 10, color: '#64748B', horas: '17.4h' },
-    { label: 'Compensado', percent: 5, color: '#94A3B8', horas: '8.8h' },
+    { label: 'Intervalos CLT', percent: 10, color: '#46C655', horas: '17.4h' },
+    { label: 'Compensado', percent: 5, color: '#5646CE', horas: '8.8h' },
   ];
 
   const radius = 38;
