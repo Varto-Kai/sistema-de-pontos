@@ -1,3 +1,4 @@
+import os
 import threading
 
 _sqlite_nsr_lock = threading.RLock()
@@ -616,10 +617,13 @@ class SqlRepPRepository:
                 _sqlite_nsr_lock.release()
         finally:
             if self._conn is not None:
-                try:
-                    self._conn.close()
-                finally:
-                    self._conn = None
+                is_mem = ":memory:" in os.environ.get("DATABASE_URL", "")
+                if not is_mem:
+                    try:
+                        self._conn.close()
+                    except Exception:
+                        pass
+                self._conn = None
         
 
     def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
@@ -674,7 +678,7 @@ class SqlRepPRepository:
             self._has_nsr_lock = True
         if not is_pg:
             try:
-                conn.commit()
+                conn.rollback()
             except Exception:
                 pass
         c = conn.cursor()

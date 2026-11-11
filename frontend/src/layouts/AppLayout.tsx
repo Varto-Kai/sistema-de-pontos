@@ -3,7 +3,6 @@ import { Outlet } from 'react-router-dom';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 import { LgpdConsentModal } from '@/features/auth/components/LgpdConsentModal';
-import { ExecutiveCommandBar } from '@/components/demo/ExecutiveCommandBar';
 
 export const AppLayout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -35,7 +34,6 @@ export const AppLayout: React.FC = () => {
       </footer>
 
       <LgpdConsentModal />
-      <ExecutiveCommandBar />
     </div>
   );
 };
