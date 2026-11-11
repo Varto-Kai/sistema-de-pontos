@@ -1,19 +1,21 @@
-import React from 'react';
-import { ShieldCheck, Clock, FileText, CheckCircle2, LogOut, Users, UploadCloud } from 'lucide-react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import React, { useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  Search,
+  Bell,
+  Menu,
+  LogOut,
+  Wifi,
+  RefreshCw,
+} from 'lucide-react';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useAuthStore } from '@/core/auth/auth-store';
 import { useOfflineQueueStore } from '@/core/store/offline-queue-store';
-import { canAccess, homeFor, ROLE_LABEL } from '@/core/auth/rbac';
+import { ROLE_LABEL } from '@/core/auth/rbac';
 
-const ALL_NAV_ITEMS = [
-  { label: 'Bater Ponto', path: '/', icon: Clock },
-  { label: 'Painel Gestor (PTRP)', path: '/ptrp', icon: CheckCircle2 },
-  { label: 'Espelho de Ponto', path: '/espelho', icon: FileText },
-  { label: 'Auditoria Fiscal', path: '/admin', icon: ShieldCheck },
-  { label: 'Convites & Acessos', path: '/admin/convites', icon: Users },
-  { label: 'Migração Solides', path: '/admin/migracao', icon: UploadCloud },
-];
+interface HeaderProps {
+  onToggleSidebar: () => void;
+}
 
 function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -23,20 +25,48 @@ function initialsOf(name: string): string {
   return (first + last).toUpperCase();
 }
 
-export const Header: React.FC = () => {
+const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = {
+  '/': {
+    title: 'Registro de Ponto',
+    subtitle: 'Coleta livre e irrestrita com certificação digital',
+  },
+  '/espelho': {
+    title: 'Espelho de Ponto',
+    subtitle: 'Demonstrativo oficial de jornada, apuração e saldo',
+  },
+  '/ptrp': {
+    title: 'Painel Gestor (PTRP)',
+    subtitle: 'Monitoramento da equipe, tratamento de exceções e ajustes',
+  },
+  '/admin': {
+    title: 'Auditoria Fiscal',
+    subtitle: 'Conformidade Portaria 671, AFD, AEJ e integridade SHA-256',
+  },
+  '/admin/convites': {
+    title: 'Convites & Acessos',
+    subtitle: 'Provisionamento de administradores e governança IAM',
+  },
+  '/admin/migracao': {
+    title: 'Migração Solides',
+    subtitle: 'Importação e validação de base legada de ponto',
+  },
+};
+
+export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuthStore();
+  const { queue, isSyncing, syncQueue } = useOfflineQueueStore();
+  const [searchQuery, setSearchQuery] = useState('');
 
-  const role = user?.role;
-  const navItems = ALL_NAV_ITEMS.map((item) =>
-    item.path === '/espelho' && role === 'colaborador'
-      ? { ...item, label: 'Minha Folha de Ponto' }
-      : item
-  ).filter((item) => canAccess(role, item.path));
+  const currentPath = location.pathname;
+  const pageMeta = PAGE_TITLES[currentPath] || {
+    title: 'Visão Geral',
+    subtitle: 'Gestão Inteligente de Jornada',
+  };
 
   const displayName = user?.colaborador_nome || user?.email || 'Usuário';
-  const queueLength = useOfflineQueueStore((s) => s.queue.length);
+  const queueLength = queue.length;
 
   const handleLogout = async () => {
     if (queueLength > 0) {
@@ -50,102 +80,106 @@ export const Header: React.FC = () => {
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-white/80 dark:bg-slate-950/80 border-b border-slate-200/80 dark:border-slate-800">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-        <div className="flex items-center gap-6">
-          <Link to={homeFor(role)} className="flex items-center gap-2 group">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#FF4800] to-[#FF671C] flex items-center justify-center text-white font-black text-lg shadow-md shadow-orange-500/20 group-hover:scale-105 transition-transform">
-              K
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-display font-extrabold text-xl tracking-tight text-slate-900 dark:text-white">
-                  Kairós
-                </span>
-              </div>
-              <p className="text-[10px] text-slate-500 font-mono tracking-wider -mt-1 uppercase">
-                Gestão Inteligente de Jornada
-              </p>
-            </div>
-          </Link>
+    <header className="sticky top-0 z-30 w-full bg-white/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-8 py-3.5">
+      <div className="flex items-center justify-between gap-4">
+        {/* Lado Esquerdo: Mobile Hamburger + Título da Página (Estilo BankDash) */}
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            className="p-2 rounded-xl text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 lg:hidden"
+            aria-label="Abrir menu"
+          >
+            <Menu className="w-6 h-6" />
+          </button>
 
-          <nav className="hidden md:flex items-center gap-1">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = location.pathname === item.path;
-              return (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-                    isActive
-                      ? 'bg-slate-100 dark:bg-slate-800 text-[#FF4800] dark:text-orange-400 font-semibold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-900'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
+          <div>
+            <h1 className="font-display font-extrabold text-xl sm:text-2xl tracking-tight text-slate-900 dark:text-white">
+              {pageMeta.title}
+            </h1>
+            <p className="hidden sm:block text-xs text-slate-500 dark:text-slate-400 font-medium">
+              {pageMeta.subtitle}
+            </p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          {user && (
-            <div className="hidden sm:flex items-center gap-2.5 pl-1 pr-3 py-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60">
-              <div className="w-7 h-7 rounded-lg bg-[#141CC9] text-white flex items-center justify-center text-[11px] font-bold font-display">
-                {initialsOf(displayName)}
-              </div>
-              <div className="leading-tight">
-                <div className="text-xs font-semibold text-slate-800 dark:text-slate-100 max-w-[160px] truncate">
-                  {displayName}
-                </div>
-                <div className="text-[10px] font-mono uppercase tracking-wider text-slate-500">
-                  {ROLE_LABEL[user.role]}
-                </div>
-              </div>
+        {/* Lado Direito: Barra de Busca + Ações Rápidas + Perfil */}
+        <div className="flex items-center gap-2 sm:gap-3">
+          {/* Barra de Busca Estilo BankDash (pill arredondado) */}
+          <div className="relative hidden md:block w-48 lg:w-64">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Buscar no Kairós..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-4 py-2 rounded-full text-xs bg-[#F5F7FA] dark:bg-slate-900 text-slate-800 dark:text-slate-200 placeholder-slate-400 border border-transparent focus:border-[#FF4800]/50 focus:bg-white dark:focus:bg-slate-900 focus:outline-hidden transition-all duration-200"
+            />
+          </div>
+
+          {/* Botão de Sincronização / Status Offline */}
+          {queueLength > 0 ? (
+            <button
+              type="button"
+              onClick={() => syncQueue().catch(() => {})}
+              disabled={isSyncing}
+              title={`${queueLength} registro(s) offline pendentes. Clique para sincronizar.`}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 hover:bg-amber-500/20 transition cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline font-mono">{queueLength} pendente(s)</span>
+            </button>
+          ) : (
+            <div
+              title="Dispositivo conectado e sincronizado"
+              className="hidden sm:flex items-center justify-center w-10 h-10 rounded-full bg-[#F5F7FA] dark:bg-slate-900 text-emerald-500 border border-slate-200/50 dark:border-slate-800/60"
+            >
+              <Wifi className="w-4 h-4" />
             </div>
           )}
 
-          <ThemeToggle />
-
+          {/* Botão Circular de Notificações / Alertas */}
           <button
             type="button"
-            onClick={handleLogout}
-            title="Sair da plataforma"
-            aria-label="Sair da plataforma"
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:text-[#E95095] hover:border-[#E95095]/50 transition cursor-pointer"
+            title="Notificações e Avisos"
+            className="relative w-10 h-10 rounded-full bg-[#F5F7FA] dark:bg-slate-900 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-200/50 dark:border-slate-800/60 transition cursor-pointer"
           >
-            <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Sair</span>
+            <Bell className="w-4 h-4" />
+            <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-[#FF4800]" />
           </button>
+
+          {/* Toggle de Tema Claro/Escuro */}
+          <div className="w-10 h-10 rounded-full bg-[#F5F7FA] dark:bg-slate-900 flex items-center justify-center border border-slate-200/50 dark:border-slate-800/60">
+            <ThemeToggle />
+          </div>
+
+          {/* Card do Usuário / Avatar */}
+          {user && (
+            <div className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-full bg-[#F5F7FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80">
+              <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-[#141CC9] to-[#5646CE] text-white flex items-center justify-center text-xs font-bold font-display shadow-xs">
+                {initialsOf(displayName)}
+              </div>
+              <div className="hidden xl:block text-left pr-2 leading-tight">
+                <div className="text-xs font-bold text-slate-900 dark:text-slate-100 max-w-[130px] truncate">
+                  {displayName}
+                </div>
+                <div className="text-[10px] font-mono uppercase text-slate-500 tracking-wider">
+                  {ROLE_LABEL[user.role]}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Sair da plataforma"
+                aria-label="Sair da plataforma"
+                className="p-1.5 rounded-full text-slate-400 hover:text-[#E95095] hover:bg-slate-200/60 dark:hover:bg-slate-800 transition cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
         </div>
       </div>
-
-      {/* Navegação compacta para telas pequenas */}
-      {navItems.length > 1 && (
-        <nav className="md:hidden flex items-center gap-1 px-4 pb-2 overflow-x-auto">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = location.pathname === item.path;
-            return (
-              <Link
-                key={item.path}
-                to={item.path}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap ${
-                  isActive
-                    ? 'bg-slate-100 dark:bg-slate-800 text-[#FF4800]'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
-      )}
     </header>
   );
 };

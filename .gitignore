@@ -25,7 +25,9 @@ skills-lock.json
 .taste-skill/
 .system_generated/
 
-# Sistema Operacional
+# Ferramentas locais e binários
+.tools/
+*.exe
 Thumbs.db
 ehthumbs.db
 Desktop.ini
