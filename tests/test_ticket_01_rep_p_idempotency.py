@@ -105,6 +105,9 @@ def test_concurrent_punches_receive_strictly_consecutive_nsrs(client, auth_heade
     Cenário 1.6 / FR-002: Atribuição de NSR atômica e consecutiva sob concorrência
     """
     import concurrent.futures
+    from reset_ambiente import reset_ambiente
+
+    reset_ambiente()
 
     def registrar_batida(idx):
         return client.post("/api/ponto/registrar", json={
