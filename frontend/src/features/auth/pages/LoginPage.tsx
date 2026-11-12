@@ -102,14 +102,14 @@ export const LoginPage: React.FC = () => {
       <div className="w-full max-w-md">
         {/* Cabeçalho da Marca */}
         <div className="text-center mb-8 space-y-2">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-full border border-sky-500/40 bg-sky-500/10 text-sky-600 dark:text-sky-400 font-display italic font-bold text-2xl shadow-xs mb-1">
+          <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400 font-display font-extrabold text-2xl shadow-xs mb-1">
             K
           </div>
           <h1 className="font-display font-bold text-3xl tracking-tight text-slate-900 dark:text-white">
             Kairós
           </h1>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tracking-widest uppercase">
-            Swiss Chrono-Ledger • REP-P
+          <p className="text-xs text-slate-500 dark:text-slate-400 font-sans font-medium tracking-wide">
+            Gestão Inteligente de Ponto & Jornada
           </p>
         </div>
 

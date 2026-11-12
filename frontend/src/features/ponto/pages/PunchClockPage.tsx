@@ -229,12 +229,12 @@ export const PunchClockPage: React.FC = () => {
               <span id="justificativa-alerta-desc">{avisoAtraso}</span>
             </div>
           )}
-          {/* Data & Horário ao vivo estilo Swiss Chronograph */}
+          {/* Data & Horário ao vivo */}
           <div className="text-center space-y-1">
-            <p className="text-xs font-mono font-semibold uppercase tracking-widest text-slate-400 capitalize">
+            <p className="text-xs font-sans font-medium uppercase tracking-widest text-slate-400 capitalize">
               {time.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
             </p>
-            <div className="font-mono text-6xl sm:text-7xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums my-2">
+            <div className="font-sans text-6xl sm:text-7xl font-extrabold tracking-tight text-slate-900 dark:text-white tabular-nums my-2">
               {time.toLocaleTimeString('pt-BR')}
             </div>
             <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-mono text-emerald-500 bg-emerald-500/10 border border-emerald-500/20">

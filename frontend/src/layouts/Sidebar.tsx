@@ -83,7 +83,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             onClick={onClose}
             className="flex items-center gap-3.5 group"
           >
-            <div className="w-10 h-10 rounded-full border border-sky-500/40 bg-sky-500/10 flex items-center justify-center text-sky-600 dark:text-sky-400 font-display italic font-bold text-xl shadow-xs group-hover:scale-105 transition-transform">
+            <div className="w-10 h-10 rounded-2xl border border-sky-500/30 bg-sky-500/10 flex items-center justify-center text-sky-600 dark:text-sky-400 font-display font-extrabold text-lg shadow-xs group-hover:scale-105 transition-transform">
               K
             </div>
             <div>
@@ -93,8 +93,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
                 </span>
                 <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
               </div>
-              <p className="text-[10px] font-mono tracking-widest text-slate-400 uppercase">
-                Swiss Chrono-Ledger
+              <p className="text-[10px] font-sans font-medium tracking-wide text-slate-400 uppercase">
+                Controle de Ponto Inteligente
               </p>
             </div>
           </Link>

@@ -23,9 +23,9 @@ export const AppLayout: React.FC = () => {
       <footer className="border-t border-slate-200/80 dark:border-[#1E2D44] bg-white/50 dark:bg-[#0D1524]/50 backdrop-blur-xs py-4 text-xs text-slate-500">
         <div className="max-w-7xl mx-auto px-4 sm:px-8 flex flex-col sm:flex-row items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="font-display italic font-semibold text-slate-800 dark:text-slate-200">Kairós</span>
+            <span className="font-display font-bold text-slate-800 dark:text-slate-200">Kairós</span>
             <span>•</span>
-            <span className="font-sans">Swiss Horology & Chrono-Ledger • Portaria MTP nº 671/2021</span>
+            <span className="font-sans">Controle de Ponto Inteligente • Portaria MTP nº 671/2021</span>
           </div>
           <div className="flex items-center gap-3 text-[11px] font-mono text-slate-400">
             <span>© {new Date().getFullYear()} Kairós</span>

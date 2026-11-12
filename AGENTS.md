@@ -31,9 +31,9 @@
 
 ## 2. Identidade Visual de Kairós (Sistema de Ponto & Compliance Fiscal)
 
-- **Conceito:** *Swiss Horology & Chrono-Ledger (Instrumentação de Alta Precisão & Cronógrafo Suíço)* — navegação superior fluida (*Top Dynamic Action Bar* com relógio atômico ao vivo), cartões de alta precisão (`rounded-3xl` / `rounded-2xl`), anéis de progresso cronográficos (Donut SVG), gráficos executivos e suporte nativo a **Modo Claro e Modo Escuro Deep Oceanic Cyan**.
-- **Display / Marca / Acentos:** `Playfair Display` (Google Fonts: 600, 700 itálico e regular — elegância e autoridade institucional)
-- **Interface / Textos / Navegação:** `Instrument Sans` (Google Fonts: 400, 500, 600, 700 — clareza contemporânea, ultra legível e neutra)
+- **Conceito:** *Modern HR & Telemetry SaaS (Padrão de Coesão Tipográfica Inspirado na Plataforma Flit)* — navegação superior fluida (*Top Dynamic Action Bar* com relógio atômico ao vivo), tipografia unificada em **Manrope**, cartões de alta precisão (`rounded-3xl` / `rounded-2xl`), anéis de progresso (Donut SVG), gráficos executivos e suporte nativo a **Modo Claro e Modo Escuro Deep Oceanic Cyan**.
+- **Display / Marca / Acentos:** `Manrope` (Google Fonts: 600, 700, 800 — geometria limpa, peso sólido e autoridade moderna)
+- **Interface / Textos / Navegação:** `Manrope` (Google Fonts: 400, 500, 600 — coesão absoluta, alta legibilidade e números tabulares precisos)
 - **Registros Fiscais / NSR / NTP / Hashes SHA-256:** `Fira Code` (Google Fonts: 400, 500, 600 — números tabulares e precisão técnica cirúrgica)
 - **Paleta Dominante (Deep Oceanic Cyan):**
   - **Acento Primário:** Nordic Cyan (`#0284C7` / `#38BDF8` / `#0EA5E9`)

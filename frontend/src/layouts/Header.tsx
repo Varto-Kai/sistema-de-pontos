@@ -101,14 +101,14 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
     <header className="sticky top-0 z-40 w-full bg-white/95 dark:bg-[#0D1524]/95 backdrop-blur-md border-b border-slate-200/90 dark:border-[#1E2D44] px-4 lg:px-8 py-3 transition-colors duration-200">
       <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
         
-        {/* Marca Suíça & Logo */}
+        {/* Marca & Logo Padronizada */}
         <div className="flex items-center gap-6">
           <Link
             to={homeFor(role)}
             className="flex items-center gap-3 group shrink-0"
-            title="Kairós — REP-P Swiss Horology & Chrono-Ledger"
+            title="Kairós — REP-P & Controle de Ponto"
           >
-            <div className="w-10 h-10 rounded-full border border-sky-500/40 bg-sky-500/10 flex items-center justify-center font-display italic font-bold text-sky-600 dark:text-sky-400 text-xl shadow-xs group-hover:scale-105 transition-transform">
+            <div className="w-10 h-10 rounded-2xl border border-sky-500/30 bg-sky-500/10 flex items-center justify-center font-display font-extrabold text-sky-600 dark:text-sky-400 text-lg shadow-xs group-hover:scale-105 transition-transform">
               K
             </div>
             <div>
@@ -118,8 +118,8 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
                 </span>
                 <span className="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
               </div>
-              <p className="text-[10px] font-mono tracking-widest text-slate-400 uppercase">
-                Swiss Chrono-Ledger
+              <p className="text-[10px] font-sans font-medium tracking-wide text-slate-400 uppercase">
+                Controle de Ponto Inteligente
               </p>
             </div>
           </Link>
