@@ -5,6 +5,7 @@ import { useAuthStore, loadOfflineCredential } from '@/core/auth/auth-store';
 import { apiClient, ApiError } from '@/core/api/client';
 import { getOrCreateDeviceId } from '@/core/offline/device-id';
 import { openSecret, canonicalOfflineMessage, signOfflineMessage } from '@/core/offline/offline-crypto';
+import { useLiveClock } from '@/core/hooks/useLiveClock';
 
 /**
  * Tela de Bater Ponto Minimalista (Spec 005 — RF-001..RF-006 & TASK-044/TASK-045).
@@ -15,7 +16,7 @@ import { openSecret, canonicalOfflineMessage, signOfflineMessage } from '@/core/
 export const PunchClockPage: React.FC = () => {
   const user = useAuthStore((s) => s.user);
   const provisionOfflineCredential = useAuthStore((s) => s.provisionOfflineCredential);
-  const [time, setTime] = useState(new Date());
+  const { time } = useLiveClock();
   const [senha, setSenha] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -42,11 +43,6 @@ export const PunchClockPage: React.FC = () => {
       })
       .catch(() => {});
   }, [user?.colaborador_id]);
-
-  useEffect(() => {
-    const timer = setInterval(() => setTime(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   useEffect(() => {
     if (!feedback) return;

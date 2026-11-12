@@ -1,17 +1,10 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import {
-  Clock,
-  LayoutDashboard,
-  FileText,
-  ShieldCheck,
-  Users,
-  UploadCloud,
-  X,
-} from 'lucide-react';
+import { X } from 'lucide-react';
 import { useAuthStore } from '@/core/auth/auth-store';
-import { canAccess, homeFor } from '@/core/auth/rbac';
 import { useOfflineQueueStore } from '@/core/store/offline-queue-store';
+import { homeFor } from '@/core/auth/rbac';
+import { getResolvedNavItems } from '@/layouts/navigation';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -24,40 +17,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const role = user?.role;
   const offlineCount = useOfflineQueueStore((s) => s.queue.length);
 
-  const navItems = [
-    {
-      label: 'Bater Ponto',
-      path: '/',
-      icon: Clock,
-      badge: offlineCount > 0 ? `${offlineCount} offline` : undefined,
-      badgeColor: 'bg-amber-500 text-white',
-    },
-    {
-      label: role === 'colaborador' ? 'Minha Folha de Ponto' : 'Espelho de Ponto',
-      path: '/espelho',
-      icon: FileText,
-    },
-    {
-      label: 'Painel Gestor (PTRP)',
-      path: '/ptrp',
-      icon: LayoutDashboard,
-    },
-    {
-      label: 'Auditoria & Fiscal',
-      path: '/admin',
-      icon: ShieldCheck,
-    },
-    {
-      label: 'Convites & Acessos',
-      path: '/admin/convites',
-      icon: Users,
-    },
-    {
-      label: 'Migração Solides',
-      path: '/admin/migracao',
-      icon: UploadCloud,
-    },
-  ].filter((item) => canAccess(role, item.path));
+  const navItems = getResolvedNavItems(role, offlineCount, 'full');
 
   return (
     <>

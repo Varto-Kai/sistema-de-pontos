@@ -12,6 +12,16 @@ from reset_ambiente import reset_ambiente
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_test_db():
-    """Garante a inicialização do schema e estado inicial limpo no início da suíte de testes."""
+    """Garante a inicialização do schema e estado inicial limpo no início e término da suíte de testes."""
     init_db()
+    reset_ambiente()
+    yield
+    reset_ambiente()
+
+
+@pytest.fixture
+def clean_environment():
+    """Garante isolamento hermético com setup e teardown limpo para testes com mutação de estado sensível."""
+    reset_ambiente()
+    yield
     reset_ambiente()

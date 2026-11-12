@@ -1,4 +1,3 @@
-import os
 import threading
 
 _sqlite_nsr_lock = threading.RLock()
@@ -617,12 +616,10 @@ class SqlRepPRepository:
                 _sqlite_nsr_lock.release()
         finally:
             if self._conn is not None:
-                is_mem = ":memory:" in os.environ.get("DATABASE_URL", "")
-                if not is_mem:
-                    try:
-                        self._conn.close()
-                    except Exception:
-                        pass
+                try:
+                    self._conn.close()
+                except Exception:
+                    pass
                 self._conn = None
         
 

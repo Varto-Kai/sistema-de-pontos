@@ -1,12 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import {
-  Clock,
-  LayoutDashboard,
-  FileText,
-  ShieldCheck,
-  Users,
-  UploadCloud,
   LogOut,
   Wifi,
   RefreshCw,
@@ -15,7 +9,9 @@ import {
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useAuthStore } from '@/core/auth/auth-store';
 import { useOfflineQueueStore } from '@/core/store/offline-queue-store';
-import { canAccess, homeFor, ROLE_LABEL } from '@/core/auth/rbac';
+import { homeFor, ROLE_LABEL } from '@/core/auth/rbac';
+import { useLiveClock } from '@/core/hooks/useLiveClock';
+import { getResolvedNavItems } from '@/layouts/navigation';
 
 interface HeaderProps {
   onToggleSidebar: () => void;
@@ -34,57 +30,14 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
   const navigate = useNavigate();
   const { user, logout } = useAuthStore();
   const { queue, isSyncing, syncQueue } = useOfflineQueueStore();
-  const [liveClock, setLiveClock] = useState('');
+  const { formattedTime: liveClock } = useLiveClock();
 
   const role = user?.role;
   const currentPath = location.pathname;
   const displayName = user?.colaborador_nome || user?.email || 'Usuário';
   const queueLength = queue.length;
 
-  // Relógio de precisão estilo cronômetro suíço
-  useEffect(() => {
-    const updateClock = () => {
-      const now = new Date();
-      setLiveClock(now.toLocaleTimeString('pt-BR', { hour12: false }));
-    };
-    updateClock();
-    const timer = setInterval(updateClock, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const navItems = [
-    {
-      label: 'Bater Ponto',
-      path: '/',
-      icon: Clock,
-      badge: queueLength > 0 ? `${queueLength}` : undefined,
-    },
-    {
-      label: role === 'colaborador' ? 'Meu Espelho' : 'Espelho de Ponto',
-      path: '/espelho',
-      icon: FileText,
-    },
-    {
-      label: 'Painel Gestor (PTRP)',
-      path: '/ptrp',
-      icon: LayoutDashboard,
-    },
-    {
-      label: 'Auditoria Fiscal',
-      path: '/admin',
-      icon: ShieldCheck,
-    },
-    {
-      label: 'Convites',
-      path: '/admin/convites',
-      icon: Users,
-    },
-    {
-      label: 'Migração',
-      path: '/admin/migracao',
-      icon: UploadCloud,
-    },
-  ].filter((item) => canAccess(role, item.path));
+  const navItems = getResolvedNavItems(role, queueLength, 'compact');
 
   const handleLogout = async () => {
     if (queueLength > 0) {
