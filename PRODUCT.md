@@ -47,10 +47,15 @@ Diferente de sistemas legados ou plataformas genéricas de RH, o Kairós impleme
 
 ## Brand Commitments
 
-- **Identidade:** Kairós (Tempo oportuno / Modern HR SaaS & Cryptographic Ledger).
-- **Diretriz de Design & UX:** Interface profissional anti-"AI slop", inspirada em cronógrafos de alta precisão e painéis executivos.
-- **Tipografia:** `Syne` (display/títulos), `Plus Jakarta Sans` / `Chivo` (interface/telemetria) e `DM Mono` (registros fiscais, NSR e hashes).
-- **Temas:** Suporte nativo e fluido a Modo Claro e Modo Escuro.
+- **Identidade:** Kairós (Tempo oportuno / Modern HR & Telemetry SaaS inspirado na plataforma Flit).
+- **Diretriz de Design & UX:** Interface profissional anti-"AI slop", navegação superior fluida (Top Dynamic Action Bar com relógio atômico ao vivo), cartões de alta precisão (`rounded-3xl` / `rounded-2xl`), anéis de progresso (Donut SVG) e gráficos executivos.
+- **Tipografia:** `Manrope` (Display, Marca, Interface e Navegação — pesos 400 a 800) e `Fira Code` (Registros Fiscais, NSR, NTP e Hashes SHA-256).
+- **Paleta Dominante (Deep Oceanic Cyan):**
+  - **Acento Primário:** Nordic Cyan (`#0284C7` / `#38BDF8` / `#0EA5E9`)
+  - **Bases & Superfícies:** Deep Oceanic Midnight (`#0A101D`) / Canvas Claro (`#F8FAFC`) / Cards (`#FFFFFF` no claro, `#0D1524` e `#131E33` no escuro)
+  - **Bordas & Estrutura:** Oceanic Border (`#1E2D44`) / Slate 200 (`#E2E8F0`)
+  - **Semântica:** Soft Emerald (`#10B981`), Amber Muted (`#F59E0B`), Rose (`#F43F5E`)
+- **Temas:** Suporte nativo e fluido a Modo Claro e Modo Escuro Deep Oceanic Cyan.
 
 ## Evidence on Hand
 
