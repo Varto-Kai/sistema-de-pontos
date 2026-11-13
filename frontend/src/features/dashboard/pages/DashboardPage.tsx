@@ -103,41 +103,41 @@ interface AjusteItem {
 const weeklyChartConfig = {
   realizado: {
     label: 'Horas Realizadas',
-    color: 'hsl(var(--chart-1))',
+    color: 'var(--chart-1)',
   },
   previsto: {
     label: 'Horas Previstas',
-    color: 'hsl(var(--chart-2))',
+    color: 'var(--chart-2)',
   },
 } satisfies ChartConfig;
 
 const trendChartConfig = {
   positivo: {
     label: 'Crédito (+h)',
-    color: 'hsl(var(--chart-1))',
+    color: 'var(--chart-1)',
   },
   negativo: {
     label: 'Débito (-h)',
-    color: 'hsl(var(--chart-3))',
+    color: 'var(--chart-3)',
   },
 } satisfies ChartConfig;
 
 const shiftChartConfig = {
   comercial: {
     label: 'Comercial 8h (CLT)',
-    color: 'hsl(var(--chart-1))',
+    color: 'var(--chart-1)',
   },
   plantao: {
     label: 'Plantão 12x36',
-    color: 'hsl(var(--chart-2))',
+    color: 'var(--chart-2)',
   },
   flexivel: {
     label: 'Flexível 6h',
-    color: 'hsl(var(--chart-3))',
+    color: 'var(--chart-3)',
   },
   noturno: {
     label: 'Noturno CLT',
-    color: 'hsl(var(--chart-4))',
+    color: 'var(--chart-4)',
   },
 } satisfies ChartConfig;
 
@@ -162,10 +162,10 @@ const fallbackTrendData = [
 ];
 
 const fallbackShiftData = [
-  { turno: 'Comercial 8h (CLT)', colaboradores: 32, fill: 'hsl(var(--chart-1))' },
-  { turno: 'Plantão 12x36', colaboradores: 12, fill: 'hsl(var(--chart-2))' },
-  { turno: 'Flexível 6h', colaboradores: 8, fill: 'hsl(var(--chart-3))' },
-  { turno: 'Noturno CLT', colaboradores: 6, fill: 'hsl(var(--chart-4))' },
+  { turno: 'Comercial 8h (CLT)', colaboradores: 32, fill: 'var(--chart-1)' },
+  { turno: 'Plantão 12x36', colaboradores: 12, fill: 'var(--chart-2)' },
+  { turno: 'Flexível 6h', colaboradores: 8, fill: 'var(--chart-3)' },
+  { turno: 'Noturno CLT', colaboradores: 6, fill: 'var(--chart-4)' },
 ];
 
 const fallbackRecentPunches = [

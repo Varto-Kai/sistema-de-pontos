@@ -50,11 +50,11 @@
   --sidebar-ring: hsl(221.2 83.2% 53.3%);
 
   /* Chart colors - official blue theme */
-  --chart-1: hsl(221.2 83.2% 53.3%);
-  --chart-2: hsl(212 95% 68%);
-  --chart-3: hsl(216 92% 60%);
-  --chart-4: hsl(199 89% 48%);
-  --chart-5: hsl(224 76% 48%);
+  --chart-1: #2563eb;
+  --chart-2: #38bdf8;
+  --chart-3: #6366f1;
+  --chart-4: #0ea5e9;
+  --chart-5: #1d4ed8;
 
   /* Legacy variables compatibility */
   --p-bg: var(--background);
@@ -106,11 +106,11 @@
   --sidebar-border: hsl(240 3.7% 15.9%);
   --sidebar-ring: hsl(217.2 91.2% 59.8%);
 
-  --chart-1: hsl(217.2 91.2% 59.8%);
-  --chart-2: hsl(213 94% 68%);
-  --chart-3: hsl(216 92% 60%);
-  --chart-4: hsl(199 89% 48%);
-  --chart-5: hsl(224 76% 48%);
+  --chart-1: #3b82f6;
+  --chart-2: #60a5fa;
+  --chart-3: #818cf8;
+  --chart-4: #38bdf8;
+  --chart-5: #1d4ed8;
 
   /* Legacy variables compatibility */
   --p-bg: var(--background);
