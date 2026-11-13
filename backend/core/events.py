@@ -85,6 +85,10 @@ class EventStorePort(Protocol):
         """
         ...
 
+    def load_stream(self, stream_id: str) -> tuple[List[DomainEvent], int]:
+        """Carrega todos os eventos da stream e retorna (eventos, versao_atual)."""
+        ...
+
 
 @runtime_checkable
 class SnapshotStorePort(Protocol):
@@ -169,6 +173,10 @@ class AggregateRoot:
 
         self._uncommitted_events.clear()
 
+    def load_from_history(self, events: Sequence[DomainEvent]) -> None:
+        """Alias para `hydrate(events)` seguindo convenção alternativa de Event Sourcing."""
+        self.hydrate(events)
+
     def restore_from_snapshot(self, snapshot: AggregateSnapshot) -> None:
         """
         Restaura atributos de estado interno a partir do snapshot.
@@ -190,3 +198,7 @@ class AggregateRoot:
     def clear_uncommitted_events(self) -> None:
         """Limpa a lista de eventos pendentes após persistência bem-sucedida."""
         self._uncommitted_events.clear()
+
+    def mark_changes_as_committed(self) -> None:
+        """Alias para `clear_uncommitted_events()` compatível com convenção DDD clássica."""
+        self.clear_uncommitted_events()

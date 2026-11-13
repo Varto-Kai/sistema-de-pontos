@@ -285,6 +285,23 @@ def init_db():
             pass
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_colaboradores_email ON colaboradores(email);")
 
+    # Migração idempotente para gênero e regra dominical em colaboradores (TASK-085 / Art. 386 CLT)
+    for col_name, col_type in [("genero", "VARCHAR(1)"), ("regra_escala_dominical", "TEXT DEFAULT 'AUTO'")]:
+        try:
+            if IS_POSTGRES:
+                cursor.execute(f"ALTER TABLE colaboradores ADD COLUMN IF NOT EXISTS {col_name} {col_type};")
+            else:
+                cursor.execute(f"SELECT {col_name} FROM colaboradores LIMIT 1;")
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            try:
+                cursor.execute(f"ALTER TABLE colaboradores ADD COLUMN {col_name} {col_type};")
+            except Exception:
+                pass
+
     # Tabela de Usuários e Credenciais (RBAC & Autenticação)
     cursor.execute(f"""
     CREATE TABLE IF NOT EXISTS usuarios (
@@ -485,6 +502,81 @@ def init_db():
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_lotes_convite_status ON lotes_convite(status, criado_em);")
 
     # ---------------------------------------------------------
+    # Tabelas de Escalas e Revezamento Operacional (TASK-085 / ADR-006)
+    # ---------------------------------------------------------
+    # 1. Cadastro Administrativo Estático de Turnos
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS turnos_trabalho (
+        id {pk_type},
+        empresa_id INTEGER NOT NULL,
+        nome TEXT NOT NULL,
+        horario_inicio TEXT NOT NULL,
+        horario_fim TEXT NOT NULL,
+        duracao_minutos INTEGER NOT NULL DEFAULT 480,
+        intervalo_minutos INTEGER NOT NULL DEFAULT 60,
+        quorum_minimo INTEGER NOT NULL DEFAULT 4,
+        cor_identificadora TEXT DEFAULT '#0284C7',
+        ativo INTEGER NOT NULL DEFAULT 1,
+        FOREIGN KEY(empresa_id) REFERENCES empresas(id) ON DELETE CASCADE
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_turnos_empresa_ativo ON turnos_trabalho(empresa_id, ativo);")
+
+    # 2. Projeção de Leitura CQRS: Solicitações de Escala
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS solicitacoes_escala (
+        id {pk_type},
+        colaborador_id INTEGER NOT NULL,
+        tipo_solicitacao TEXT NOT NULL CHECK(tipo_solicitacao IN (
+            'FOLGA_DOMINGO', 'TROCA_TURNO', 'COBERTURA_EMERGENCIAL', 'FOLGA_COMPENSATORIA', 'FOLGA', 'PERMUTA', 'DISPENSA'
+        )),
+        data_solicitada TEXT NOT NULL,
+        turno_solicitado_id INTEGER NOT NULL,
+        motivo TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'PENDENTE' CHECK(status IN ('PENDENTE', 'APROVADO', 'RECUSADO', 'CANCELADO')),
+        substituto_id INTEGER NULL,
+        data_folga_compensatoria TEXT NULL,
+        stream_version INTEGER NOT NULL DEFAULT 1,
+        aprovado_por_usuario_id INTEGER NULL,
+        aprovado_em TEXT NULL,
+        justificativa_decisao TEXT NULL,
+        criado_em TEXT NOT NULL,
+        FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id) ON DELETE CASCADE,
+        FOREIGN KEY(substituto_id) REFERENCES colaboradores(id) ON DELETE SET NULL,
+        FOREIGN KEY(turno_solicitado_id) REFERENCES turnos_trabalho(id) ON DELETE RESTRICT,
+        FOREIGN KEY(aprovado_por_usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_solicitacoes_status ON solicitacoes_escala(status, data_solicitada);")
+
+    # 3. Projeção de Leitura CQRS: Escalas Planejadas Diárias
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS escalas_planejadas (
+        id {pk_type},
+        colaborador_id INTEGER NOT NULL,
+        turno_id INTEGER NOT NULL,
+        data TEXT NOT NULL,
+        inicio_previsto TEXT NOT NULL,
+        fim_previsto TEXT NOT NULL,
+        tipo_dia TEXT NOT NULL CHECK(tipo_dia IN (
+            'TRABALHO', 'DSR_DOMINGO', 'FOLGA_COMPENSATORIA', 'FOLGA_SABADO_COMPENSADA', 'FERIADO', 'FOLGA_CONCEDIDA', 'FOLGA_SEMANAL', 'FOLGA_DOMINICAL'
+        )),
+        origem_escala TEXT NOT NULL DEFAULT 'GRADE_REGULAR',
+        solicitacao_origem_id INTEGER NULL,
+        stream_version INTEGER NOT NULL DEFAULT 1,
+        publicada INTEGER NOT NULL DEFAULT 1,
+        atualizado_em TEXT NOT NULL,
+        FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id) ON DELETE CASCADE,
+        FOREIGN KEY(turno_id) REFERENCES turnos_trabalho(id) ON DELETE RESTRICT,
+        FOREIGN KEY(solicitacao_origem_id) REFERENCES solicitacoes_escala(id) ON DELETE SET NULL,
+        CONSTRAINT uq_escala_colab_data UNIQUE (colaborador_id, data)
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_escalas_data_turno ON escalas_planejadas(data, turno_id);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_escalas_colab_data ON escalas_planejadas(colaborador_id, data);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_escalas_solicitacao_origem ON escalas_planejadas(solicitacao_origem_id);")
+
+    # ---------------------------------------------------------
     # Tabelas Canônicas de Event Sourcing & CQRS (ADR-006 / TASK-084)
     # ---------------------------------------------------------
     json_type = "JSONB" if IS_POSTGRES else "TEXT"
@@ -584,6 +676,22 @@ def init_db():
             (1, 'FALTAS', '302', 'Faltas Injustificadas'),
             (1, 'BANCO_HORAS', '400', 'Crédito/Débito em Banco de Horas')
             """)
+
+        # Inserir turnos operacionais padrão caso a tabela esteja vazia (TASK-085)
+        cursor.execute("SELECT COUNT(*) as count FROM turnos_trabalho")
+        if cursor.fetchone()["count"] == 0:
+            cursor.execute("""
+            INSERT INTO turnos_trabalho (empresa_id, nome, horario_inicio, horario_fim, duracao_minutos, intervalo_minutos, quorum_minimo, cor_identificadora, ativo)
+            VALUES 
+            (1, 'Manhã', '07:00', '15:20', 480, 60, 4, '#0284C7', 1),
+            (1, 'Tarde', '15:00', '23:20', 480, 60, 4, '#38BDF8', 1),
+            (1, 'Noite / Madrugada', '23:00', '07:00', 480, 60, 2, '#0EA5E9', 1)
+            """)
+
+        # Atualizar gênero para massa de teste inicial (Art. 386 CLT)
+        cursor.execute("UPDATE colaboradores SET genero = 'M' WHERE id = 1 AND genero IS NULL")
+        cursor.execute("UPDATE colaboradores SET genero = 'F' WHERE id = 2 AND genero IS NULL")
+        cursor.execute("UPDATE colaboradores SET genero = 'M' WHERE id = 3 AND genero IS NULL")
 
     conn.commit()
     conn.close()

@@ -10,7 +10,7 @@ Implementa os contratos `typing.Protocol` definidos em `backend/core/ports.py`
 utilizando a engine SQLAlchemy / PostgreSQL 16 (`backend/database.py`).
 """
 from datetime import datetime, timezone
-from typing import Optional, List
+from typing import Optional, List, Any
 from ..database import get_connection
 
 
@@ -799,6 +799,45 @@ class SqlRepPRepository:
             return [dict(r) for r in c.fetchall()]
         finally:
             conn.close()
+
+    def verificar_folga_compensatoria(self, colaborador_id: int, data_iso: str) -> bool:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("""
+            SELECT 1 FROM escalas_planejadas
+            WHERE colaborador_id = ? AND data = ? AND tipo_dia = 'FOLGA_COMPENSATORIA'
+            """, (colaborador_id, data_iso))
+            return c.fetchone() is not None
+        except Exception:
+            return False
+        finally:
+            conn.close()
+
+    def registrar_invalidacao_folga(self, colaborador_id: int, data_iso: str, novo_nsr: int) -> None:
+        try:
+            from .sql_event_store import SqlEventStoreRepository
+            from ..domains.escalas import EscalaColaboradorAggregate
+            es_repo = SqlEventStoreRepository()
+            stream_id = f"escala-{colaborador_id}"
+            events, current_ver = es_repo.load_stream(stream_id)
+            agg = EscalaColaboradorAggregate(colaborador_id=colaborador_id)
+            if events:
+                agg.load_from_history(events)
+            agg.invalidar_folga_por_comparecimento(
+                data=data_iso,
+                nsr=novo_nsr,
+                metadata={"origem": "rep_p_punch"}
+            )
+            uncommitted = agg.get_uncommitted_events()
+            if uncommitted:
+                es_repo.append_to_stream(stream_id, uncommitted, expected_version=current_ver)
+                agg.mark_changes_as_committed()
+                proj_repo = SqlEscalasProjectionRepository()
+                for evt in uncommitted:
+                    proj_repo.projetar_evento_escala(evt)
+        except Exception:
+            pass
 
     def inserir_credencial_offline(self, credencial: dict) -> None:
         conn = self._get_conn()
@@ -1614,5 +1653,308 @@ class SqlMigracaoRepository:
             raise
         finally:
             conn.close()
+
+
+class SqlEscalasProjectionRepository:
+    """
+    Implementação SQL concreta de `EscalasProjectionPort` (TASK-085 / ADR-006).
+    Gerencia as projeções de leitura CQRS (`escalas_planejadas`, `solicitacoes_escala`)
+    e o cadastro estático de `turnos_trabalho`.
+    """
+
+    def __init__(self, conn=None):
+        self._conn = conn
+
+    def _acquire_conn(self):
+        if self._conn is not None:
+            return self._conn, False
+        return get_connection(), True
+
+    def obter_turnos(self, empresa_id: Optional[int] = None) -> List[dict]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            if empresa_id is not None:
+                c.execute(
+                    "SELECT * FROM turnos_trabalho WHERE empresa_id = ? AND ativo = 1 ORDER BY horario_inicio",
+                    (empresa_id,)
+                )
+            else:
+                c.execute(
+                    "SELECT * FROM turnos_trabalho WHERE ativo = 1 ORDER BY horario_inicio"
+                )
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            if should_close:
+                conn.close()
+
+    def obter_turno_por_id(self, turno_id: int) -> Optional[dict]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT * FROM turnos_trabalho WHERE id = ?", (turno_id,))
+            row = c.fetchone()
+            return dict(row) if row else None
+        finally:
+            if should_close:
+                conn.close()
+
+    def salvar_turno(self, turno_data: dict) -> int:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            if turno_data.get("id"):
+                c.execute("""
+                    UPDATE turnos_trabalho SET
+                        nome = ?, horario_inicio = ?, horario_fim = ?, duracao_minutos = ?,
+                        intervalo_minutos = ?, quorum_minimo = ?, cor_identificadora = ?, ativo = ?
+                    WHERE id = ?
+                """, (
+                    turno_data["nome"], turno_data["horario_inicio"], turno_data["horario_fim"],
+                    turno_data.get("duracao_minutos", 480), turno_data.get("intervalo_minutos", 60),
+                    turno_data.get("quorum_minimo", 4), turno_data.get("cor_identificadora", "#0284C7"),
+                    turno_data.get("ativo", 1), turno_data["id"]
+                ))
+                conn.commit()
+                return turno_data["id"]
+            else:
+                c.execute("""
+                    INSERT INTO turnos_trabalho (
+                        empresa_id, nome, horario_inicio, horario_fim, duracao_minutos,
+                        intervalo_minutos, quorum_minimo, cor_identificadora, ativo
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    turno_data["empresa_id"], turno_data["nome"], turno_data["horario_inicio"],
+                    turno_data["horario_fim"], turno_data.get("duracao_minutos", 480),
+                    turno_data.get("intervalo_minutos", 60), turno_data.get("quorum_minimo", 4),
+                    turno_data.get("cor_identificadora", "#0284C7"), turno_data.get("ativo", 1)
+                ))
+                conn.commit()
+                return int(c.lastrowid or 0)
+        finally:
+            if should_close:
+                conn.close()
+
+    def obter_grade_mes(
+        self, mes_ano: str, empresa_id: Optional[int] = None, turno_id: Optional[int] = None
+    ) -> List[dict]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            prefixo = f"{mes_ano}%"
+            query = """
+                SELECT e.*, c.nome as colaborador_nome, c.matricula, c.departamento,
+                       t.nome as turno_nome, t.horario_inicio, t.horario_fim,
+                       t.quorum_minimo, t.cor_identificadora
+                FROM escalas_planejadas e
+                JOIN colaboradores c ON c.id = e.colaborador_id
+                JOIN turnos_trabalho t ON t.id = e.turno_id
+                WHERE e.data LIKE ?
+            """
+            params: list[Any] = [prefixo]
+            if empresa_id is not None:
+                query += " AND c.empresa_id = ?"
+                params.append(empresa_id)
+            if turno_id is not None:
+                query += " AND e.turno_id = ?"
+                params.append(turno_id)
+            query += " ORDER BY e.data, t.horario_inicio"
+            c.execute(query, tuple(params))
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            if should_close:
+                conn.close()
+
+    def obter_escalas_colaborador(
+        self, colaborador_id: int, data_inicio: str, data_fim: str
+    ) -> List[dict]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("""
+                SELECT e.*, t.nome as turno_nome, t.horario_inicio, t.horario_fim, t.quorum_minimo
+                FROM escalas_planejadas e
+                JOIN turnos_trabalho t ON t.id = e.turno_id
+                WHERE e.colaborador_id = ? AND e.data >= ? AND e.data <= ?
+                ORDER BY e.data
+            """, (colaborador_id, data_inicio, data_fim))
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            if should_close:
+                conn.close()
+
+    def obter_solicitacoes(
+        self, empresa_id: int, status: Optional[str] = None, colaborador_id: Optional[int] = None
+    ) -> List[dict]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            query = """
+                SELECT s.*, c.nome as colaborador_nome, c.matricula, c.departamento,
+                       t.nome as turno_nome, t.horario_inicio, t.horario_fim,
+                       sub.nome as substituto_nome
+                FROM solicitacoes_escala s
+                JOIN colaboradores c ON c.id = s.colaborador_id
+                JOIN turnos_trabalho t ON t.id = s.turno_solicitado_id
+                LEFT JOIN colaboradores sub ON sub.id = s.substituto_id
+                WHERE c.empresa_id = ?
+            """
+            params: list = [empresa_id]
+            if status:
+                query += " AND s.status = ?"
+                params.append(status)
+            if colaborador_id:
+                query += " AND s.colaborador_id = ?"
+                params.append(colaborador_id)
+            query += " ORDER BY s.data_solicitada DESC, s.id DESC"
+            c.execute(query, tuple(params))
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            if should_close:
+                conn.close()
+
+    def obter_solicitacao_por_id(self, solicitacao_id: int) -> Optional[dict]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("""
+                SELECT s.*, c.nome as colaborador_nome, c.empresa_id,
+                       t.nome as turno_nome, t.horario_inicio, t.horario_fim
+                FROM solicitacoes_escala s
+                JOIN colaboradores c ON c.id = s.colaborador_id
+                JOIN turnos_trabalho t ON t.id = s.turno_solicitado_id
+                WHERE s.id = ?
+            """, (solicitacao_id,))
+            row = c.fetchone()
+            return dict(row) if row else None
+        finally:
+            if should_close:
+                conn.close()
+
+    def projetar_evento_escala(self, event_type: Any, payload: Optional[dict] = None, version: int = 1) -> None:
+        if hasattr(event_type, "event_type") and hasattr(event_type, "payload"):
+            actual_payload = event_type.payload
+            actual_version = getattr(event_type, "version", 1)
+            actual_type = event_type.event_type
+        else:
+            actual_type = str(event_type)
+            actual_payload = payload or {}
+            actual_version = version
+
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            now_iso = datetime.now().isoformat()
+            if actual_type == "SolicitacaoEscalaSubmetida":
+                solic_id_raw = actual_payload.get("solicitacao_id")
+                solic_id = int(solic_id_raw) if str(solic_id_raw).isdigit() else None
+                if solic_id:
+                    c.execute("""
+                        INSERT INTO solicitacoes_escala (
+                            id, colaborador_id, tipo_solicitacao, data_solicitada, turno_solicitado_id,
+                            motivo, status, stream_version, criado_em
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, (
+                        solic_id, actual_payload["colaborador_id"], actual_payload["tipo_solicitacao"],
+                        actual_payload["data_solicitada"], actual_payload["turno_solicitado_id"],
+                        actual_payload["motivo"], actual_payload.get("status", "PENDENTE"), actual_version, now_iso
+                    ))
+                else:
+                    c.execute("""
+                        INSERT INTO solicitacoes_escala (
+                            colaborador_id, tipo_solicitacao, data_solicitada, turno_solicitado_id,
+                            motivo, status, stream_version, criado_em
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """, (
+                        actual_payload["colaborador_id"], actual_payload["tipo_solicitacao"],
+                        actual_payload["data_solicitada"], actual_payload["turno_solicitado_id"],
+                        actual_payload["motivo"], actual_payload.get("status", "PENDENTE"), actual_version, now_iso
+                    ))
+                conn.commit()
+
+            elif actual_type == "SolicitacaoEscalaHomologada":
+                solic_id = int(actual_payload["solicitacao_id"])
+                c.execute("""
+                    UPDATE solicitacoes_escala SET
+                        status = 'APROVADO',
+                        substituto_id = ?,
+                        data_folga_compensatoria = ?,
+                        aprovado_por_usuario_id = ?,
+                        aprovado_em = ?,
+                        justificativa_decisao = ?,
+                        stream_version = ?
+                    WHERE id = ?
+                """, (
+                    actual_payload.get("substituto_id"),
+                    actual_payload.get("data_folga_compensatoria"),
+                    actual_payload.get("aprovado_por_usuario_id"),
+                    actual_payload.get("aprovado_em", now_iso),
+                    actual_payload.get("justificativa_decisao"),
+                    actual_version,
+                    solic_id
+                ))
+                conn.commit()
+
+            elif actual_type == "SolicitacaoEscalaRecusada":
+                solic_id = int(actual_payload["solicitacao_id"])
+                c.execute("""
+                    UPDATE solicitacoes_escala SET
+                        status = 'RECUSADO',
+                        aprovado_por_usuario_id = ?,
+                        aprovado_em = ?,
+                        justificativa_decisao = ?,
+                        stream_version = ?
+                    WHERE id = ?
+                """, (
+                    actual_payload.get("aprovado_por_usuario_id"),
+                    actual_payload.get("aprovado_em", now_iso),
+                    actual_payload.get("justificativa_decisao"),
+                    actual_version,
+                    solic_id
+                ))
+                conn.commit()
+
+            elif actual_type in ("EscalaDiariaAtribuida", "FolgaCompensatoriaAgendada", "PlantaoEmergencialAlocado"):
+                colab_id = actual_payload["colaborador_id"]
+                data_str = actual_payload["data"]
+                turno_id = actual_payload["turno_id"]
+                tipo_dia = actual_payload["tipo_dia"]
+                inicio_p = actual_payload["inicio_previsto"]
+                fim_p = actual_payload["fim_previsto"]
+                origem = actual_payload.get("origem_escala", "GRADE_REGULAR")
+                solic_origem = actual_payload.get("solicitacao_origem_id")
+
+                c.execute(
+                    "SELECT id FROM escalas_planejadas WHERE colaborador_id = ? AND data = ?",
+                    (colab_id, data_str)
+                )
+                row = c.fetchone()
+                if row:
+                    c.execute("""
+                        UPDATE escalas_planejadas SET
+                            turno_id = ?, inicio_previsto = ?, fim_previsto = ?,
+                            tipo_dia = ?, origem_escala = ?, solicitacao_origem_id = ?,
+                            stream_version = ?, atualizado_em = ?
+                        WHERE id = ?
+                    """, (
+                        turno_id, inicio_p, fim_p, tipo_dia, origem,
+                        solic_origem, version, now_iso, row["id"]
+                    ))
+                else:
+                    c.execute("""
+                        INSERT INTO escalas_planejadas (
+                            colaborador_id, turno_id, data, inicio_previsto, fim_previsto,
+                            tipo_dia, origem_escala, solicitacao_origem_id, stream_version,
+                            publicada, atualizado_em
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+                    """, (
+                        colab_id, turno_id, data_str, inicio_p, fim_p,
+                        tipo_dia, origem, solic_origem, version, now_iso
+                    ))
+                conn.commit()
+        finally:
+            if should_close:
+                conn.close()
+
 
 

@@ -5,6 +5,7 @@ from .sql_repositories import (
     SqlPtrpRepository,
     SqlFiscalRepository,
     SqlMigracaoRepository,
+    SqlEscalasProjectionRepository,
 )
 from .sql_event_store import SqlEventStoreRepository
 
@@ -15,6 +16,7 @@ __all__ = [
     "SqlPtrpRepository",
     "SqlFiscalRepository",
     "SqlMigracaoRepository",
+    "SqlEscalasProjectionRepository",
     "SqlEventStoreRepository",
 ]
 

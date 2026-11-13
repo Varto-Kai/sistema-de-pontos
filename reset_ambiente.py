@@ -32,8 +32,10 @@ def reset_ambiente():
         "lotes_convite",
         "event_store",
         "aggregate_snapshots",
+        "solicitacoes_escala",
+        "escalas_planejadas",
     ]
-    tabelas_base = ["rubricas_folha", "usuarios", "colaboradores", "empresas"]
+    tabelas_base = ["rubricas_folha", "usuarios", "colaboradores", "empresas", "turnos_trabalho"]
 
     if IS_POSTGRES:
         todas = ", ".join(tabelas_transacionais + tabelas_base)
@@ -74,24 +76,7 @@ def reset_ambiente():
     )
     conn.commit()
 
-    todas_tabelas = [
-        "empresas",
-        "colaboradores",
-        "usuarios",
-        "rubricas_folha",
-        "marcacoes",
-        "ajustes",
-        "espelho_mensal",
-        "competencias",
-        "auditoria_lgpd",
-        "termos_consentimento_lgpd",
-        "credenciais_offline",
-        "convites_usuario",
-        "configuracoes_sistema",
-        "lotes_convite",
-        "event_store",
-        "aggregate_snapshots",
-    ]
+    todas_tabelas = tabelas_transacionais + tabelas_base
     contagens = {}
     for t in todas_tabelas:
         cursor.execute(f"SELECT COUNT(*) as total FROM {t};")

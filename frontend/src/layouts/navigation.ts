@@ -5,6 +5,7 @@ import {
   ShieldCheck,
   Users,
   UploadCloud,
+  Calendar,
   type LucideIcon,
 } from 'lucide-react';
 import { canAccess } from '@/core/auth/rbac';
@@ -29,6 +30,12 @@ export const APP_NAV_CONFIG: NavItemConfig[] = [
     label: (role) => (role === 'colaborador' ? 'Meu Espelho' : 'Espelho de Ponto'),
     shortLabel: 'Espelho',
     icon: FileText,
+  },
+  {
+    path: '/escalas',
+    label: () => 'Escalas & Plantões',
+    shortLabel: 'Escalas',
+    icon: Calendar,
   },
   {
     path: '/ptrp',

@@ -6,6 +6,7 @@ import { OnboardingPage } from '@/features/auth/pages/OnboardingPage';
 import { PunchClockPage } from '@/features/ponto/pages/PunchClockPage';
 import { ManagerDashboardPage } from '@/features/ptrp/pages/ManagerDashboardPage';
 import { TimesheetPage } from '@/features/espelho/pages/TimesheetPage';
+import { EscalasPage } from '@/features/escalas/pages/EscalasPage';
 import { AuditCompliancePage } from '@/features/admin/pages/AuditCompliancePage';
 import { UserInviteManagement } from '@/features/admin/pages/UserInviteManagement';
 import { RequireAuth, RequireRole, RedirectIfAuthenticated } from '@/core/auth/RouteGuards';
@@ -39,6 +40,14 @@ export const App: React.FC = () => {
             element={
               <RequireRole roles={ROUTE_ROLES['/espelho']}>
                 <TimesheetPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/escalas"
+            element={
+              <RequireRole roles={ROUTE_ROLES['/escalas']}>
+                <EscalasPage />
               </RequireRole>
             }
           />

@@ -169,6 +169,12 @@ class InMemoryRepPRepository:
             if m["colaborador_id"] == colaborador_id and m["data_hora_marcacao"].startswith(data_iso)
         ]
 
+    def verificar_folga_compensatoria(self, colaborador_id: int, data_iso: str) -> bool:
+        return False
+
+    def registrar_invalidacao_folga(self, colaborador_id: int, data_iso: str, novo_nsr: int) -> None:
+        pass
+
     def inserir_credencial_offline(self, credencial: dict) -> None:
         self.credenciais_offline[credencial["id"]] = dict(credencial)
 

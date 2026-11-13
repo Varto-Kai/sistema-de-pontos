@@ -9,6 +9,7 @@ import type { UserRole } from './auth-store';
 export const ROUTE_ROLES: Record<string, UserRole[]> = {
   '/': ['colaborador', 'gestor', 'admin'],
   '/espelho': ['colaborador', 'gestor', 'admin'],
+  '/escalas': ['colaborador', 'gestor', 'admin'],
   '/ptrp': ['gestor', 'admin'],
   '/admin': ['admin'],
   '/admin/convites': ['admin'],

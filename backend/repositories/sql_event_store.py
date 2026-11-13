@@ -192,6 +192,12 @@ class SqlEventStoreRepository(EventStorePort, SnapshotStorePort):
             if should_close:
                 conn.close()
 
+    def load_stream(self, stream_id: str) -> tuple[List[DomainEvent], int]:
+        """Carrega todos os eventos da stream e determina a versão atual."""
+        events = self.read_stream(stream_id)
+        current_version = events[-1].version if events else 0
+        return events, current_version
+
     def save_snapshot(self, snapshot: AggregateSnapshot) -> None:
         """
         Persiste um snapshot de agregado.

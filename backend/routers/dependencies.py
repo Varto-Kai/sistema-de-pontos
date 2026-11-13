@@ -16,7 +16,9 @@ from ..core.ports import (
     FiscalRepositoryPort,
     MigracaoRepositoryPort,
     EmailSenderPort,
+    EscalasProjectionPort,
 )
+from ..core.events import EventStorePort
 from ..repositories import (
     SqlIdentidadeRepository,
     SqlRepPRepository,
@@ -24,6 +26,8 @@ from ..repositories import (
     SqlPtrpRepository,
     SqlFiscalRepository,
     SqlMigracaoRepository,
+    SqlEscalasProjectionRepository,
+    SqlEventStoreRepository,
 )
 from ..adapters import ConsoleEmailSenderAdapter, SMTPEmailSenderAdapter
 from ..domains.identidade import validar_sessao_token, verificar_permissao_rbac
@@ -60,6 +64,14 @@ def get_ptrp_repo() -> PtrpRepositoryPort:
 
 def get_fiscal_repo() -> FiscalRepositoryPort:
     return SqlFiscalRepository()
+
+
+def get_escalas_projection_repo() -> EscalasProjectionPort:
+    return SqlEscalasProjectionRepository()
+
+
+def get_event_store_repo() -> EventStorePort:
+    return SqlEventStoreRepository()
 
 
 TRUSTED_PROXIES = set(filter(None, [

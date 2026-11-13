@@ -1,392 +1,571 @@
-# Event Sourcing & CQRS no Core Transacional: Indo Além do CRUD
+# Organizador Inteligente de Escalas & Motor de Decisão Operacional (Call Center / Provedor)
 
 * **Author:** Victor Lacerda (@Varto-Kai)
-* **Status:** Draft
+* **Status:** Approved (Stage 9 Implementation Readiness Complete)
 * **Date:** 2026-11-13
 
 --------------------------------------------------------------------------------
 
 ## Overview
 
-O Kairós é um sistema de registro eletrônico de ponto (REP-P) e tratamento de jornada (PTRP) submetido a rigorosas exigências fiscais e regulatórias (Portaria MTP nº 671/2021 e CLT). Até então, com exceção da tabela de batidas brutas (`marcacoes`), partes críticas do ciclo de vida transacional da plataforma vinham sendo geridas através do modelo CRUD relacional tradicional, no qual registros têm seus estados sobrescritos no banco de dados via `UPDATE` ou removidos via `DELETE`.
+O **Organizador Inteligente de Escalas & Motor de Decisão Operacional** automatiza o planejamento e a gestão de escalas de suporte técnico e call center para provedores de internet (ISPs). O sistema substitui o controle manual e fragmentado em planilhas por um motor de decisão determinístico integrado nativamente ao ecossistema Kairós (REP-P e PTRP). 
 
-Este documento estabelece o **Event Sourcing combinado a CQRS (Command Query Responsibility Segregation)** como diretriz arquitetural obrigatória para o **Core Transacional** do Kairós. No novo paradigma, o estado atual de qualquer agregado transacional deixa de ser a fonte primária da verdade e passa a ser derivado deterministicamente a partir de uma sequência ordenada de eventos de domínio imutáveis gravados em **streams dedicados por entidade** em um Event Store canônico (`event_store`).
+A solução audita continuamente a capacidade operacional da equipe frente a metas fixas de quórum por turno, aplica de forma estrita as regras da CLT e jurisprudência do TST (Art. 386 para mulheres, Lei 10.101/2000 para homens, intervalo interjornada de 11h do Art. 66 e a trava de descanso em até 6 dias da OJ 410 da SDI-1 do TST), apoia o supervisor na triagem e homologação de solicitações de folga e aloca automaticamente a folga compensatória na mesma semana civil através de um calendário visual de capacidade.
 
 ## The Problem
 
-A persistência baseada exclusivamente em CRUD cria vulnerabilidades graves em sistemas corporativos de ponto e compliance:
+A gestão de escalas de suporte técnico e atendimento 24/7 em provedores de internet representa um dos maiores detratores de produtividade dos supervisores operacionais e uma fonte crítica de passivos trabalhistas:
 
-1. **Perda da Linhagem Factual e Histórica (State Mutation Blindness):** Quando uma linha de banco de dados sofre um `UPDATE` (por exemplo, um ajuste de horário marcado como `status = 'APROVADO'`), o estado anterior é destruído. Perde-se a sequência factual de transições intermediárias, impossibilitando auditorias forenses completas e enfraquecendo o princípio de não-repúdio exigido pela Portaria 671.
-2. **Fragilidade em Recálculos Retroativos e Corrupção de Estado:** Na rotina de RH, eventos pretéritos ocorrem diariamente (ex: atestados médicos entregues com dias de atraso, retificações tardias de batidas, homologações extemporâneas). No modelo CRUD, recalcular o espelho de ponto e o saldo acumulado de banco de horas exige atualizar campos em múltiplas tabelas, com alto risco de descompasso, inconsistência e race conditions.
-3. **Acoplamento entre Escrita Transacional e Modelos de Leitura:** Estruturas de dados otimizadas para processamento de transações ACID e validação de invariantes legais diferem daquelas necessárias para renderização de relatórios mensais e espelhos analíticos de alta performance. O CRUD força compromissos que degradam tanto a integridade da escrita quanto o desempenho de leitura.
-4. **Falta de Padronização para Evolução de Domínios Complexos:** Novas features (como o motor de escalas de plantão, alocação de folgas compensatórias e bancos de horas multifatoriais) exigem transições de estado ricas em semântica de negócio. Tratá-las como simples atualizações de colunas reduz a expressividade do código e dispersa a lógica de negócio entre rotas e repositórios.
+1. **Sobrecarga Cognitiva e Decisória do Supervisor:** Supervisores de call center gastam horas semanais calculando manualmente escalas em planilhas externas para balancear jornadas de 44 horas semanais, folgas compensatórias de domingos e feriados, e o expediente estendido de sábados com 8 horas.
+2. **Complexidade Regulatória e Risco Jurídico (CLT & TST):** O supervisor precisa cruzar mentalmente regras assimétricas da legislação trabalhista:
+   * **Revezamento Dominical de Mulheres (Art. 386 da CLT / Tema 1024 STF):** Escala quinzenal estrita (1 domingo trabalhado seguido obrigatoriamente por 1 domingo de folga).
+   * **Revezamento Dominical de Homens (Lei 10.101/2000 / Lei 605/49):** Máximo de 3 domingos trabalhados no mês, com pelo menos 1 folga dominical obrigatória.
+   * **Descanso Semanal Contínuo (OJ 410 da SDI-1 do TST):** Proibição de trabalho por mais de 6 dias consecutivos sem folga semanal remunerada (a concessão de folga no 7º dia ou posterior obriga o pagamento de todo o período em dobro).
+   * **Descanso Interjornada de 11 Horas (Art. 66 da CLT):** Intervalo mínimo inegociável entre o encerramento de uma jornada e o início da seguinte.
+3. **Ausência de Modelo de Escala Dinâmica no Kairós:** O schema atual da tabela `colaboradores` armazena horários fixos (`escala_tipo = '5x2'`, `horario_entrada = '08:00'`). Não existe persistência de agenda diária de turnos planejados, impossibilitando a gestão de folgas móveis, rodízio e remanejamento atômico no PTRP.
+4. **Vulnerabilidade a Desfalques de Quórum:** Ausências imprevistas (faltas e atestados de última hora) geram pânico operacional, levando a convocações emergenciais que violam o intervalo de 11h ou sobrecarregam os mesmos operadores repetidamente.
 
 ## Goals
 
-* **G1 (Imutabilidade Factual no Core Transacional):** Proibir terminantemente operações de `UPDATE` e `DELETE` em agregados do Core Transacional (`core/coleta`, `core/ptrp_tratamento`, `core/banco_horas` e `core/escalas`), estabelecendo que qualquer transição de estado seja expressa por meio de um evento de domínio gravado em streams dedicados por entidade (`stream_id = {aggregate_type}-{id}`).
-* **G2 (Event Store Canônico com Streams e Concorrência Otimista):** Implementar o Event Store com suporte a streams independentes por agregado, compatível com PostgreSQL 16 e SQLite, dotado de trava de integridade `UNIQUE(stream_id, version)` para garantir ordenação estrita e prevenção de colisões concorrentes via Optimistic Concurrency Control (OCC).
-* **G3 (Validação de Invariantes Estrita na Fonte da Verdade):** Estabelecer como regra arquitetural inegociável que qualquer comando ou validação de regra de negócio crítica carregue o estado do agregado diretamente da stream do Event Store (Fonte da Verdade), blindando o domínio contra qualquer defasagem de consistência eventual em projeções.
-* **G4 (CQRS com Projeções Especializadas):** Desacoplar a escrita da leitura utilizando Projections (consumidores) que transformam eventos em modelos de leitura otimizados para consulta rápida (espelhos consolidados, relatórios analíticos, índices de escala).
-* **G5 (Otimização por Snapshots Periódicos):** Implementar armazenamento de snapshots periódicos (`aggregate_snapshots`) a cada $N$ eventos ou ao término de competências mensais, acelerando a reconstituição em memória do agregado sem a necessidade de reprocessar todo o histórico de eventos.
-* **G6 (Event Replay e Time Travel Estratégicos):** Habilitar a capacidade de reconstruir estados passados em qualquer ponto no tempo (*Time Travel* para auditorias fiscais Portaria 671) e reprocessar eventos para correção de bugs ou aplicação retroativa de novas regras sindicais e legais (*Event Replay*).
-* **G7 (Institucionalização Pétrea de Governança):** Atualizar formalmente a Constituição do projeto (`docs/CONSTITUICAO.md` e `.specify/memory/constitution.md`), as diretrizes de agentes (`AGENTS.md`) e publicar o `ADR-006: Event Sourcing & CQRS no Core Transacional`.
-* **G8 (Contratos e Abstrações Base em Código):** Implementar contratos tipados e classes abstratas de domínio em `backend/core/events.py` (`DomainEvent`, `EventStorePort`, `SnapshotStorePort`, `AggregateRoot`).
+* **G1 (Persistência e Modelagem de Escalas Diárias):** Criar as estruturas de dados relacionais (`turnos_trabalho`, `escalas_planejadas`, `solicitacoes_escala`) e a migração idempotente de atributos legais (`genero`, `regra_escala_dominical`) em `colaboradores`.
+* **G2 (Motor Determinístico de Elegibilidade CLT & TST):** Implementar um motor de domínio puro em Python que valida automaticamente e rejeita substituições que infrinjam os Arts. 66, 67, 386 da CLT, a Lei 10.101/2000 e a OJ 410 do TST.
+* **G3 (Alocação Inteligente de Folga Compensatória na Mesma Semana):** Sugerir automaticamente para o substituto o dia útil da mesma semana civil com maior margem de quórum excedente, prevenindo passivo de dobra salarial (Súmula 146 TST).
+* **G4 (Calendário Visual de Capacidade e Ergonomia Operacional):** Fornecer interface em React 19 com heatmap semafórico de cobertura por turno e drawer lateral de triagem com homologação em 1 clique para o supervisor.
+* **G5 (Tooltips de Fundamentação Jurídica em Hover):** Exibir micro-cards contextuais com o texto da lei ao passar o mouse sobre cada badge ou restrição, garantindo transparência ao supervisor e aos operadores.
+* **G6 (Modo de Cobertura Emergencial de Quórum):** Permitir a busca instantânea de substitutos aptos para ausências de última hora, filtrando estritamente quem cumpre o descanso de 11h.
+* **G7 (Inviolabilidade da Portaria MTP nº 671/2021):** Assegurar que batidas de ponto em dias de folga compensatória planejada sejam registradas com sucesso (HTTP 200, NSR sequencial e hash SHA-256), emitindo apenas evento passivo de reconciliação no PTRP.
 
 ## Non-Goals
 
-* **NG1 (Event Sourcing Universal em Cadastros Estáticos):** Tabelas administrativas e de suporte (`empresas`, `cargos`, `departamentos`, `convites_usuario`, `configuracoes_sistema`) não adotarão Event Sourcing. Elas permanecem no modelo relacional/CRUD direto por não possuírem regras de linhagem temporal ou exigência de recálculo retroativo.
-* **NG2 (Dependência Obrigatória de Infraestrutura Externa Proprietária):** Embora compatível conceitualmente com EventStoreDB e bancos de busca (ElasticSearch/MongoDB), o design padrão do monólito modular implementará o Event Store e as Projeções sobre a infraestrutura de dados já homologada (PostgreSQL 16 e SQLite), permitindo testes e deploy sem infraestrutura externa adicional.
-* **NG3 (Migração Retroativa em Massa de Dados Históricos):** Registros já existentes no banco atual não serão convertidos retroativamente em eventos sintéticos. O Event Sourcing passa a ser exigido para todas as novas transações e novos agregados a partir da ativação do `event_store`.
+* **NG1 (Geração de Escalas por Algoritmos Genéticos ou IA Generativa):** A escala base segue templates determinísticos e horários contratuais configurados pela gestão.
+* **NG2 (Negociação P2P Desregulada sem Aprovação do Supervisor):** Nenhuma alteração de escala entra em vigor sem a homologação formal do supervisor responsável.
+* **NG3 (Cálculo Financeiro de Salários e Folha Líquida):** O cálculo financeiro de custos e valores nominais permanece fora de escopo nesta fase devido a requisitos de sigilo salarial e RBAC.
+* **NG4 (Compensação em Semana Diferente do Domingo Trabalhado):** O sistema não permitirá agendamento de folga compensatória de domingo fora da semana civil correspondente, eliminando o risco da Súmula 146 do TST.
 
 ## Open Questions
 
-*Nenhuma pergunta em aberto. Todos os pilares da metodologia (Streams dedicados, CQRS, Validação na Fonte da Verdade, Snapshots, Event Replay e Time Travel) foram consolidados.*
+*Nenhuma pergunta em aberto no momento. Todos os parâmetros de jornada (44h, sábados de 8h, revezamento de domingos, quórum por turno e prazos de antecedência de 48h-72h) foram resolvidos e alinhados na etapa de concepção.*
 
 ## Critical User Journeys (CUJs)
 
-### CUJ 1: Registro de Batida e Emissão de Evento no REP-P
-* **Given**: O colaborador autenticado submete uma marcação de ponto via web ou app.
-* **When**: A rota do REP-P processa a coleta com sucesso.
-* **Then**:
-  1. O agregado `Ponto` emite o evento `PontoRegistrado` contendo NSR sequencial, hash SHA-256 encadeado e telemetria GPS.
-  2. O evento é persistido na stream dedicada `ponto-{colaborador_id}` no `event_store` com versão incrementada.
-  3. O projetor de leitura atualiza a projeção `marcacoes` com os dados do comprovante.
-  4. O comprovante do trabalhador é retornado imediatamente com HTTP 200.
+### CUJ 1: Solicitação Planejada de Folga Dominical com Alocação Automática de Folga Compensatória
+* **Given**: O atendente João está escalado para trabalhar no próximo domingo (Turno Manhã, quórum mínimo: 4 atendentes).
+* **When**: João submete uma solicitação de folga para o domingo com 72h de antecedência pelo app Kairós.
+* **Then**: 
+  1. O sistema detecta que o Turno Manhã ficaria com 3 atendentes (déficit de 1 posto).
+  2. O motor varre a equipe de suporte e filtra os candidatos que cumprem: Art. 386 (se mulher), limite de 3 domingos (se homem), descanso de 11h pré e pós-turno e máximo de 6 dias contínuos (OJ 410).
+  3. O motor seleciona o atendente Pedro como melhor substituto e identifica que a quarta-feira tem 6 atendentes escalados (margem de +2 acima do quórum mínimo).
+  4. O supervisor abre o painel, visualiza a recomendação com o botão `"Aprovar: Pedro assume Domingo e folga na Quarta-feira"`, confere a fundamentação legal nos micro-cards em hover e homologa em 1 clique.
+  5. As tabelas `escalas_planejadas` de João e Pedro são atualizadas atomicamente e ambos recebem notificação no Kairós.
 
-### CUJ 2: Homologação de Ajuste de Ponto com Validação na Fonte da Verdade e Replay
-* **Given**: O colaborador solicitou a inclusão de uma batida referente a 3 dias atrás.
-* **When**: O gestor aciona a aprovação do ajuste no PTRP.
-* **Then**:
-  1. O Command Handler carrega o agregado `Ajuste` diretamente da stream `ajuste-{id}` do Event Store para validar invariantes (não auto-aprovação EC-002, prazo legal e estado pendente), ignorando projeções para eliminar riscos de eventual consistency.
-  2. O agregado emite `AjusteHomologado`.
-  3. O evento é persistido na stream com OCC (`expected_version`).
-  4. Dispara-se o *Slice Replay*: o motor carrega a stream de eventos de jornada do colaborador desde a data do fato e recalcula as horas extras e banco de horas pelo `CalculationEngine` puro.
-  5. As projeções de leitura (`espelho_mensal` e saldo de `banco_horas`) são atualizadas com o novo estado derivado.
+### CUJ 2: Cobertura Emergencial de Ausência Imprevista no Sábado
+* **Given**: A atendente Maria apresenta atestado médico às 06:30 da manhã de sábado, desfalecendo o Turno Manhã das 07:00 às 15:20.
+* **When**: O supervisor acessa o Kairós e aciona o botão `"Cobertura Emergencial de Quórum"` para o Turno Manhã.
+* **Then**: 
+  1. O motor avalia instantaneamente quem na equipe encerrou expediente na sexta-feira antes das 20:00 (garantindo 11h de descanso até as 07:00 conforme Art. 66).
+  2. O motor descarta quem já trabalhou 6 dias consecutivos para evitar a dobra da OJ 410.
+  3. O painel exibe a lista ranqueada de atendentes elegíveis com telefone de contato e status de horas.
+  4. O supervisor seleciona o colaborador contatado, homologa o chamado de emergência e a escala é atualizada no PTRP com a tag `origem_escala = 'EMERGENCIA'`.
 
-### CUJ 3: Time Travel para Perícia Trabalhista e Fiscalização da Portaria 671
-* **Given**: Um auditor fiscal do Ministério do Trabalho exige a reconstituição da folha e das marcações de um colaborador exatamente como estavam em 15 de abril de 2026.
-* **When**: O administrador aciona a consulta com o parâmetro temporal `as_of = "2026-04-15T23:59:59Z"`.
-* **Then**:
-  1. O motor consulta o Event Store solicitando os eventos da stream do colaborador até o timestamp especificado (`Time Travel`).
-  2. O agregado de ponto é reconstituído aplicando apenas os eventos ocorridos até aquela data/hora.
-  3. O espelho e o relatório fiscal são gerados com exatidão forense, refletindo exatamente o que o sistema conhecia naquele instante histórico.
-
+### CUJ 3: Comparecimento Não Planejado em Dia de Folga Compensatória (Portaria 671)
+* **Given**: O colaborador Carlos tem uma `FOLGA_COMPENSATORIA` agendada para a terça-feira.
+* **When**: Carlos comparece à base do provedor às 08:00 e registra seu ponto no registrador REP-P web.
+* **Then**: 
+  1. O REP-P aceita a marcação imediatamente com HTTP 200, gravando NSR e hash SHA-256 inalterados.
+  2. O motor do PTRP detecta a batida e gera a ocorrência passiva `alerta_auditoria = 'BATIDA_EM_FOLGA_COMPENSATORIA'`.
+  3. O supervisor recebe notificação no PTRP alertando que a folga compensatória foi invalidada pelo comparecimento do trabalhador, permitindo reagendar a folga ou direcionar para quitação como hora extra 100%.
 
 --------------------------------------------------------------------------------
 
-## Technical Plan
+## Technical Plan (Architecture)
 
-### 1. Visão Arquitetural: 4 Pilares de Event Sourcing & CQRS no Monólito Modular
+### 1. Visão Arquitetural & Clean Architecture (ADR-002 / ADR-003)
 
-A arquitetura estabelece a separação estrita de responsabilidades entre Escrita (Event Store como Fonte da Verdade) e Leitura (Projeções Especializadas):
+O módulo de escalas segue o padrão concêntrico com inversão de dependência estabelecido no Kairós:
 
 ```
-                       FLUXO DE COMANDO (ESCRITA IMUTÁVEL)
-[ API Endpoint / Command ] 
-             │
-             ▼
-[ Command Handler ]
-             │ 1. Carrega Snapshot + Stream Recente (Fonte da Verdade)
-             ▼
-    [ AggregateRoot ] ──────────► Valida Invariantes & Emite [ DomainEvent ]
-             │
-             │ 2. Salva eventos com OCC na stream {tipo}-{id}
-             ▼
-  [ EventStorePort ] ──────────► [ event_store (PostgreSQL / SQLite) ]
-             │
-             │ 3. Notifica Consumidores de Projeção
-             ▼
-    [ ProjectionHandler ] ──────► [ Projeções Especializadas / Read Models ]
-                                   (marcacoes, ajustes, espelho_mensal)
-                                            ▲
-                                            │
-                       FLUXO DE CONSULTA (LEITURA RÁPIDA)
-[ API Endpoint / Query ] ───────────────────┘ (Consultas Indexadas Diretas)
+[ Frontend: React 19 + TanStack Query ]
+               │ (HTTP REST / JSON)
+               ▼
+[ Routers: backend/routers/escalas.py ] (FastAPI + RBAC)
+               │ (DIP / Portas de Entrada)
+               ▼
+[ Core Domains: backend/domains/escalas.py ]
+   ├── EscalasCalculationEngine (Motor Determinístico Puro)
+   └── Validadores de Invariantes CLT (Art. 66, 67, 386, OJ 410)
+               │ (DIP / Portas de Saída)
+               ▼
+[ Repositories: backend/repositories/sql_repositories.py ]
+               │ (Dual Dialect: PostgreSQL / SQLite)
+               ▼
+[ Database: backend/database.py ]
 ```
 
-### 2. Pilar 1: Estrutura de Armazenamento em Streams Dedicadas
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Colab as Colaborador (App/Web)
+    actor Sup as Supervisor (Painel Kairós)
+    participant API as Router (FastAPI)
+    participant Engine as EscalasCalculationEngine
+    participant Repo as SqlEscalasRepository
+    participant DB as Banco de Dados (Postgres/SQLite)
 
-Cada entidade transacional possui sua própria **Stream Independente** identificada pela chave canônica `stream_id = f"{aggregate_type}-{aggregate_id}"` (ex: `colaborador-42`, `ajuste-108`, `escala-suporte-2026-11`). 
+    Colab->>API: POST /api/escalas/solicitacoes (Pedido de folga no domingo)
+    API->>Repo: Inserir solicitacao (Status: PENDENTE)
+    Repo->>DB: INSERT INTO solicitacoes_escala
+    DB-->>API: 201 Created
 
-* **Isolamento de Concorrência:** Operações concorrentes em colaboradores distintos afetam streams distintas, eliminando gargalos de lock global.
-* **Ordenação Estrita:** Dentro de cada stream, a coluna `version` inicia em `1` e cresce monotonicamente (`1, 2, 3...`).
+    Sup->>API: GET /api/escalas/substitutos-elegiveis?data=D&turno_id=T
+    API->>Repo: Buscar histórico recente da equipe (últimos 35 dias)
+    Repo-->>API: Lista de colaboradores e escalas cumpridas
+    API->>Engine: avaliar_candidatos(equipe, data_alvo, turno_alvo)
+    Note over Engine: Valida Art. 386 (Mulheres), Lei 10.101 (Homens),<br/>Art. 66 (11h) e OJ 410 (<= 6 dias consecutivos)
+    Engine->>Engine: sugerir_dia_folga_compensatoria(substituto, semana)
+    Engine-->>API: Lista ranqueada de substitutos + dia de folga sugerido
+    API-->>Sup: 200 OK (Substituto recomendado + heatmap de capacidade)
+
+    Sup->>API: POST /api/escalas/solicitacoes/{id}/homologar
+    Note over API: Inicia Transação ACID com Lock Pessimista
+    API->>Repo: Atualizar escalas atomicamente
+    Repo->>DB: UPDATE solicitacoes_escala SET status='APROVADO'<br/>INSERT/UPDATE escalas_planejadas (Colab: FOLGA_CONCEDIDA)<br/>INSERT/UPDATE escalas_planejadas (Substituto: TRABALHO no domingo)<br/>INSERT/UPDATE escalas_planejadas (Substituto: FOLGA_COMPENSATORIA no dia X)
+    DB-->>API: Commit Transação
+    API-->>Sup: 200 OK (Escala atualizada em tempo real)
+```
+
+---
+
+### 2. Modelo de Dados Relacional Dual-Dialect (PostgreSQL & SQLite)
+
+O DDL abaixo preserva compatibilidade estrita entre PostgreSQL (produção) e SQLite (desenvolvimento/testes locais), conforme ADR-005:
 
 ```sql
--- 1. Tabela Canônica do Event Store (Fonte Primária da Verdade)
-CREATE TABLE IF NOT EXISTS event_store (
+-- 1. Migração Idempotente na tabela colaboradores
+-- Adiciona dados fundamentais para auditoria trabalhista e regras de gênero
+ALTER TABLE colaboradores ADD COLUMN IF NOT EXISTS genero VARCHAR(1) DEFAULT 'M';
+ALTER TABLE colaboradores ADD COLUMN IF NOT EXISTS regra_escala_dominical TEXT DEFAULT 'AUTO';
+
+-- 2. Tabela de Turnos de Trabalho Operacionais
+CREATE TABLE IF NOT EXISTS turnos_trabalho (
     id SERIAL PRIMARY KEY, -- INTEGER PRIMARY KEY AUTOINCREMENT no SQLite
-    stream_id VARCHAR(128) NOT NULL,     -- 'colaborador-42', 'ajuste-108'
-    aggregate_type VARCHAR(64) NOT NULL, -- 'Colaborador', 'Ajuste', 'Ponto'
-    aggregate_id VARCHAR(64) NOT NULL,   -- '42', '108'
-    version INTEGER NOT NULL,            -- Versão sequencial na stream
-    event_type VARCHAR(128) NOT NULL,    -- 'PontoRegistrado', 'AjusteHomologado'
-    payload JSON NOT NULL,               -- Fato de negócio imutável
-    metadata JSON NOT NULL,              -- { autor_id, correlation_id, ip, device }
-    ocorrido_em TIMESTAMP NOT NULL,      -- Timestamp factual do acontecimento
-    registrado_em TIMESTAMP NOT NULL,    -- Timestamp de persistência no sistema
-    CONSTRAINT uq_event_store_stream_version UNIQUE (stream_id, version)
+    empresa_id INTEGER NOT NULL,
+    nome TEXT NOT NULL, -- 'Manhã', 'Tarde', 'Noite', 'Madrugada'
+    horario_inicio TEXT NOT NULL, -- Formato 'HH:MM' (ex: '07:00')
+    horario_fim TEXT NOT NULL,    -- Formato 'HH:MM' (ex: '15:20')
+    duracao_minutos INTEGER NOT NULL DEFAULT 480,
+    intervalo_minutos INTEGER NOT NULL DEFAULT 60,
+    quorum_minimo INTEGER NOT NULL DEFAULT 4,
+    cor_identificadora TEXT DEFAULT '#141CC9',
+    ativo INTEGER NOT NULL DEFAULT 1,
+    FOREIGN KEY(empresa_id) REFERENCES empresas(id) ON DELETE CASCADE
 );
+CREATE INDEX IF NOT EXISTS idx_turnos_empresa_ativo ON turnos_trabalho(empresa_id, ativo);
 
-CREATE INDEX IF NOT EXISTS idx_event_store_stream 
-    ON event_store(stream_id, version);
+-- 3. Tabela de Escalas Planejadas Diárias
+CREATE TABLE IF NOT EXISTS escalas_planejadas (
+    id SERIAL PRIMARY KEY,
+    colaborador_id INTEGER NOT NULL,
+    turno_id INTEGER NOT NULL,
+    data TEXT NOT NULL, -- Formato 'YYYY-MM-DD'
+    tipo_dia TEXT NOT NULL CHECK(tipo_dia IN (
+        'TRABALHO', 
+        'DSR_DOMINGO', 
+        'FOLGA_COMPENSATORIA', 
+        'FOLGA_SABADO_COMPENSADA', 
+        'FERIADO', 
+        'FOLGA_CONCEDIDA'
+    )),
+    origem_escala TEXT NOT NULL DEFAULT 'GRADE_REGULAR', -- 'GRADE_REGULAR', 'SUBSTITUICAO', 'EMERGENCIA'
+    solicitacao_origem_id INTEGER NULL,
+    publicada INTEGER NOT NULL DEFAULT 1,
+    criado_em TEXT NOT NULL,
+    atualizado_em TEXT NOT NULL,
+    FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id) ON DELETE CASCADE,
+    FOREIGN KEY(turno_id) REFERENCES turnos_trabalho(id) ON DELETE RESTRICT,
+    CONSTRAINT uq_escala_colab_data UNIQUE (colaborador_id, data)
+);
+CREATE INDEX IF NOT EXISTS idx_escalas_data_turno ON escalas_planejadas(data, turno_id);
+CREATE INDEX IF NOT EXISTS idx_escalas_colab_data ON escalas_planejadas(colaborador_id, data);
 
-CREATE INDEX IF NOT EXISTS idx_event_store_timeline 
-    ON event_store(aggregate_type, aggregate_id, ocorrido_em);
+-- 4. Tabela de Solicitações de Escala e Revezamento
+CREATE TABLE IF NOT EXISTS solicitacoes_escala (
+    id SERIAL PRIMARY KEY,
+    colaborador_id INTEGER NOT NULL,
+    tipo_solicitacao TEXT NOT NULL CHECK(tipo_solicitacao IN (
+        'FOLGA_DOMINGO', 
+        'TROCA_TURNO', 
+        'COBERTURA_EMERGENCIAL',
+        'FOLGA_COMPENSATORIA'
+    )),
+    data_solicitada TEXT NOT NULL, -- 'YYYY-MM-DD'
+    turno_solicitado_id INTEGER NOT NULL,
+    motivo TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'PENDENTE' CHECK(status IN ('PENDENTE', 'APROVADO', 'RECUSADO', 'CANCELADO')),
+    substituto_id INTEGER NULL,
+    data_folga_compensatoria TEXT NULL, -- 'YYYY-MM-DD' na mesma semana
+    aprovado_por_usuario_id INTEGER NULL,
+    aprovado_em TEXT NULL,
+    justificativa_decisao TEXT NULL,
+    criado_em TEXT NOT NULL,
+    FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id) ON DELETE CASCADE,
+    FOREIGN KEY(substituto_id) REFERENCES colaboradores(id) ON DELETE SET NULL,
+    FOREIGN KEY(turno_solicitado_id) REFERENCES turnos_trabalho(id) ON DELETE RESTRICT,
+    FOREIGN KEY(aprovado_por_usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_solicitacoes_status ON solicitacoes_escala(status, data_solicitada);
 ```
 
-### 3. Pilar 2: Separação CQRS & Projeções Especializadas
+---
 
-* **Escrita Otimizada:** O Event Store grava apenas inserções append-only (`INSERT INTO event_store ...`), a operação mais rápida e menos sujeita a deadlocks em bancos relacionais.
-* **Leitura Otimizada:** Os projetores escutam os eventos emitidos e atualizam modelos de leitura desnormalizados (`marcacoes`, `espelho_mensal`, `saldos_banco_horas`).
-* **Regra Pétrea de Validação de Invariantes:** Ao executar um comando de escrita (ex: aprovação de ajuste, alocação de plantão), o Command Handler **JAMAIS** consulta a tabela de leitura/projeção para tomar decisões de validação. Ele hidrata o agregado diretamente a partir do Event Store, eliminando vulnerabilidades de consistência eventual.
+### 3. Motor de Domínio Puro (`backend/domains/escalas.py`)
 
-### 4. Pilar 3: Otimização com Snapshots Periódicos
-
-Para entidades de longa duração com centenas de eventos ao longo do ano (como a stream de jornada de um colaborador):
-* O sistema cria um snapshot de estado consolidado a cada $N$ eventos (ex: a cada 50 eventos) ou no encerramento de cada competência mensal.
-* **Hidratação Acelerada:** Para reconstruir o estado do agregado, o motor busca o snapshot mais recente na tabela `aggregate_snapshots` e aplica apenas os eventos ocorridos após a versão daquele snapshot:
-  $$\text{Eventos Carregados} = \text{Eventos onde } \text{version} > \text{snapshot.version}$$
-
-```sql
--- 2. Tabela de Snapshots Periódicos
-CREATE TABLE IF NOT EXISTS aggregate_snapshots (
-    stream_id VARCHAR(128) NOT NULL,
-    version INTEGER NOT NULL,
-    aggregate_type VARCHAR(64) NOT NULL,
-    state_payload JSON NOT NULL,
-    criado_em TIMESTAMP NOT NULL,
-    PRIMARY KEY (stream_id, version)
-);
-CREATE INDEX IF NOT EXISTS idx_snapshots_latest 
-    ON aggregate_snapshots(stream_id, version DESC);
-```
-
-### 5. Pilar 4: Event Replay & Time Travel
-
-* **Event Replay (Recálculo e Correção):** Quando uma nova regra da CLT é promulgada, uma convenção sindical é atualizada retroativamente ou um bug em um projetor é corrigido, o sistema executa o reprocessamento de toda ou parte da stream de eventos através do motor determinístico puro (`CalculationEngine`), recriando as projeções sem alterar os eventos históricos.
-* **Time Travel (Auditoria & Perícia Forense):** Para inspecionar o estado exato de um colaborador ou escala em um instante passado (por exemplo, no dia de uma fiscalização do Ministério do Trabalho), o método `get_stream(stream_id, to_timestamp=T)` carrega os eventos até aquele instante e reconstrói o estado histórico exato.
-
-### 6. Contratos Base em Python (`backend/core/events.py`)
+O `EscalasCalculationEngine` opera como uma função pura sem dependência de banco de dados ou I/O, garantindo testabilidade determinística com pytest:
 
 ```python
-from dataclasses import dataclass, field
-from datetime import datetime
-from typing import Any, Protocol, Sequence, Optional
+class EscalasCalculationEngine:
+    """
+    Motor determinístico de validação legal e alocação de escalas (CLT / TST / Portaria 671).
+    """
 
+    @staticmethod
+    def validar_candidato_substituto(
+        candidato: dict,
+        data_alvo: str, # 'YYYY-MM-DD'
+        turno_alvo: dict,
+        historico_escalas: list[dict]
+    ) -> tuple[bool, list[str]]:
+        """
+        Valida se um colaborador pode assumir um plantão sem violar a legislação.
+        Retorna (elegivel: bool, bloqueios_legais: list[str]).
+        """
+        bloqueios = []
+        dt_alvo = datetime.strptime(data_alvo, "%Y-%m-%d").date()
+        eh_domingo = dt_alvo.weekday() == 6
 
-@dataclass(frozen=True)
-class DomainEvent:
-    """Contrato base imutável para eventos de domínio."""
-    stream_id: str
-    aggregate_type: str
-    aggregate_id: str
-    version: int
-    event_type: str
-    payload: dict[str, Any]
-    metadata: dict[str, Any]
-    ocorrido_em: datetime
-    registrado_em: datetime = field(default_factory=datetime.utcnow)
+        genero = candidato.get("genero", "M").upper()
+        regra = candidato.get("regra_escala_dominical", "AUTO")
 
+        # 1. Validação Art. 386 CLT (Mulheres - Escala Quinzenal Estrita)
+        deve_aplicar_386 = (regra == "QUINZENAL_ESTRITA") or (regra == "AUTO" and genero == "F")
+        if eh_domingo and deve_aplicar_386:
+            domingo_anterior = dt_alvo - timedelta(days=7)
+            if any(e["data"] == str(domingo_anterior) and e["tipo_dia"] == "TRABALHO" for e in historico_escalas):
+                bloqueios.append("CLT_ART_386: Escala quinzenal obrigatória para mulheres. Colaboradora trabalhou no domingo anterior.")
 
-@dataclass(frozen=True)
-class AggregateSnapshot:
-    """Snapshot periódico de estado de um agregado."""
-    stream_id: str
-    version: int
-    aggregate_type: str
-    state_payload: dict[str, Any]
-    criado_em: datetime = field(default_factory=datetime.utcnow)
+        # 2. Validação Homens (Lei 10.101/2000 - Máximo 3 domingos trabalhados no mês)
+        deve_aplicar_lei_10101 = (regra == "MENSAL_LEI_10101") or (regra == "AUTO" and genero == "M")
+        if eh_domingo and deve_aplicar_lei_10101:
+            domingos_trabalhados = sum(
+                1 for e in historico_escalas
+                if e["tipo_dia"] == "TRABALHO" and datetime.strptime(e["data"], "%Y-%m-%d").date().weekday() == 6
+                and datetime.strptime(e["data"], "%Y-%m-%d").date().month == dt_alvo.month
+                and datetime.strptime(e["data"], "%Y-%m-%d").date().year == dt_alvo.year
+            )
+            if domingos_trabalhados >= 3:
+                bloqueios.append("LEI_10101: Limite legal mensal de 3 domingos trabalhados atingido para colaborador masculino.")
 
+        # 3. Validação OJ 410 SDI-1 TST (Máximo de 6 dias consecutivos de trabalho)
+        dias_consecutivos = EscalasCalculationEngine._contar_dias_consecutivos(dt_alvo, historico_escalas)
+        if dias_consecutivos >= 6:
+            bloqueios.append(f"OJ_410_TST: Convocação geraria {dias_consecutivos + 1} dias contínuos sem repouso semanal (limite de 6 dias).")
 
-class OptimisticConcurrencyError(Exception):
-    """Lançada quando a versão esperada na stream diverge da versão persistida."""
-    def __init__(self, stream_id: str, expected_version: int, actual_version: int):
-        super().__init__(
-            f"Conflito de concorrência na stream '{stream_id}': "
-            f"versão esperada={expected_version}, versão encontrada={actual_version}"
-        )
-        self.stream_id = stream_id
-        self.expected_version = expected_version
-        self.actual_version = actual_version
+        # 4. Validação Art. 66 CLT (Descanso Interjornada de 11h)
+        bloqueio_11h = EscalasCalculationEngine._validar_interjornada_11h(candidato, dt_alvo, turno_alvo, historico_escalas)
+        if bloqueio_11h:
+            bloqueios.append(bloqueio_11h)
 
+        return (len(bloqueios) == 0, bloqueios)
 
-class EventStorePort(Protocol):
-    """Porta DIP do Event Store para escrita e leitura de streams."""
-    def append_to_stream(
-        self, 
-        stream_id: str, 
-        events: Sequence[DomainEvent], 
-        expected_version: int
-    ) -> None:
-        """Persiste eventos na stream com verificação OCC."""
-        ...
+    @staticmethod
+    def sugerir_dia_folga_compensatoria(
+        substituto_id: int,
+        data_domingo: str,
+        escalas_semana: list[dict],
+        turnos_meta: dict[int, int] # turno_id -> quorum_minimo
+    ) -> tuple[str, int]:
+        """
+        Identifica o melhor dia útil da mesma semana para a folga compensatória,
+        selecionando o dia com maior folga/excedente de quórum.
+        Retorna (data_sugerida: 'YYYY-MM-DD', margem_excedente: int).
+        """
+        dt_dom = datetime.strptime(data_domingo, "%Y-%m-%d").date()
+        # Semana civil: segunda-feira anterior ao domingo
+        inicio_semana = dt_dom - timedelta(days=6) # Segunda a Sábado
+        candidatos_dia = []
 
-    def read_stream(
-        self, 
-        stream_id: str, 
-        from_version: int = 1,
-        to_version: Optional[int] = None,
-        to_timestamp: Optional[datetime] = None
-    ) -> list[DomainEvent]:
-        """Lê eventos da stream com suporte a Time Travel (versão ou timestamp)."""
-        ...
+        for offset in range(6): # 0 = Seg, 1 = Ter, 2 = Qua, 3 = Qui, 4 = Sex, 5 = Sab
+            dia_atual = inicio_semana + timedelta(days=offset)
+            dia_str = str(dia_atual)
 
+            # Verifica se o substituto está escalado como TRABALHO neste dia
+            escala_substituto = next((e for e in escalas_semana if e["colaborador_id"] == substituto_id and e["data"] == dia_str), None)
+            if not escala_substituto or escala_substituto["tipo_dia"] != "TRABALHO":
+                continue
 
-class SnapshotStorePort(Protocol):
-    """Porta DIP para gerenciamento de snapshots periódicos."""
-    def save_snapshot(self, snapshot: AggregateSnapshot) -> None:
-        ...
+            turno_id = escala_substituto["turno_id"]
+            meta = turnos_meta.get(turno_id, 4)
+            escalados_no_turno = sum(1 for e in escalas_semana if e["data"] == dia_str and e["turno_id"] == turno_id and e["tipo_dia"] == "TRABALHO")
+            margem = escalados_no_turno - meta # Margem caso o substituto folgue
 
-    def get_latest_snapshot(self, stream_id: str) -> Optional[AggregateSnapshot]:
-        ...
+            if margem >= 0: # Não deixa o turno em déficit
+                candidatos_dia.append((dia_str, margem))
 
+        if not candidatos_dia:
+            # Fallback seguro: Segunda-feira para obedecer OJ 410 TST
+            return (str(inicio_semana), 0)
 
-class AggregateRoot:
-    """Classe base para raízes de agregação com suporte a Streams e Snapshots."""
-    def __init__(self, aggregate_type: str, aggregate_id: str):
-        self.aggregate_type = aggregate_type
-        self.aggregate_id = aggregate_id
-        self.stream_id = f"{aggregate_type}-{aggregate_id}"
-        self.version: int = 0
-        self._uncommitted_events: list[DomainEvent] = []
-
-    def raise_event(self, event_type: str, payload: dict[str, Any], metadata: dict[str, Any], ocorrido_em: datetime) -> None:
-        self.version += 1
-        event = DomainEvent(
-            stream_id=self.stream_id,
-            aggregate_type=self.aggregate_type,
-            aggregate_id=self.aggregate_id,
-            version=self.version,
-            event_type=event_type,
-            payload=payload,
-            metadata=metadata,
-            ocorrido_em=ocorrido_em
-        )
-        self.apply(event)
-        self._uncommitted_events.append(event)
-
-    def apply(self, event: DomainEvent) -> None:
-        handler = getattr(self, f"on_{event.event_type.lower()}", None)
-        if handler:
-            handler(event)
-
-    def hydrate(self, events: Sequence[DomainEvent], snapshot: Optional[AggregateSnapshot] = None) -> None:
-        """Hidrata o agregado a partir do snapshot mais recente + eventos incrementais."""
-        if snapshot:
-            self.restore_from_snapshot(snapshot)
-            self.version = snapshot.version
-        for event in events:
-            self.version = event.version
-            self.apply(event)
-        self._uncommitted_events.clear()
-
-    def restore_from_snapshot(self, snapshot: AggregateSnapshot) -> None:
-        """Restaura o estado interno a partir do payload do snapshot."""
-        pass
-
-    def create_snapshot(self) -> AggregateSnapshot:
-        """Serializa o estado atual para geração de snapshot."""
-        raise NotImplementedError("Subclasses devem implementar create_snapshot")
-
-    def get_uncommitted_events(self) -> list[DomainEvent]:
-        return list(self._uncommitted_events)
-
-    def clear_uncommitted_events(self) -> None:
-        self._uncommitted_events.clear()
+        # Escolhe o dia com maior sobra de quórum
+        candidatos_dia.sort(key=lambda x: x[1], reverse=True)
+        return candidatos_dia[0]
 ```
 
+---
+
+### 4. Contratos de API REST (FastAPI & Pydantic v2)
+
+1. **`GET /api/escalas/heatmap`**
+   * *Query Params:* `empresa_id: int`, `mes_ano: str` (ex: `2026-11`), `departamento: str`
+   * *Response 200:* Grade de dias com contadores agregados por turno:
+     ```json
+     {
+       "mes_ano": "2026-11",
+       "departamento": "Suporte",
+       "turnos": [
+         { "id": 1, "nome": "Manhã", "horario": "07:00 - 15:20", "quorum_minimo": 4 }
+       ],
+       "grade": [
+         {
+           "data": "2026-11-15",
+           "dia_semana": "DOMINGO",
+           "turnos_status": [
+             { "turno_id": 1, "escalados": 3, "quorum_minimo": 4, "deficit": true, "status": "ALERTA_DEFICIT" }
+           ]
+         }
+       ]
+     }
+     ```
+2. **`GET /api/escalas/substitutos-elegiveis`**
+   * *Query Params:* `data: str`, `turno_id: int`
+   * *Response 200:* Lista de substitutos ranqueados com elegibilidade e sugestão de folga compensatória:
+     ```json
+     {
+       "data_alvo": "2026-11-15",
+       "turno_id": 1,
+       "candidatos": [
+         {
+           "colaborador_id": 42,
+           "nome": "Pedro Alves",
+           "genero": "M",
+           "elegivel": true,
+           "bloqueios": [],
+           "sugestao_folga_data": "2026-11-18",
+           "sugestao_folga_dia_semana": "QUARTA",
+           "margem_excedente_dia_folga": 2
+         },
+         {
+           "colaborador_id": 15,
+           "nome": "Juliana Lima",
+           "genero": "F",
+           "elegivel": false,
+           "bloqueios": [
+             "CLT_ART_386: Escala quinzenal obrigatória para mulheres. Colaboradora trabalhou no domingo anterior."
+           ],
+           "sugestao_folga_data": null
+         }
+       ]
+     }
+     ```
+3. **`POST /api/escalas/solicitacoes/{id}/homologar`**
+   * *Payload:*
+     ```json
+     {
+       "substituto_id": 42,
+       "data_folga_compensatoria": "2026-11-18",
+       "justificativa": "Homologação de troca com Pedro assumindo domingo e folgando na quarta-feira."
+     }
+     ```
+   * *Response 200:* `{ "status": "APROVADO", "escalas_atualizadas": 3 }` (Transação atômica que marca a solicitação como aprovada, agenda a folga do titular, agenda o trabalho do substituto no domingo e a folga compensatória dele na quarta).
+
+---
+
+### 5. Frontend UI & Tooltips Jurídicos Contextuais (React 19 + Tailwind v4)
+
+* **Diretório da Feature:** `frontend/src/features/escalas/`
+  * `EscalaHeatmap.tsx`: Matriz interativa de dias do mês contra turnos operacionais. Indicador semafórico instrumental (Mint Emerald `#46C655`, Royal Blue `#141CC9`, GBSN Orange `#FF4800` com pulso em caso de déficit).
+  * `HomologacaoDrawer.tsx`: Painel retrátil lateral acionado ao clicar em um turno com solicitação pendente. Exibe resumo do pedido, recomendação do motor e botão de 1 clique.
+  * `LegalTooltip.tsx`: Componente de micro-card de transparência jurídica. Renderiza um badge discreto com ícone `?` que, ao receber hover, abre um popover com KaTeX e o texto literal da lei:
+    * **CLT Art. 386:** *"Havendo trabalho aos domingos, será organizada uma escala de revezamento quinzenal, que favoreça o repouso dominical da mulher."*
+    * **Lei 10.101/2000 Art. 6º:** *"O repouso semanal remunerado deverá coincidir, pelo menos uma vez no período máximo de quatro semanas, com o domingo..."*
+    * **OJ 410 SDI-1 TST:** *"Viola o art. 7º, XV, da CF a concessão de repouso semanal remunerado após o 7º dia consecutivo de trabalho, importando no seu pagamento em dobro."*
+    * **CLT Art. 66:** *"Entre 2 (duas) jornadas de trabalho haverá um período mínimo de 11 (onze) horas consecutivas para descanso."*
 
 --------------------------------------------------------------------------------
 
 ## Alternatives Considered
 
-### 1. EventStoreDB / NoSQL Proprietário vs. Event Store Nativo via Abstração de Porta (DIP)
-* **Conceito:** Implantação de um cluster de EventStoreDB (banco nativo para streams de eventos) ou MongoDB/ElasticSearch para persistência de eventos e projeções.
-* **Mecanismo:** O Kairós se comunicaria via gRPC com o EventStoreDB para append de eventos e via TCP/REST com MongoDB para leituras.
-* **Condições sob as quais falha:** Embora o EventStoreDB seja a referência canônica para Event Sourcing de altíssima escala, impor uma dependência externa obrigatória de infraestrutura neste momento violaria o princípio de simplicidade do Monólito Modular (ADR-002) e impediria a execução de testes unitários determinísticos em SQLite in-memory no CI/CD.
-* **Decisão:** *Adotada a arquitetura Ports & Adapters (ADR-003): o core depende exclusivamente de `EventStorePort` e `SnapshotStorePort`. O adaptador padrão `SqlEventStoreRepository` implementa a semântica canônica de streams sobre PostgreSQL 16 e SQLite. Caso a volumetria futura justifique, um adaptador para EventStoreDB poderá ser plugado sem qualquer alteração no código de domínio.*
+### Alternative A: Permuta Livre P2P (Troca Direta entre Atendentes sem Triagem Central)
 
-### 2. Validação de Invariantes em Tabelas de Projeção vs. Validação na Fonte da Verdade (Stream)
-* **Conceito:** Permitir que o Command Handler consulte tabelas relacionais de leitura (`ajustes`, `espelho_mensal`) para validar regras de negócio antes de emitir um novo evento.
-* **Mecanismo:** `SELECT status FROM ajustes WHERE id = ?` para verificar se o ajuste já foi aprovado.
-* **Condições sob as quais falha:** Caso a projeção sofra qualquer atraso de consistência eventual (*lag* de processamento) ou falha transitória de atualização, a rota de comando toma decisões com base em estado desatualizado, permitindo aprovações duplicadas, race conditions e violações da Portaria 671.
-* **Decisão:** *Rejected by author: Regra pétrea de arquitetura estabelece que invariantes e regras críticas de negócio devem SEMPRE ser validadas hidratando o agregado diretamente a partir da sua Stream no Event Store (ou Snapshot + eventos posteriores). As Projeções existem exclusivamente para alimentar telas de consulta e relatórios.*
+* **Pros:** Maior autonomia inicial para os atendentes negociarem preferências de horário diretamente entre si.
+* **Cons:** Alto risco de desfalque de quórum nos turnos de pico; possibilidade de conluio entre colaboradores gerando acúmulo desproporcional de banco de horas ou sobrecarga física; violação desatenta de descansos legais obrigatórios (Art. 66 e OJ 410) por desconhecimento da CLT.
+* **Reason for Rejection:** *Rejected by author: Em centrais de atendimento e suporte técnico de ISP com quórum mínimo obrigatório, a troca não supervisionada compromete o SLA de atendimento aos clientes e gera passivos trabalhistas graves. A centralização no supervisor com apoio de um motor de recomendação inteligente garante equilíbrio entre flexibilidade e governança operacional.*
 
-### 3. Reconstrução Integral de Eventos a Partir do Zero vs. Snapshots Periódicos
-* **Conceito:** Reconstituir o estado do agregado aplicando sempre todos os eventos desde a versão 1, sem persistir estados intermediários.
-* **Mecanismo:** Leitura completa de `event_store WHERE stream_id = ?` a cada comando de escrita.
-* **Condições sob as quais falha:** Em sistemas de ponto eletrônico, um colaborador ativo há 3 anos acumula milhares de eventos de batida, intervalos e ocorrências. Carregar e aplicar 5.000 eventos a cada batida de ponto gera latência proibitiva e alto consumo de memória.
-* **Decisão:** *Adotado o padrão de Snapshots Periódicos a cada N eventos e ao final de competências mensais, limitando a hidratação a no máximo N eventos.*
+### Alternative B: Priorização do Dashboard de Custo Financeiro na Fase 1
 
-### 4. Event Sourcing Universal em Cadastros Administrativos
-* **Conceito:** Aplicar Event Sourcing em entidades puramente referenciais e de apoio (como `empresas`, `cargos`, `departamentos`, `convites_usuario` e `configuracoes_sistema`).
-* **Mecanismo:** Cada criação ou edição cadastral de um CNPJ geraria eventos no `event_store`.
-* **Condições sob as quais falha:** Agrega complexidade desproporcional à manutenção de entidades com volume irrisório de alterações e sem dinâmica temporal.
-* **Decisão:** *Rejected by author: Manter cadastros estáticos em CRUD relacional direto e restringir o Event Sourcing ao Core Transacional (onde há real necessidade de auditoria não-repudiável e recálculos de jornada).*
+* **Pros:** Visibilidade gerencial imediata em reais (R$) sobre o impacto orçamentário de horas extras e passivo de banco de horas.
+* **Cons:** Exigiria persistência de dados salariais nominais no schema da tabela `colaboradores` ou integração de folha, criando atritos de privacidade (LGPD) e quebra de sigilo salarial entre supervisores operacionais e suas equipes.
+* **Reason for Rejection:** *Rejected by author: A dor operacional mais premente dos supervisores de call center hoje é a perda massiva de tempo calculando escalas e gerindo folgas de fim de semana manualmente. Optou-se por postergar o dashboard financeiro para momento oportuno com modelo de governança e RBAC salarial segregado.*
 
-### 5. Log de Auditoria Passivo / CDC Mantendo CRUD Tradicional
-* **Conceito:** Continuar executando `UPDATE` e `DELETE` nas tabelas principais, utilizando triggers de banco ou tabelas de histórico (*Audit Log*) para salvar o "antes e depois" das colunas modificadas.
-* **Mecanismo:** Toda query de `UPDATE` dispara a inserção de um registro em `auditoria_mutacoes`.
-* **Condições sob as quais falha:** O log de auditoria passivo apenas registra deltas de colunas (`status: 'PENDENTE' -> 'APROVADO'`), perdendo a semântica de intenção de negócio que gerou o fato. Não resolve a fragilidade de recálculos retroativos, pois o estado consolidado ainda foi sobrescrito e não pode ser reprocessado deterministicamente pelo motor puro de regras de jornada (CLT).
-* **Decisão:** *Rejected by author: O log de auditoria relacional não substitui o Event Sourcing. Os eventos de domínio devem ser os donos primários da verdade histórica.*
+### Alternative C: Concessão de Folga Compensatória em Semanas Diferentes do Domingo Trabalhado
 
+* **Pros:** Maior flexibilidade no calendário mensal para escolher dias de menor movimento fora da semana do plantão.
+* **Cons:** Violação frontal da Lei nº 605/49 e da jurisprudência consolidada da Súmula 146 do TST, que determinam que o trabalho em domingos e feriados não compensado na mesma semana deve ser pago em dobro (100%).
+* **Reason for Rejection:** *Rejected by author: Conceder folga compensatória em semana distinta geraria passivo trabalhista automático de dobra salarial em fiscalizações do MTP e reclamatórias trabalhistas.*
+
+--------------------------------------------------------------------------------
+
+## Non-Functional Requirements
+
+### Security & Privacy (LGPD & RBAC)
+* **Controle de Acesso Baseado em Funções (RBAC):** Os endpoints de criação de escalas, homologação de solicitações e consulta de candidatos elegíveis são restritos estritamente às roles `gestor` e `admin`. Colaboradores comuns têm permissão exclusiva para submeter suas próprias solicitações (`POST /api/escalas/solicitacoes`) e visualizar sua própria escala publicada.
+* **Minimização de Dados Sensíveis:** O motor de elegibilidade utiliza o atributo `genero` exclusivamente para aplicar a proteção afirmativa da escala quinzenal feminina (Art. 386 CLT), sem expor classificações em relatórios públicos.
+
+### Performance & Latency
+* **Tempo de Resposta do Motor de Elegibilidade:** A varredura de candidatos elegíveis para um turno (`GET /api/escalas/substitutos-elegiveis`) deve ser executada em menos de **100ms** para equipes de até 150 colaboradores, utilizando índices compostos em `escalas_planejadas(data, turno_id)` e `escalas_planejadas(colaborador_id, data)`.
+* **Atomicidade Concorrente:** Bloqueio pessimista de linha (`SELECT FOR UPDATE` ou transaction advisory lock) garante isolamento serializável na homologação de escalas, impedindo que dois supervisores aloquem simultaneamente o mesmo colaborador para o mesmo turno.
+
+### Rollout, Backward Compatibility & Rollback
+* **Compatibilidade Retroativa com o Kairós Legado:** A introdução das tabelas `turnos_trabalho`, `escalas_planejadas` e `solicitacoes_escala` não altera as tabelas existentes de ponto (`marcacoes`, `espelho_mensal`). A coleta de ponto REP-P continua funcionando normalmente mesmo se nenhuma escala planejada estiver cadastrada (comportamento de fallback para a jornada diária padrão do colaborador).
+* **Migração Idempotente:** A inclusão das colunas `genero` e `regra_escala_dominical` em `colaboradores` utiliza verificação idempotente (`ALTER TABLE ... ADD COLUMN IF NOT EXISTS`), compatível tanto com PostgreSQL quanto com SQLite.
 
 --------------------------------------------------------------------------------
 
 ## Detailed Implementation Plan
 
-Esta seção enumera todas as modificações, criações de arquivos e atualizações de governança necessárias para materializar a regra de desenvolvimento de Event Sourcing e CQRS no Kairós.
+### Target Files to Create/Modify
 
-### 1. Lista Unificada de Execução & Arquivos Afetados
+#### 1. `backend/database.py` (Modify)
+* **Type / Scope:** Infraestrutura de Persistência / Schema Relacional
+* **Proposed Changes:** 
+  * Adicionar migração idempotente na tabela `colaboradores` para colunas `genero VARCHAR(1) DEFAULT 'M'` e `regra_escala_dominical TEXT DEFAULT 'AUTO'`.
+  * Adicionar DDL para criação das tabelas `turnos_trabalho`, `escalas_planejadas` e `solicitacoes_escala` compatível com PostgreSQL e SQLite.
+  * Criar índices compostos: `idx_escalas_data_turno` em `(data, turno_id)`, `idx_escalas_colab_data` em `(colaborador_id, data)` e `idx_solicitacoes_status` em `(status, data_solicitada)`.
 
-#### `backend/database.py` (Modificação)
-* **Rationale:** Adicionar o DDL idempotente das tabelas `event_store` e `aggregate_snapshots` na função de inicialização do banco (`init_db`), assegurando compatibilidade estrita entre PostgreSQL 16 (produção) e SQLite (testes locais e desenvolvimento), incluindo índices de stream, versionamento e busca temporal.
-* **Ações:**
-  - Definir tabela `event_store` com chave única `UNIQUE(stream_id, version)`.
-  - Definir tabela `aggregate_snapshots` com chave primária composta `(stream_id, version)`.
-  - Criar índices para busca de eventos por stream e por data factual (`ocorrido_em`).
+#### 2. `backend/domains/escalas.py` (Create)
+* **Type / Scope:** Motor de Domínio Puro (Clean Architecture)
+* **Proposed Changes:**
+  * Implementar contratos Pydantic v2: `TurnoDTO`, `EscalaPlanejadaDTO`, `SolicitacaoEscalaDTO`, `CandidatoSubstitutoDTO`.
+  * Implementar `EscalasCalculationEngine` com métodos determinísticos estáticos:
+    * `validar_candidato_substituto`: checagem das 4 invariantes legais (Art. 386 CLT para mulheres, Lei 10.101/2000 para homens, OJ 410 TST para dias contínuos $\le 6$, e Art. 66 CLT para descanso de 11h).
+    * `sugerir_dia_folga_compensatoria`: cálculo de margem de quórum por dia na mesma semana civil e escolha do dia ótimo.
+    * `avaliar_impacto_quorum`: cálculo de postos ativos vs. meta de quórum do turno.
 
-#### `backend/core/events.py` (Criação)
-* **Rationale:** Módulo canônico no núcleo concêntrico do monólito que define os contratos de domínio, dataclasses imutáveis e protocolos de inversão de dependência (DIP) para todo o sistema.
-* **Ações:**
-  - Criar dataclasses imutáveis `DomainEvent` e `AggregateSnapshot`.
-  - Criar a exceção de domínio `OptimisticConcurrencyError`.
-  - Criar os protocolos estruturais `EventStorePort` e `SnapshotStorePort` via `typing.Protocol`.
-  - Implementar a classe base `AggregateRoot` com ciclo de vida de eventos não persistidos (`raise_event`, `apply`, `hydrate`, `restore_from_snapshot`).
+#### 3. `backend/core/ports.py` (Modify)
+* **Type / Scope:** Arquitetura Concêntrica / Contratos de Interface (DIP)
+* **Proposed Changes:**
+  * Declarar a interface abstrata `EscalasRepositoryPort` contendo os métodos: `obter_turnos`, `obter_grade_mes`, `buscar_solicitacao_por_id`, `salvar_solicitacao`, `homologar_solicitacao_transacional` e `obter_historico_escalas_equipe`.
 
-#### `backend/repositories/sql_event_store.py` (Criação)
-* **Rationale:** Adaptador concreto de persistência que implementa os protocolos `EventStorePort` e `SnapshotStorePort` utilizando o cursor unificado `SQLAlchemyCompatCursor` do `backend/database.py`.
-* **Ações:**
-  - Implementar `append_to_stream` com verificação estrita de versão esperada (OCC) e tratamento de colisão.
-  - Implementar `read_stream` com suporte a paginação de versão e filtros de Time Travel (`to_timestamp` e `to_version`).
-  - Implementar `save_snapshot` e `get_latest_snapshot` para restauração rápida de agregados.
+#### 4. `backend/repositories/sql_repositories.py` (Modify)
+* **Type / Scope:** Repositório Relacional (Adapter de Banco)
+* **Proposed Changes:**
+  * Implementar a classe `SqlEscalasRepository` implementando `EscalasRepositoryPort`.
+  * Implementar consultas otimizadas para busca de grade mensal em lote (evitando consultas $N+1$).
+  * Implementar método `homologar_solicitacao_transacional` com bloqueio pessimista (`SELECT FOR UPDATE` no PostgreSQL e transação serializada no SQLite), garantindo atomicidade na gravação simultânea da aprovação e das 3 atualizações de escala (titular, substituto e folga compensatória).
 
-#### `docs/CONSTITUICAO.md` e `.specify/memory/constitution.md` (Modificação)
-* **Rationale:** Institucionalização na Constituição do projeto como lei pétrea de engenharia de software para todos os ciclos de desenvolvimento (SDD).
-* **Ações:**
-  - Incluir a Cláusula V: *"Primazia do Evento sobre o Estado (Event Sourcing & CQRS no Core Transacional)"*.
-  - Estabelecer a proibição explícita de `UPDATE` e `DELETE` no Core Transacional (`core/coleta`, `core/ptrp_tratamento`, `core/banco_horas`, `core/escalas`).
-  - Formalizar a obrigação de validação de regras e invariantes exclusivamente na stream do Event Store (Fonte da Verdade), vedando validações de decisão em tabelas de projeção de leitura.
+#### 5. `backend/routers/escalas.py` (Create)
+* **Type / Scope:** Roteador HTTP / API REST FastAPI
+* **Proposed Changes:**
+  * Criar endpoints documentados:
+    * `GET /api/escalas/turnos`: listagem de turnos ativos.
+    * `GET /api/escalas/heatmap`: grade agregada do mês com status de quórum por turno.
+    * `GET /api/escalas/substitutos-elegiveis`: lista ranqueada de candidatos com validação CLT e dia sugerido para folga.
+    * `POST /api/escalas/solicitacoes`: submissão de pedidos de folga/troca por colaboradores ou gestores.
+    * `POST /api/escalas/solicitacoes/{id}/homologar`: aprovação com substituto e agendamento de folga (restrito a `gestor` e `admin`).
+    * `POST /api/escalas/emergencia/alocar`: acionamento rápido de cobertura emergencial.
 
-#### `AGENTS.md` (Modificação)
-* **Rationale:** Atualização das diretrizes operacionais de governança obrigatórias para agentes e desenvolvedores que atuam no repositório.
-* **Ações:**
-  - Adicionar a Seção 5: *"Regra Obrigatória de Desenvolvimento: Event Sourcing no Core Transacional (Além do CRUD)"*.
-  - Estabelecer o checklist de conformidade para novos pull requests e novas features transacionais.
+#### 6. `backend/main.py` (Modify)
+* **Type / Scope:** Aplicação Principal FastAPI
+* **Proposed Changes:**
+  * Importar e registrar `escalas.router` com prefixo `/api/escalas` e tags `["Escalas e Revezamento"]`.
 
-#### `docs/adr/ADR-006-event-sourcing-cqrs-core-transacional.md` (Criação)
-* **Rationale:** Registro formal da Decisão de Arquitetura (ADR) detalhando contexto, motivações regulatórias da Portaria 671, alternativas descartadas e consequências técnicas dos 4 pilares do Event Sourcing no Kairós.
+#### 7. `frontend/src/features/escalas/types.ts` (Create)
+* **Type / Scope:** Tipagem TypeScript do Frontend
+* **Proposed Changes:**
+  * Tipos estritos: `Turno`, `EscalaDia`, `HeatmapResponse`, `SolicitacaoEscala`, `CandidatoSubstituto`, `StatusQuorum`.
 
-#### `docs/designs/SITEMAP.md` (Modificação)
-* **Rationale:** Catalogação do documento de design no mapa de arquitetura e designs técnicos do repositório.
-* **Ações:**
-  - Registrar a entrada para `docs/designs/event-sourcing-core-transacional.md` com autor, data, componentes e descrição.
+#### 8. `frontend/src/features/escalas/api.ts` (Create)
+* **Type / Scope:** Camada de Integração de Dados (TanStack Query v5)
+* **Proposed Changes:**
+  * Hooks reativos: `useEscalaHeatmap`, `useSubstitutosElegiveis`, `useCriarSolicitacao`, `useHomologarSolicitacao`.
 
-#### `tests/unit/test_event_sourcing_core.py` (Criação)
-* **Rationale:** Bateria de testes unitários automatizados em pytest cobrindo 100% dos fluxos de domínio e persistência do Event Store em memória (SQLite).
-* **Ações:**
-  - Testar ciclo de emissão e hidratação de agregados via stream.
-  - Testar detecção de conflito de versão e disparo de `OptimisticConcurrencyError`.
-  - Testar gravação e restauração de snapshots periódicos.
-  - Testar reconstituição temporal forense (*Time Travel*).
-  - Testar reprocessamento determinístico (*Event Replay*).
+#### 9. `frontend/src/features/escalas/EscalaHeatmap.tsx` (Create)
+* **Type / Scope:** Componente de Interface Visual (React 19 + Tailwind CSS v4)
+* **Proposed Changes:**
+  * Grade matricial de dias do mês x turnos.
+  * Células com telemetria semafórica (Emerald Mint `#46C655`, Royal Blue `#141CC9`, GBSN Orange `#FF4800` com pulso em caso de déficit).
+  * Tipografia expressiva: `Syne` para títulos, `DM Mono` para contadores de quórum (`4/4`, `2/4 ⚠️`).
+
+#### 10. `frontend/src/features/escalas/HomologacaoDrawer.tsx` (Create)
+* **Type / Scope:** Componente Interativo de Decisão do Supervisor
+* **Proposed Changes:**
+  * Painel lateral retrátil (flyout drawer) exibindo a solicitação, justificativa, lista de substitutos elegíveis ranqueados e botão de homologação em 1 clique.
+
+#### 11. `frontend/src/features/escalas/LegalTooltip.tsx` (Create)
+* **Type / Scope:** Componente de Ergonomia e Transparência Jurídica
+* **Proposed Changes:**
+  * Micro-card em hover com ícone `?` exibindo o trecho oficial da legislação correspondente (Art. 386 CLT, Lei 10.101/2000, OJ 410 TST, Art. 66 CLT) estilizado no design system Kairós.
+
+#### 12. `frontend/src/features/escalas/EmergenciaModal.tsx` (Create)
+* **Type / Scope:** Modal de Despacho Operacional Rápido
+* **Proposed Changes:**
+  * Interface para acionamento emergencial de quórum em caso de faltas imprevistas, filtrando instantaneamente colaboradores em repouso legal de 11h.
+
+#### 13. `tests/unit/test_escalas_engine.py` (Create)
+* **Type / Scope:** Bateria de Testes Unitários de Domínio (pytest)
+* **Proposed Changes:**
+  * Teste 1: Bloqueio estrito de mulher em 2 domingos consecutivos (Art. 386 CLT).
+  * Teste 2: Bloqueio de homem no 4º domingo do mês (Lei 10.101/2000).
+  * Teste 3: Bloqueio por excesso de 6 dias contínuos de trabalho (OJ 410 TST).
+  * Teste 4: Bloqueio de turno com menos de 11h de intervalo (Art. 66 CLT).
+  * Teste 5: Seleção determinística do dia com maior folga de quórum para compensação na mesma semana.
+
+#### 14. `tests/integration/test_escalas_api.py` (Create)
+* **Type / Scope:** Bateria de Testes de Integração e Concorrência (pytest + httpx)
+* **Proposed Changes:**
+  * Testes de permissão RBAC (colaborador comum não pode homologar).
+  * Teste de fluxo completo: submissão -> triagem -> homologação atômica.
+  * Teste de concorrência com 2 homologações simultâneas no mesmo turno/substituto.
+
+#### 15. `docs/designs/SITEMAP.md` (Modify)
+* **Type / Scope:** Governança e Documentação Técnica
+* **Proposed Changes:**
+  * Registrar o documento `docs/designs/organizador-escalas-callcenter.md`.
+
+---
+
+### Verification Plan
+
+* **Verificação de Compilação & Frontend Build:**
+  ```bash
+  cd frontend
+  npm run build
+  ```
+  *Critério:* Compilação limpa sem erros de tipagem TypeScript ou quebra de bundles do Vite 6.
+* **Execução dos Testes Automatizados (Backend):**
+  ```bash
+  pytest tests/unit/test_escalas_engine.py tests/integration/test_escalas_api.py -v
+  ```
+  *Critério:* 100% de sucesso nas asserções trabalhistas e de API.
+* **Cobertura Mínima de Domínio:**
+  ```bash
+  pytest --cov=backend/domains/escalas tests/unit/test_escalas_engine.py
+  ```
+  *Critério:* Branch coverage superior a 90% no motor de cálculo.
+* **Higiene do Banco e Idempotência:**
+  ```bash
+  python reset_ambiente.py
+  ```
+  *Critério:* Garantir que a migração de schema e carga inicial executem com sucesso no banco em estado pristino sem inconsistências fiscais.
+
+--------------------------------------------------------------------------------
+
+*Drafted with EGM*
