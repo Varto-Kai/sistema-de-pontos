@@ -1,7 +1,7 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Card } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { ShieldCheck, Download, CheckCircle, AlertTriangle, RefreshCw } from 'lucide-react';
 import { apiClient } from '@/core/api/client';
 

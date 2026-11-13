@@ -20,6 +20,12 @@ export interface NavItemConfig {
 
 export const APP_NAV_CONFIG: NavItemConfig[] = [
   {
+    path: '/dashboard',
+    label: () => 'Dashboard',
+    shortLabel: 'Dashboard',
+    icon: LayoutDashboard,
+  },
+  {
     path: '/',
     label: () => 'Bater Ponto',
     shortLabel: 'Ponto',

@@ -3,6 +3,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { AppLayout } from '@/layouts/AppLayout';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { OnboardingPage } from '@/features/auth/pages/OnboardingPage';
+import { DashboardPage } from '@/features/dashboard/pages/DashboardPage';
 import { PunchClockPage } from '@/features/ponto/pages/PunchClockPage';
 import { ManagerDashboardPage } from '@/features/ptrp/pages/ManagerDashboardPage';
 import { TimesheetPage } from '@/features/espelho/pages/TimesheetPage';
@@ -27,6 +28,14 @@ export const App: React.FC = () => {
 
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
+          <Route
+            path="/dashboard"
+            element={
+              <RequireRole roles={ROUTE_ROLES['/dashboard']}>
+                <DashboardPage />
+              </RequireRole>
+            }
+          />
           <Route
             path="/"
             element={

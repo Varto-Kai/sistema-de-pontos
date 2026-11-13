@@ -8,6 +8,7 @@ import type { UserRole } from './auth-store';
  */
 export const ROUTE_ROLES: Record<string, UserRole[]> = {
   '/': ['colaborador', 'gestor', 'admin'],
+  '/dashboard': ['colaborador', 'gestor', 'admin'],
   '/espelho': ['colaborador', 'gestor', 'admin'],
   '/escalas': ['colaborador', 'gestor', 'admin'],
   '/ptrp': ['gestor', 'admin'],
@@ -23,7 +24,7 @@ export function canAccess(role: UserRole | undefined | null, path: string): bool
 }
 
 export function homeFor(role: UserRole | undefined | null): string {
-  return role === 'colaborador' ? '/' : '/ptrp';
+  return role === 'colaborador' ? '/' : '/dashboard';
 }
 
 export const ROLE_LABEL: Record<UserRole, string> = {

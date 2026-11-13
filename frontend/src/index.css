@@ -6,96 +6,183 @@
   --font-display: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-sans: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'Fira Code', monospace;
+}
 
-  /* Paleta Nordic Cyan (Minimalismo Escandinavo & Telemetria) */
-  --color-nordic-cyan: #0284C7;
-  --color-nordic-cyan-light: #38BDF8;
-  --color-nordic-slate: #0A101D;
-  --color-nordic-card: #0F172A;
-  --color-nordic-border: #1E2C42;
-  --color-nordic-emerald: #10B981;
-  --color-nordic-amber: #F59E0B;
-  --color-nordic-rose: #F43F5E;
+:root {
+  --background: hsl(0 0% 100%);
+  --foreground: hsl(222.2 84% 4.9%);
+
+  --card: hsl(0 0% 100%);
+  --card-foreground: hsl(222.2 84% 4.9%);
+
+  --popover: hsl(0 0% 100%);
+  --popover-foreground: hsl(222.2 84% 4.9%);
+
+  /* Blue accent as requested */
+  --primary: hsl(221.2 83.2% 53.3%);
+  --primary-foreground: hsl(210 40% 98%);
+
+  --secondary: hsl(210 40% 96.1%);
+  --secondary-foreground: hsl(222.2 47.4% 11.2%);
+
+  --muted: hsl(210 40% 96.1%);
+  --muted-foreground: hsl(215.4 16.3% 46.9%);
+
+  --accent: hsl(210 40% 96.1%);
+  --accent-foreground: hsl(222.2 47.4% 11.2%);
+
+  --destructive: hsl(0 84.2% 60.2%);
+  --destructive-foreground: hsl(210 40% 98%);
+
+  --border: hsl(214.3 31.8% 91.4%);
+  --input: hsl(214.3 31.8% 91.4%);
+  --ring: hsl(221.2 83.2% 53.3%);
+
+  --radius: 0.5rem;
+
+  --sidebar: hsl(0 0% 98%);
+  --sidebar-foreground: hsl(240 5.3% 26.1%);
+  --sidebar-primary: hsl(221.2 83.2% 53.3%);
+  --sidebar-primary-foreground: hsl(0 0% 98%);
+  --sidebar-accent: hsl(240 4.8% 95.9%);
+  --sidebar-accent-foreground: hsl(240 5.9% 10%);
+  --sidebar-border: hsl(220 13% 91%);
+  --sidebar-ring: hsl(221.2 83.2% 53.3%);
+
+  /* Chart colors - official blue theme */
+  --chart-1: hsl(221.2 83.2% 53.3%);
+  --chart-2: hsl(212 95% 68%);
+  --chart-3: hsl(216 92% 60%);
+  --chart-4: hsl(199 89% 48%);
+  --chart-5: hsl(224 76% 48%);
+
+  /* Legacy variables compatibility */
+  --p-bg: var(--background);
+  --p-surface: var(--card);
+  --p-surface-card: var(--card);
+  --p-ink: var(--foreground);
+  --p-muted: var(--muted-foreground);
+  --p-border: var(--border);
+  --p-accent: var(--primary);
+  --p-accent-cyan: var(--primary);
+}
+
+.dark {
+  --background: hsl(222.2 84% 4.9%);
+  --foreground: hsl(210 40% 98%);
+
+  --card: hsl(222.2 84% 4.9%);
+  --card-foreground: hsl(210 40% 98%);
+
+  --popover: hsl(222.2 84% 4.9%);
+  --popover-foreground: hsl(210 40% 98%);
+
+  /* Blue accent in dark */
+  --primary: hsl(217.2 91.2% 59.8%);
+  --primary-foreground: hsl(222.2 47.4% 11.2%);
+
+  --secondary: hsl(217.2 32.6% 17.5%);
+  --secondary-foreground: hsl(210 40% 98%);
+
+  --muted: hsl(217.2 32.6% 17.5%);
+  --muted-foreground: hsl(215 20.2% 65.1%);
+
+  --accent: hsl(217.2 32.6% 17.5%);
+  --accent-foreground: hsl(210 40% 98%);
+
+  --destructive: hsl(0 62.8% 30.6%);
+  --destructive-foreground: hsl(210 40% 98%);
+
+  --border: hsl(217.2 32.6% 17.5%);
+  --input: hsl(217.2 32.6% 17.5%);
+  --ring: hsl(224.3 76.3% 48%);
+
+  --sidebar: hsl(240 5.9% 10%);
+  --sidebar-foreground: hsl(240 4.8% 95.9%);
+  --sidebar-primary: hsl(217.2 91.2% 59.8%);
+  --sidebar-primary-foreground: hsl(0 0% 100%);
+  --sidebar-accent: hsl(240 3.7% 15.9%);
+  --sidebar-accent-foreground: hsl(240 4.8% 95.9%);
+  --sidebar-border: hsl(240 3.7% 15.9%);
+  --sidebar-ring: hsl(217.2 91.2% 59.8%);
+
+  --chart-1: hsl(217.2 91.2% 59.8%);
+  --chart-2: hsl(213 94% 68%);
+  --chart-3: hsl(216 92% 60%);
+  --chart-4: hsl(199 89% 48%);
+  --chart-5: hsl(224 76% 48%);
+
+  /* Legacy variables compatibility */
+  --p-bg: var(--background);
+  --p-surface: var(--card);
+  --p-surface-card: var(--card);
+  --p-ink: var(--foreground);
+  --p-muted: var(--muted-foreground);
+  --p-border: var(--border);
+  --p-accent: var(--primary);
+  --p-accent-cyan: var(--primary);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
 }
 
 @layer base {
-  :root {
-    --p-bg: #F8FAFC;
-    --p-surface: #FFFFFF;
-    --p-surface-card: #FFFFFF;
-    --p-ink: #0F172A;
-    --p-muted: #64748B;
-    --p-border: #E2E8F0;
-    --p-accent: #0284C7;
-    --p-accent-cyan: #0EA5E9;
+  * {
+    border-color: var(--border);
   }
-
-  .dark {
-    /* Nordic Deep Oceanic Cyan (sem preto breu, elegância marítima ártica) */
-    --p-bg: #0A101D;
-    --p-surface: #0F172A;
-    --p-surface-card: #131E33;
-    --p-ink: #F1F5F9;
-    --p-muted: #94A3B8;
-    --p-border: #1E2D44;
-    --p-accent: #38BDF8;
-    --p-accent-cyan: #0284C7;
-  }
-
   body {
+    background-color: var(--background);
+    color: var(--foreground);
     font-family: var(--font-sans);
-    background-color: var(--p-bg);
-    color: var(--p-ink);
     letter-spacing: -0.012em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
-
-  h1, h2, h3, h4, .font-display {
-    font-family: var(--font-display);
-    letter-spacing: -0.028em;
-  }
-
-  code, pre, .font-mono, .hash-code {
-    font-family: var(--font-mono);
-  }
-}
-
-/* Background com textura escandinava & atmosfera de instrumentação */
-.bg-mesh-kairos {
-  background-color: var(--p-bg);
-  background-image: 
-    radial-gradient(at 0% 0%, rgba(2, 132, 199, 0.035) 0px, transparent 50%),
-    radial-gradient(at 100% 100%, rgba(14, 165, 233, 0.025) 0px, transparent 50%);
-}
-
-.dark .bg-mesh-kairos {
-  background-color: var(--p-bg);
-  background-image: 
-    radial-gradient(at 0% 0%, rgba(56, 189, 248, 0.04) 0px, transparent 50%),
-    radial-gradient(at 100% 100%, rgba(2, 132, 199, 0.03) 0px, transparent 50%);
-}
-
-/* Micro-interação tátil de botão */
-.btn-pressable {
-  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
-}
-.btn-pressable:hover {
-  transform: translateY(-1px);
-}
-.btn-pressable:active {
-  transform: translateY(1px) scale(0.985);
-}
-
-/* Cartão executivo com borda cirúrgica e elevação balanceada */
-.card-taste {
-  background-color: var(--p-surface-card);
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease;
-}
-.card-taste:hover {
-  transform: translateY(-2px);
-  border-color: rgba(2, 132, 199, 0.4);
-}
-.dark .card-taste:hover {
-  border-color: rgba(56, 189, 248, 0.4);
 }

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Card } from '@/components/ui/Card';
-import { Badge } from '@/components/ui/Badge';
+import { Card } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 import { ShieldCheck, AlertCircle, Calendar, User, Clock, FileCheck } from 'lucide-react';
 import { useAuthStore } from '@/core/auth/auth-store';
 import { apiClient } from '@/core/api/client';
@@ -130,7 +130,7 @@ export const TimesheetPage: React.FC = () => {
           )}
 
           {tratamento?.assinado && (
-            <Badge variant="emerald" className="py-1.5 px-3">
+            <Badge variant="default" className="py-1.5 px-3">
               <FileCheck className="w-3.5 h-3.5 mr-1 inline" /> Assinado Digitalmente
             </Badge>
           )}
@@ -211,7 +211,7 @@ export const TimesheetPage: React.FC = () => {
                   Detalhamento de Apuração Diária ({mesAno})
                 </h3>
               </div>
-              <Badge variant="cyan">Escala: {tratamento.colaborador.escala_tipo}</Badge>
+              <Badge variant="secondary">Escala: {tratamento.colaborador.escala_tipo}</Badge>
             </div>
 
             <div className="mt-4 overflow-x-auto">

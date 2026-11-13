@@ -1,39 +1,100 @@
-import React, { useState } from 'react';
-import { Outlet } from 'react-router-dom';
-import { Header } from './Header';
-import { Sidebar } from './Sidebar';
+import * as React from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
+import { AppSidebar } from './AppSidebar';
+import {
+  SidebarInset,
+  SidebarProvider,
+  SidebarTrigger,
+} from '@/components/ui/sidebar';
+import { Separator } from '@/components/ui/separator';
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from '@/components/ui/breadcrumb';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { useLiveClock } from '@/core/hooks/useLiveClock';
+import { useOfflineQueueStore } from '@/core/store/offline-queue-store';
 import { LgpdConsentModal } from '@/features/auth/components/LgpdConsentModal';
+import { RefreshCw } from 'lucide-react';
+
+const PAGE_TITLES: Record<string, string> = {
+  '/dashboard': 'Dashboard de Telemetria',
+  '/': 'Registro de Ponto',
+  '/espelho': 'Espelho de Ponto',
+  '/escalas': 'Gestão de Escalas & Plantões',
+  '/ptrp': 'Painel Gestor (PTRP)',
+  '/admin': 'Auditoria Fiscal (REP-P)',
+  '/admin/convites': 'Gestão de Convites & Acessos',
+  '/admin/migracao': 'Migração Solides',
+};
 
 export const AppLayout: React.FC = () => {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const location = useLocation();
+  const { formattedTime: liveClock } = useLiveClock();
+  const { queue, isSyncing, syncQueue } = useOfflineQueueStore();
+
+  const currentTitle = PAGE_TITLES[location.pathname] || 'Visão Geral';
 
   return (
-    <div className="min-h-screen bg-[#F5F7FA] dark:bg-[#0A101D] bg-mesh-kairos transition-colors duration-200 flex flex-col">
-      {/* Gaveta Mobile Off-Canvas */}
-      <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-
-      {/* Top Dynamic Action Bar (Navegação Superior Integrada) */}
-      <Header onToggleSidebar={() => setSidebarOpen(true)} />
-
-      {/* Conteúdo Principal com Largura Máxima Confortável */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-        <Outlet />
-      </main>
-
-      <footer className="border-t border-slate-200/80 dark:border-[#1E2D44] bg-white/50 dark:bg-[#0D1524]/50 backdrop-blur-xs py-4 text-xs text-slate-500">
-        <div className="max-w-7xl mx-auto px-4 sm:px-8 flex flex-col sm:flex-row items-center justify-between gap-2">
+    <SidebarProvider>
+      <AppSidebar />
+      <SidebarInset>
+        {/* Header Superior Oficial */}
+        <header className="flex h-16 shrink-0 items-center justify-between gap-2 border-b bg-background/95 px-4 backdrop-blur-xs transition-[width,height] ease-linear">
           <div className="flex items-center gap-2">
-            <span className="font-display font-bold text-slate-800 dark:text-slate-200">Kairós</span>
-            <span>•</span>
-            <span className="font-sans">Controle de Ponto Inteligente • Portaria MTP nº 671/2021</span>
+            <SidebarTrigger className="-ml-1" />
+            <Separator orientation="vertical" className="mr-2 h-4" />
+            <Breadcrumb>
+              <BreadcrumbList>
+                <BreadcrumbItem className="hidden md:block">
+                  <BreadcrumbLink href="#">Kairós</BreadcrumbLink>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator className="hidden md:block" />
+                <BreadcrumbItem>
+                  <BreadcrumbPage className="font-medium text-foreground">
+                    {currentTitle}
+                  </BreadcrumbPage>
+                </BreadcrumbItem>
+              </BreadcrumbList>
+            </Breadcrumb>
           </div>
-          <div className="flex items-center gap-3 text-[11px] font-mono text-slate-400">
-            <span>© {new Date().getFullYear()} Kairós</span>
+
+          <div className="flex items-center gap-3">
+            {/* Indicador de Fila Offline */}
+            {queue.length > 0 && (
+              <button
+                onClick={() => syncQueue()}
+                disabled={isSyncing}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-medium bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 cursor-pointer"
+                title="Clique para sincronizar fila offline"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                <span>{queue.length} pendente(s)</span>
+              </button>
+            )}
+
+            {/* Relógio Atômico / Telemetria */}
+            <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-md bg-muted text-muted-foreground font-mono text-xs border">
+              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+              <span>{liveClock}</span>
+            </div>
+
+            {/* Theme Toggle */}
+            <ThemeToggle />
           </div>
-        </div>
-      </footer>
+        </header>
+
+        {/* Área de Conteúdo */}
+        <main className="flex-1 p-4 md:p-6 lg:p-8 overflow-y-auto">
+          <Outlet />
+        </main>
+      </SidebarInset>
 
       <LgpdConsentModal />
-    </div>
+    </SidebarProvider>
   );
 };
