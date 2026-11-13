@@ -1,10 +1,42 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { ShieldCheck, AlertCircle, Calendar, User, Clock, FileCheck } from 'lucide-react';
+import {
+  ShieldCheck,
+  AlertCircle,
+  Calendar,
+  User,
+  Clock,
+  FileCheck,
+  Stethoscope,
+  Plus,
+  FileSignature,
+  MessageSquareWarning,
+  CheckCircle2,
+  History,
+  Palmtree,
+  X,
+} from 'lucide-react';
 import { useAuthStore } from '@/core/auth/auth-store';
 import { apiClient } from '@/core/api/client';
+import { AtestadoSubmitModal } from '@/features/atestados/components/AtestadoSubmitModal';
+
+interface AtestadoItem {
+  id: number;
+  data_inicio: string;
+  data_fim: string;
+  horas_abono: number;
+  cid: string | null;
+  nome_medico: string | null;
+  crm_medico: string | null;
+  arquivo_id: number | null;
+  arquivo_nome: string | null;
+  status: string;
+  justificativa: string;
+  justificativa_decisao: string | null;
+  sigilo_medico_aplicado?: boolean;
+}
 
 interface ColaboradorOption {
   id: number;
@@ -26,6 +58,21 @@ interface DiaApurado {
   adicional_noturno_formatado: string;
   marcacoes: string[];
   ocorrencias?: string[];
+  alerta_auditoria?: string | null;
+  motivo_afastamento_batida?: string | null;
+}
+
+interface EspelhoVersao {
+  versao: number;
+  status: string;
+  assinado_colaborador: number;
+  data_assinatura: string | null;
+  hash_integridade_espelho: string | null;
+  assinado_gestor: number;
+  data_assinatura_gestor: string | null;
+  hash_contra_assinatura: string | null;
+  status_assinatura: string;
+  motivo_contestacao: string | null;
 }
 
 interface TratamentoResponse {
@@ -39,9 +86,16 @@ interface TratamentoResponse {
     cpf_mascarado: string;
   };
   mes_ano: string;
+  versao?: number;
   assinado: boolean;
   data_assinatura: string | null;
   hash_integridade: string | null;
+  assinado_gestor?: boolean;
+  data_assinatura_gestor?: string | null;
+  hash_contra_assinatura?: string | null;
+  status_assinatura?: string;
+  motivo_contestacao?: string | null;
+  versoes?: EspelhoVersao[];
   totais: {
     trabalhado_formatado: string;
     previsto_formatado: string;
@@ -55,14 +109,66 @@ interface TratamentoResponse {
 }
 
 export const TimesheetPage: React.FC = () => {
+  const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const isColaborador = user?.role === 'colaborador';
 
   const [mesAno, setMesAno] = useState('2026-11');
   const [selectedColabId, setSelectedColabId] = useState<number | null>(user?.colaborador_id ?? null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'espelho' | 'assinar' | 'atestados' | 'ferias'>('espelho');
+  const [isAtestadoModalOpen, setIsAtestadoModalOpen] = useState(false);
+  const [isContestarModalOpen, setIsContestarModalOpen] = useState(false);
+  const [motivoContestacao, setMotivoContestacao] = useState('');
+  const [feriasDataInicio, setFeriasDataInicio] = useState('');
+  const [feriasDiasGozo, setFeriasDiasGozo] = useState(15);
+  const [feriasAbono, setFeriasAbono] = useState(false);
 
   const activeColabId = isColaborador ? (user?.colaborador_id ?? 1) : (selectedColabId ?? user?.colaborador_id ?? 1);
+
+  const assinarMutation = useMutation({
+    mutationFn: () =>
+      apiClient<{ mensagem: string }>('/api/espelho/assinar', {
+        method: 'POST',
+        body: JSON.stringify({
+          colaborador_id: activeColabId,
+          mes_ano: mesAno,
+        }),
+      }),
+    onSuccess: (res) => {
+      setErrorMsg(null);
+      setFeedbackMsg(res.mensagem || 'Espelho assinado eletronicamente.');
+      queryClient.invalidateQueries({ queryKey: ['tratamento-mes', activeColabId, mesAno] });
+      queryClient.invalidateQueries({ queryKey: ['painel-assinaturas', mesAno] });
+    },
+    onError: (err: Error) => {
+      setErrorMsg(err.message);
+    },
+  });
+
+  const contestarMutation = useMutation({
+    mutationFn: (motivo: string) =>
+      apiClient<{ mensagem: string }>('/api/espelho/contestar', {
+        method: 'POST',
+        body: JSON.stringify({
+          colaborador_id: activeColabId,
+          mes_ano: mesAno,
+          motivo_contestacao: motivo,
+        }),
+      }),
+    onSuccess: (res) => {
+      setErrorMsg(null);
+      setMotivoContestacao('');
+      setIsContestarModalOpen(false);
+      setFeedbackMsg(res.mensagem || 'Contestação registrada.');
+      queryClient.invalidateQueries({ queryKey: ['tratamento-mes', activeColabId, mesAno] });
+      queryClient.invalidateQueries({ queryKey: ['painel-assinaturas', mesAno] });
+    },
+    onError: (err: Error) => {
+      setErrorMsg(err.message);
+    },
+  });
 
   // Lista de colaboradores disponíveis (restrito a gestor/admin conforme Spec 007)
   const { data: colaboradores } = useQuery<ColaboradorOption[]>({
@@ -76,6 +182,71 @@ export const TimesheetPage: React.FC = () => {
     queryKey: ['tratamento-mes', activeColabId, mesAno],
     queryFn: () => apiClient(`/api/tratamento/${activeColabId}/${mesAno}`),
     enabled: !!activeColabId,
+  });
+
+  const { data: meusAtestados = [] } = useQuery<AtestadoItem[]>({
+    queryKey: ['meus-atestados'],
+    queryFn: () => apiClient<AtestadoItem[]>('/api/atestados/meus'),
+    enabled: !!user?.colaborador_id,
+  });
+
+  const { data: meuSaldoFerias } = useQuery<{
+    saldo_total_disponivel: number;
+    possui_alerta_dobro: boolean;
+    periodos_aquisitivos: Array<{
+      id: number;
+      inicio_periodo: string;
+      fim_periodo: string;
+      data_limite_concessao: string;
+      dias_direito: number;
+      dias_gozados: number;
+      dias_vendidos: number;
+      saldo_disponivel: number;
+      alerta_nivel: string;
+    }>;
+  }>({
+    queryKey: ['ferias-saldo', activeColabId],
+    queryFn: () => apiClient(`/api/ferias/saldo?colaborador_id=${activeColabId}`),
+    enabled: !!activeColabId,
+  });
+
+  const { data: minhasFeriasData } = useQuery<{
+    solicitacoes: Array<{
+      id: number;
+      data_inicio: string;
+      data_fim: string;
+      dias_solicitados: number;
+      dias_abono: number;
+      status: string;
+    }>;
+  }>({
+    queryKey: ['ferias-minhas', activeColabId],
+    queryFn: () => apiClient(`/api/ferias/solicitacoes?colaborador_id=${activeColabId}`),
+    enabled: !!activeColabId,
+  });
+
+  const solicitarFeriasMutation = useMutation({
+    mutationFn: () =>
+      apiClient<{ mensagem: string }>('/api/ferias/solicitacoes', {
+        method: 'POST',
+        body: JSON.stringify({
+          colaborador_id: activeColabId,
+          data_inicio: feriasDataInicio,
+          dias_solicitados: Number(feriasDiasGozo),
+          abono_pecuniario: feriasAbono,
+          dias_abono: feriasAbono ? 10 : 0,
+        }),
+      }),
+    onSuccess: (res) => {
+      setErrorMsg(null);
+      setFeriasDataInicio('');
+      setFeedbackMsg(res.mensagem || 'Solicitação de férias registrada.');
+      queryClient.invalidateQueries({ queryKey: ['ferias-saldo', activeColabId] });
+      queryClient.invalidateQueries({ queryKey: ['ferias-minhas', activeColabId] });
+    },
+    onError: (err: Error) => {
+      setErrorMsg(err.message);
+    },
   });
 
 
@@ -131,16 +302,104 @@ export const TimesheetPage: React.FC = () => {
 
           {tratamento?.assinado && (
             <Badge variant="default" className="py-1.5 px-3">
-              <FileCheck className="w-3.5 h-3.5 mr-1 inline" /> Assinado Digitalmente
+              <FileCheck className="w-3.5 h-3.5 mr-1 inline" /> Folha Assinada
             </Badge>
           )}
+
+          {user?.colaborador_id && (
+            <button
+              type="button"
+              id="btn-abrir-atestado"
+              onClick={() => setIsAtestadoModalOpen(true)}
+              className="px-3.5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Enviar Atestado</span>
+            </button>
+          )}
         </div>
+      </div>
+
+      {/* Navegação de Abas */}
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 dark:border-[#1E2D44] pb-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab('espelho')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 ${
+            activeTab === 'espelho'
+              ? 'bg-[#0284C7] text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#131E33]'
+          }`}
+        >
+          <Clock className="w-3.5 h-3.5" />
+          <span>Folha & Batidas</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('assinar')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 ${
+            activeTab === 'assinar'
+              ? 'bg-[#0284C7] text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#131E33]'
+          }`}
+        >
+          <FileSignature className="w-3.5 h-3.5" />
+          <span>Assinar Folha</span>
+          {tratamento?.versao && (
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-white/20">
+              v{tratamento.versao}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('atestados')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 ${
+            activeTab === 'atestados'
+              ? 'bg-[#0284C7] text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#131E33]'
+          }`}
+        >
+          <Stethoscope className="w-3.5 h-3.5" />
+          <span>Atestados & Afastamentos</span>
+          {meusAtestados.length > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-white/20">
+              {meusAtestados.length}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('ferias')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 ${
+            activeTab === 'ferias'
+              ? 'bg-[#0284C7] text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#131E33]'
+          }`}
+        >
+          <Palmtree className="w-3.5 h-3.5" />
+          <span>Minhas Férias</span>
+          {meuSaldoFerias && (
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-white/20">
+              {meuSaldoFerias.saldo_total_disponivel}d
+            </span>
+          )}
+        </button>
       </div>
 
       {feedbackMsg && (
         <div className="p-3.5 rounded-xl text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between">
           <span>{feedbackMsg}</span>
-          <button onClick={() => setFeedbackMsg(null)} className="text-xs hover:underline cursor-pointer">
+          <button type="button" onClick={() => setFeedbackMsg(null)} className="text-xs hover:underline cursor-pointer">
+            Fechar
+          </button>
+        </div>
+      )}
+
+      {errorMsg && (
+        <div className="p-3.5 rounded-xl text-xs font-semibold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 flex items-center justify-between">
+          <span>{errorMsg}</span>
+          <button type="button" onClick={() => setErrorMsg(null)} className="text-xs hover:underline cursor-pointer">
             Fechar
           </button>
         </div>
@@ -153,7 +412,7 @@ export const TimesheetPage: React.FC = () => {
         </div>
       )}
 
-      {isLoading ? (
+      {activeTab === 'espelho' && (isLoading ? (
         <div className="p-12 text-center text-xs font-mono text-slate-400 animate-pulse">
           Calculando apuração de jornada com motor CLT...
         </div>
@@ -253,6 +512,11 @@ export const TimesheetPage: React.FC = () => {
                                     {m}
                                   </span>
                                 ))}
+                                {d.alerta_auditoria && (
+                                  <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[10px] font-semibold">
+                                    {d.alerta_auditoria}
+                                  </span>
+                                )}
                               </div>
                             ) : isFuture ? (
                               <span className="text-slate-400/70 italic text-[11px]">
@@ -293,35 +557,494 @@ export const TimesheetPage: React.FC = () => {
               </table>
             </div>
 
-            {/* Carimbo de Assinatura Eletrônica (Portaria 671) */}
-            {tratamento.assinado && (
-              <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800 bg-emerald-50/50 dark:bg-emerald-950/20 p-4 rounded-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-[#46C655]/20 text-[#2a8a36] dark:text-[#79DCA6] flex items-center justify-center">
-                    <ShieldCheck className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                      Espelho de Ponto Assinado Eletronicamente
+            {/* Carimbo de Assinatura Eletrônica Bilateral (Cadeia SHA-256) */}
+            {(tratamento.assinado || tratamento.status_assinatura === 'CONTESTADO' || tratamento.assinado_gestor) && (
+              <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800 bg-emerald-50/50 dark:bg-emerald-950/20 p-4 rounded-2xl space-y-3">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-[#0284C7]/15 text-[#0284C7] dark:text-[#38BDF8] flex items-center justify-center">
+                      <ShieldCheck className="w-5 h-5" />
                     </div>
-                    <div className="text-[11px] font-mono text-emerald-700/80 dark:text-emerald-400/80">
-                      Assinado em: {tratamento.data_assinatura} · Versão {tratamento.mes_ano}
+                    <div>
+                      <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                        <span>
+                          {tratamento.status_assinatura === 'HOMOLOGADO'
+                            ? 'Folha Homologada Bilateralmente'
+                            : tratamento.status_assinatura === 'CONTESTADO'
+                            ? 'Espelho Contestado pelo Colaborador'
+                            : 'Espelho de Ponto Assinado Eletronicamente'}
+                        </span>
+                        <Badge variant="outline" className="font-mono text-[10px]">
+                          v{tratamento.versao ?? 1} · {tratamento.status_assinatura || 'AGUARDANDO_GESTOR'}
+                        </Badge>
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                        {tratamento.data_assinatura
+                          ? `Colaborador: ${tratamento.data_assinatura}`
+                          : 'Aguardando assinatura'}
+                        {tratamento.data_assinatura_gestor
+                          ? ` · Gestor: ${tratamento.data_assinatura_gestor}`
+                          : ''}
+                      </div>
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('assinar')}
+                    className="text-xs font-bold text-[#0284C7] dark:text-[#38BDF8] hover:underline cursor-pointer"
+                  >
+                    Ver trilha de hashes →
+                  </button>
                 </div>
-                {tratamento.hash_integridade && (
-                  <div className="text-right">
-                    <div className="text-[10px] text-slate-400 font-mono">Hash SHA-256 de Inviolabilidade</div>
-                    <div className="font-mono text-[10px] text-slate-600 dark:text-slate-400 break-all max-w-xs">
-                      {tratamento.hash_integridade}
-                    </div>
+
+                {tratamento.motivo_contestacao && (
+                  <div className="text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl px-3 py-2">
+                    Contestação registrada: {tratamento.motivo_contestacao}
                   </div>
                 )}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[10px] font-mono">
+                  {tratamento.hash_integridade && (
+                    <div className="p-2.5 rounded-xl bg-white/80 dark:bg-[#0D1524] border border-slate-200 dark:border-[#1E2D44]">
+                      <div className="text-slate-400">SHA-256 Colaborador</div>
+                      <div className="text-slate-700 dark:text-slate-300 break-all mt-0.5">
+                        {tratamento.hash_integridade}
+                      </div>
+                    </div>
+                  )}
+                  {tratamento.hash_contra_assinatura && (
+                    <div className="p-2.5 rounded-xl bg-white/80 dark:bg-[#0D1524] border border-emerald-200 dark:border-emerald-900/50">
+                      <div className="text-emerald-600 dark:text-emerald-400">Contra-Assinatura SHA-256 Gestor</div>
+                      <div className="text-slate-700 dark:text-slate-300 break-all mt-0.5">
+                        {tratamento.hash_contra_assinatura}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </Card>
         </>
-      ) : null}
+      ) : null)}
+
+      {activeTab === 'assinar' && (
+        <div className="space-y-5">
+          {isLoading ? (
+            <div className="p-10 text-center text-slate-400 text-xs">Carregando status de assinatura...</div>
+          ) : tratamento ? (
+            <>
+              <Card className="p-6 rounded-3xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] space-y-5">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                        Homologação da Folha — {tratamento.mes_ano}
+                      </h2>
+                      <Badge variant="outline" className="font-mono text-xs">
+                        v{tratamento.versao ?? 1}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                      Confira seus totais ({tratamento.totais.trabalhado_formatado} trabalhadas · saldo{' '}
+                      {tratamento.totais.saldo_banco_formatado}) antes de assinar ou registrar contestação.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {!tratamento.assinado &&
+                      tratamento.status_assinatura !== 'CONTESTADO' &&
+                      (user?.colaborador_id === activeColabId || !isColaborador) && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setIsContestarModalOpen(true)}
+                            disabled={contestarMutation.isPending}
+                            className="px-3.5 py-2 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
+                          >
+                            <MessageSquareWarning className="w-3.5 h-3.5" />
+                            <span>Contestar Espelho</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => assinarMutation.mutate()}
+                            disabled={assinarMutation.isPending}
+                            className="px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>
+                              {assinarMutation.isPending
+                                ? 'Registrando...'
+                                : 'Confirmar Assinatura Eletrônica'}
+                            </span>
+                          </button>
+                        </>
+                      )}
+
+                    {tratamento.assinado &&
+                      tratamento.status_assinatura === 'AGUARDANDO_GESTOR' &&
+                      (user?.colaborador_id === activeColabId || !isColaborador) && (
+                        <button
+                          type="button"
+                          onClick={() => setIsContestarModalOpen(true)}
+                          disabled={contestarMutation.isPending}
+                          className="px-3.5 py-2 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
+                        >
+                          <MessageSquareWarning className="w-3.5 h-3.5" />
+                          <span>Contestar Espelho</span>
+                        </button>
+                      )}
+                  </div>
+                </div>
+
+                {/* Etapas Visuais */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                  <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50/70 dark:bg-[#131E33]/50">
+                    <div className="text-[11px] font-mono uppercase text-slate-400">1. Assinatura Colaborador</div>
+                    <div className="mt-1 font-bold text-slate-900 dark:text-white">
+                      {tratamento.assinado ? 'Assinado' : tratamento.status_assinatura === 'CONTESTADO' ? 'Contestado' : 'Pendente'}
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-500 mt-1">
+                      {tratamento.data_assinatura || 'Aguardando confirmação'}
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50/70 dark:bg-[#131E33]/50">
+                    <div className="text-[11px] font-mono uppercase text-slate-400">2. Contra-Assinatura Gestor</div>
+                    <div className="mt-1 font-bold text-slate-900 dark:text-white">
+                      {tratamento.assinado_gestor ? 'Homologado' : 'Aguardando Gestor'}
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-500 mt-1">
+                      {tratamento.data_assinatura_gestor || 'Após aceite do colaborador'}
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50/70 dark:bg-[#131E33]/50">
+                    <div className="text-[11px] font-mono uppercase text-slate-400">Status Atual</div>
+                    <div className="mt-1 font-bold text-[#0284C7] dark:text-[#38BDF8]">
+                      {tratamento.status_assinatura || 'AGUARDANDO_COLABORADOR'}
+                    </div>
+                    {tratamento.motivo_contestacao && (
+                      <div className="text-[11px] text-rose-600 dark:text-rose-400 mt-1">
+                        {tratamento.motivo_contestacao}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Hashes Criptográficos */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px] font-mono">
+                  <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#131E33] border border-slate-200 dark:border-[#1E2D44]">
+                    <div className="text-slate-400">Hash SHA-256 (Colaborador)</div>
+                    <div className="text-slate-800 dark:text-slate-200 break-all mt-1">
+                      {tratamento.hash_integridade || 'Ainda não gerado'}
+                    </div>
+                  </div>
+                  <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#131E33] border border-slate-200 dark:border-[#1E2D44]">
+                    <div className="text-slate-400">Hash Encadeado (Contra-Assinatura Gestor)</div>
+                    <div className="text-emerald-700 dark:text-emerald-400 break-all mt-1">
+                      {tratamento.hash_contra_assinatura || 'Aguardando contra-assinatura'}
+                    </div>
+                  </div>
+                </div>
+              </Card>
+
+              {/* Histórico Aditivo de Versões */}
+              <Card className="p-5 rounded-3xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] space-y-3">
+                <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+                  <History className="w-4 h-4 text-[#0284C7] dark:text-[#38BDF8]" />
+                  <span>Histórico Imutável de Versões do Espelho</span>
+                </div>
+
+                {tratamento.versoes && tratamento.versoes.length > 0 ? (
+                  <div className="space-y-2.5">
+                    {tratamento.versoes.map((v) => (
+                      <div
+                        key={v.versao}
+                        className="p-3.5 rounded-2xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50/50 dark:bg-[#131E33]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                      >
+                        <div>
+                          <div className="font-mono font-bold text-slate-900 dark:text-white">
+                            Versão v{v.versao} · {v.status_assinatura} ({v.status})
+                          </div>
+                          {v.motivo_contestacao && (
+                            <div className="text-[11px] text-rose-600 dark:text-rose-400 mt-0.5">
+                              Contestação: {v.motivo_contestacao}
+                            </div>
+                          )}
+                        </div>
+                        <div className="font-mono text-[10px] text-slate-500 text-right space-y-0.5">
+                          <div>Colab: {v.hash_integridade_espelho ? `${v.hash_integridade_espelho.slice(0, 20)}…` : '—'}</div>
+                          <div>Gestor: {v.hash_contra_assinatura ? `${v.hash_contra_assinatura.slice(0, 20)}…` : '—'}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-xs text-slate-400 py-4">
+                    Competência em apuração inicial (sem versões fechadas emitidas ainda).
+                  </div>
+                )}
+              </Card>
+            </>
+          ) : null}
+        </div>
+      )}
+
+      {activeTab === 'atestados' && (
+        <Card className="p-5 rounded-3xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                Meus Atestados Médicos & Afastamentos
+              </h2>
+              <p className="text-xs text-slate-500">
+                Sigilo médico LGPD Art. 11 garantido: CID e documento digitalizado ficam restritos a você e ao RH/Admin.
+              </p>
+            </div>
+            {user?.colaborador_id && (
+              <button
+                type="button"
+                onClick={() => setIsAtestadoModalOpen(true)}
+                className="px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer self-start"
+              >
+                <Plus className="w-3.5 h-3.5" /> Novo Atestado
+              </button>
+            )}
+          </div>
+
+          {meusAtestados.length === 0 ? (
+            <div className="py-10 text-center text-xs text-slate-400">
+              Nenhum atestado enviado até o momento.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-[#1E2D44] text-[11px] font-mono uppercase text-slate-400">
+                    <th className="py-2.5 px-3">Período</th>
+                    <th className="py-2.5 px-3">Justificativa</th>
+                    <th className="py-2.5 px-3">CID / Médico</th>
+                    <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3">Anexo</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-[#1E2D44]">
+                  {meusAtestados.map((at) => (
+                    <tr key={at.id}>
+                      <td className="py-3 px-3 font-mono font-semibold">
+                        {formatDataBr(at.data_inicio)} a {formatDataBr(at.data_fim)}
+                        {at.horas_abono > 0 && (
+                          <div className="text-[10px] text-slate-400">{at.horas_abono}h parciais</div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3">{at.justificativa}</td>
+                      <td className="py-3 px-3 font-mono text-[11px]">
+                        <div>CID: {at.cid || 'Não informado'}</div>
+                        {at.nome_medico && (
+                          <div className="text-slate-400">
+                            {at.nome_medico} {at.crm_medico ? `(${at.crm_medico})` : ''}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3">
+                        <Badge variant="outline" className="font-mono text-[10px]">
+                          {at.status}
+                        </Badge>
+                      </td>
+                      <td className="py-3 px-3 font-mono text-[11px]">
+                        {at.arquivo_id ? (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const token = localStorage.getItem('access_token');
+                              const resp = await fetch(`/api/atestados/${at.id}/anexo`, {
+                                headers: token ? { Authorization: `Bearer ${token}` } : {},
+                              });
+                              if (!resp.ok) return;
+                              const blob = await resp.blob();
+                              const url = URL.createObjectURL(blob);
+                              window.open(url, '_blank', 'noopener,noreferrer');
+                            }}
+                            className="text-[#0284C7] dark:text-[#38BDF8] hover:underline cursor-pointer"
+                          >
+                            {at.arquivo_nome || 'Ver anexo'}
+                          </button>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {activeTab === 'ferias' && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <Card className="p-5 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
+              <div className="text-[11px] font-mono uppercase text-slate-400">Saldo Disponível</div>
+              <div className="text-2xl font-extrabold font-mono text-[#0284C7] dark:text-[#38BDF8] mt-1">
+                {meuSaldoFerias?.saldo_total_disponivel ?? 0} dias
+              </div>
+            </Card>
+            <Card className="p-5 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] md:col-span-2">
+              <div className="text-[11px] font-mono uppercase text-slate-400 mb-2">Períodos Aquisitivos</div>
+              <div className="space-y-2 text-xs">
+                {(meuSaldoFerias?.periodos_aquisitivos || []).map((pa) => (
+                  <div
+                    key={pa.id}
+                    className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-[#131E33]"
+                  >
+                    <span className="font-mono font-semibold">
+                      {formatDataBr(pa.inicio_periodo)} — {formatDataBr(pa.fim_periodo)}
+                    </span>
+                    <span className="font-mono text-slate-500">
+                      Limite: {formatDataBr(pa.data_limite_concessao)} · Restante: {pa.saldo_disponivel}d
+                    </span>
+                    <Badge variant="outline" className="font-mono text-[10px]">
+                      {pa.alerta_nivel}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </div>
+
+          <Card className="p-5 rounded-3xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] space-y-4">
+            <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+              Solicitar Programação de Férias (CLT)
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end text-xs">
+              <div>
+                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Início</label>
+                <input
+                  type="date"
+                  value={feriasDataInicio}
+                  onChange={(e) => setFeriasDataInicio(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 font-mono text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Dias de Gozo</label>
+                <input
+                  type="number"
+                  min={5}
+                  max={30}
+                  value={feriasDiasGozo}
+                  onChange={(e) => setFeriasDiasGozo(Number(e.target.value))}
+                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 font-mono text-slate-900 dark:text-white"
+                />
+              </div>
+              <label className="inline-flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-300 py-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={feriasAbono}
+                  onChange={(e) => setFeriasAbono(e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                Vender 10d (Abono)
+              </label>
+              <button
+                type="button"
+                disabled={!feriasDataInicio || solicitarFeriasMutation.isPending}
+                onClick={() => solicitarFeriasMutation.mutate()}
+                className="px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold cursor-pointer disabled:opacity-40"
+              >
+                {solicitarFeriasMutation.isPending ? 'Enviando...' : 'Solicitar Férias'}
+              </button>
+            </div>
+
+            {(minhasFeriasData?.solicitacoes || []).length > 0 && (
+              <div className="overflow-x-auto pt-2">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-[#1E2D44] text-[11px] font-mono uppercase text-slate-400">
+                      <th className="py-2 px-3">Período</th>
+                      <th className="py-2 px-3">Dias</th>
+                      <th className="py-2 px-3">Abono</th>
+                      <th className="py-2 px-3">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-[#1E2D44]">
+                    {(minhasFeriasData?.solicitacoes || []).map((sol) => (
+                      <tr key={sol.id}>
+                        <td className="py-2.5 px-3 font-mono font-semibold">
+                          {formatDataBr(sol.data_inicio)} a {formatDataBr(sol.data_fim)}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono">{sol.dias_solicitados}d</td>
+                        <td className="py-2.5 px-3 font-mono">{sol.dias_abono}d</td>
+                        <td className="py-2.5 px-3">
+                          <Badge variant="outline" className="font-mono text-[10px]">
+                            {sol.status}
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      <AtestadoSubmitModal
+        isOpen={isAtestadoModalOpen}
+        onClose={() => setIsAtestadoModalOpen(false)}
+        onSuccess={(msg) => setFeedbackMsg(msg)}
+      />
+
+      {isContestarModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-3xl border border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                <MessageSquareWarning className="w-4 h-4 text-rose-500" />
+                Contestar Espelho ({mesAno})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsContestarModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-[#131E33] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Descreva a divergência encontrada na apuração para que o gestor/RH emita uma versão retificada sem apagar o histórico anterior.
+            </p>
+            <textarea
+              rows={4}
+              value={motivoContestacao}
+              onChange={(e) => setMotivoContestacao(e.target.value)}
+              placeholder="Ex.: Falta computada em 12/11 mesmo com ajuste aprovado ou horas extras divergentes."
+              className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0284C7]"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsContestarModalOpen(false)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={motivoContestacao.trim().length < 5 || contestarMutation.isPending}
+                onClick={() => contestarMutation.mutate(motivoContestacao.trim())}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-40"
+              >
+                {contestarMutation.isPending ? 'Enviando...' : 'Registrar Contestação'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -285,8 +285,18 @@ def init_db():
             pass
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_colaboradores_email ON colaboradores(email);")
 
-    # Migração idempotente para gênero e regra dominical em colaboradores (TASK-085 / Art. 386 CLT)
-    for col_name, col_type in [("genero", "VARCHAR(1)"), ("regra_escala_dominical", "TEXT DEFAULT 'AUTO'")]:
+    # Migração idempotente para gênero, regra dominical e dados contratuais em colaboradores (TASK-085 / TASK-088)
+    for col_name, col_type in [
+        ("genero", "VARCHAR(1)"),
+        ("regra_escala_dominical", "TEXT DEFAULT 'AUTO'"),
+        ("data_admissao", "TEXT"),
+        ("data_nascimento", "TEXT"),
+        ("telefone", "TEXT"),
+        ("status_contratual", "TEXT DEFAULT 'ATIVO'"),
+        ("data_desligamento", "TEXT"),
+        ("salario_base", f"{real_type}"),
+        ("tipo_contrato", "TEXT DEFAULT 'CLT'"),
+    ]:
         try:
             if IS_POSTGRES:
                 cursor.execute(f"ALTER TABLE colaboradores ADD COLUMN IF NOT EXISTS {col_name} {col_type};")
@@ -301,6 +311,7 @@ def init_db():
                 cursor.execute(f"ALTER TABLE colaboradores ADD COLUMN {col_name} {col_type};")
             except Exception:
                 pass
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_colaboradores_status ON colaboradores(status_contratual);")
 
     # Tabela de Usuários e Credenciais (RBAC & Autenticação)
     cursor.execute(f"""
@@ -313,10 +324,26 @@ def init_db():
         ativo INTEGER DEFAULT 1,
         termo_lgpd_aceito INTEGER DEFAULT 0,
         termo_lgpd_data TEXT,
+        token_version INTEGER NOT NULL DEFAULT 1,
         criado_em TEXT NOT NULL,
         FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id)
     );
     """)
+
+    try:
+        if IS_POSTGRES:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 1;")
+        else:
+            cursor.execute("SELECT token_version FROM usuarios LIMIT 1;")
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        try:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1;")
+        except Exception:
+            pass
 
     # Tabela de Logs de Consentimento LGPD (Auditoria Legal)
     cursor.execute(f"""
@@ -397,10 +424,41 @@ def init_db():
         data_assinatura TEXT,
         ip_assinatura TEXT,
         hash_integridade_espelho TEXT,
+        assinado_gestor INTEGER DEFAULT 0,
+        gestor_usuario_id INTEGER,
+        data_assinatura_gestor TEXT,
+        ip_assinatura_gestor TEXT,
+        hash_contra_assinatura TEXT,
+        status_assinatura TEXT DEFAULT 'AGUARDANDO_COLABORADOR',
+        motivo_contestacao TEXT,
         status TEXT DEFAULT 'ABERTO',
         FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id)
     );
     """)
+
+    for col_name, col_type in [
+        ("assinado_gestor", "INTEGER DEFAULT 0"),
+        ("gestor_usuario_id", "INTEGER"),
+        ("data_assinatura_gestor", "TEXT"),
+        ("ip_assinatura_gestor", "TEXT"),
+        ("hash_contra_assinatura", "TEXT"),
+        ("status_assinatura", "TEXT DEFAULT 'AGUARDANDO_COLABORADOR'"),
+        ("motivo_contestacao", "TEXT"),
+    ]:
+        try:
+            if IS_POSTGRES:
+                cursor.execute(f"ALTER TABLE espelho_mensal ADD COLUMN IF NOT EXISTS {col_name} {col_type};")
+            else:
+                cursor.execute(f"SELECT {col_name} FROM espelho_mensal LIMIT 1;")
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            try:
+                cursor.execute(f"ALTER TABLE espelho_mensal ADD COLUMN {col_name} {col_type};")
+            except Exception:
+                pass
 
     # Tabela de Competências (Ciclo de Vida Mensal: ABERTO -> FECHADO -> Reabertura com Versionamento)
     cursor.execute(f"""
@@ -575,6 +633,138 @@ def init_db():
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_escalas_data_turno ON escalas_planejadas(data, turno_id);")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_escalas_colab_data ON escalas_planejadas(colaborador_id, data);")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_escalas_solicitacao_origem ON escalas_planejadas(solicitacao_origem_id);")
+
+    # ---------------------------------------------------------
+    # Sprint 1: GED Base, Atestados Médicos (LGPD) e Inconsistências de Coleta
+    # ---------------------------------------------------------
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS documentos_prontuario (
+        id {pk_type},
+        empresa_id INTEGER NOT NULL DEFAULT 1,
+        colaborador_id INTEGER,
+        categoria TEXT NOT NULL,
+        titulo TEXT NOT NULL,
+        arquivo_caminho TEXT NOT NULL,
+        arquivo_nome TEXT NOT NULL,
+        arquivo_mime TEXT NOT NULL,
+        arquivo_bytes INTEGER NOT NULL,
+        hash_sha256 TEXT NOT NULL,
+        visivel_colaborador INTEGER DEFAULT 0,
+        criado_por_usuario_id INTEGER,
+        criado_em TEXT NOT NULL,
+        FOREIGN KEY(empresa_id) REFERENCES empresas(id),
+        FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id),
+        FOREIGN KEY(criado_por_usuario_id) REFERENCES usuarios(id)
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_docs_prontuario_colab ON documentos_prontuario(colaborador_id, categoria);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_docs_prontuario_empresa ON documentos_prontuario(empresa_id);")
+
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS detalhes_atestado (
+        id {pk_type},
+        ajuste_id INTEGER NOT NULL UNIQUE,
+        data_inicio TEXT NOT NULL,
+        data_fim TEXT NOT NULL,
+        horas_abono INTEGER DEFAULT 0,
+        cid TEXT,
+        nome_medico TEXT,
+        crm_medico TEXT,
+        arquivo_id INTEGER,
+        FOREIGN KEY(ajuste_id) REFERENCES ajustes(id),
+        FOREIGN KEY(arquivo_id) REFERENCES documentos_prontuario(id)
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_detalhes_atestado_datas ON detalhes_atestado(data_inicio, data_fim);")
+
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS inconsistencias_coleta (
+        id {pk_type},
+        colaborador_id INTEGER NOT NULL,
+        data TEXT NOT NULL,
+        tipo_inconsistencia TEXT NOT NULL,
+        descricao TEXT,
+        status TEXT NOT NULL DEFAULT 'ABERTA',
+        resolvido_em TEXT,
+        criado_em TEXT NOT NULL,
+        FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id)
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_inconsistencias_status_data ON inconsistencias_coleta(status, data);")
+
+    # ---------------------------------------------------------
+    # Tabelas Sprint 3: Férias CLT & Admissão Digital (TASK-090)
+    # ---------------------------------------------------------
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS periodos_aquisitivos (
+        id {pk_type},
+        colaborador_id INTEGER NOT NULL,
+        inicio_periodo TEXT NOT NULL,
+        fim_periodo TEXT NOT NULL,
+        dias_direito INTEGER NOT NULL DEFAULT 30,
+        dias_gozados INTEGER NOT NULL DEFAULT 0,
+        dias_vendidos INTEGER NOT NULL DEFAULT 0,
+        data_limite_concessao TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'EM_AQUISICAO',
+        FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id)
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_periodos_aquisitivos_colab ON periodos_aquisitivos(colaborador_id, status);")
+
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS solicitacoes_ferias (
+        id {pk_type},
+        colaborador_id INTEGER NOT NULL,
+        periodo_aquisitivo_id INTEGER NOT NULL,
+        data_inicio TEXT NOT NULL,
+        data_fim TEXT NOT NULL,
+        dias_solicitados INTEGER NOT NULL,
+        abono_pecuniario INTEGER NOT NULL DEFAULT 0,
+        dias_abono INTEGER NOT NULL DEFAULT 0,
+        adiantamento_13 INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'PENDENTE_GESTOR',
+        aprovado_por_usuario_id INTEGER,
+        justificativa_decisao TEXT,
+        alerta_dobro_clt INTEGER NOT NULL DEFAULT 0,
+        criado_em TEXT NOT NULL,
+        decidido_em TEXT,
+        FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id),
+        FOREIGN KEY(periodo_aquisitivo_id) REFERENCES periodos_aquisitivos(id),
+        FOREIGN KEY(aprovado_por_usuario_id) REFERENCES usuarios(id)
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_solicitacoes_ferias_colab_status ON solicitacoes_ferias(colaborador_id, status);")
+
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS processos_admissao (
+        id {pk_type},
+        empresa_id INTEGER NOT NULL DEFAULT 1,
+        token_hash TEXT UNIQUE NOT NULL,
+        nome_candidato TEXT NOT NULL,
+        email_candidato TEXT NOT NULL,
+        cargo TEXT NOT NULL,
+        departamento TEXT NOT NULL DEFAULT 'Geral',
+        gestor_id INTEGER,
+        salario_proposto REAL,
+        tipo_contrato TEXT NOT NULL DEFAULT 'CLT',
+        escala_tipo TEXT NOT NULL DEFAULT '5x2',
+        data_inicio_prevista TEXT NOT NULL,
+        dados_preenchidos_json TEXT,
+        documentos_enviados_json TEXT,
+        status TEXT NOT NULL DEFAULT 'AGUARDANDO_CANDIDATO',
+        colaborador_id INTEGER,
+        criado_por_usuario_id INTEGER,
+        expira_em TEXT NOT NULL,
+        criado_em TEXT NOT NULL,
+        submetido_em TEXT,
+        efetivado_em TEXT,
+        FOREIGN KEY(empresa_id) REFERENCES empresas(id),
+        FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id),
+        FOREIGN KEY(criado_por_usuario_id) REFERENCES usuarios(id)
+    );
+    """)
+    cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_processos_admissao_token_hash ON processos_admissao(token_hash);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_processos_admissao_status ON processos_admissao(status);")
 
     # ---------------------------------------------------------
     # Tabelas Canônicas de Event Sourcing & CQRS (ADR-006 / TASK-084)

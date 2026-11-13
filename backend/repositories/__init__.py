@@ -4,9 +4,15 @@ from .sql_repositories import (
     SqlCltRepository,
     SqlPtrpRepository,
     SqlFiscalRepository,
-    SqlMigracaoRepository,
     SqlEscalasProjectionRepository,
 )
+from .sql_colaboradores import SqlColaboradoresRepository
+from .sql_atestados import SqlAtestadosRepository
+from .sql_pendencias import SqlPendenciasRepository
+from .sql_assinaturas import SqlAssinaturasRepository
+from .sql_ferias import SqlFeriasRepository
+from .sql_documentos import SqlDocumentosRepository
+from .sql_admissoes import SqlAdmissoesRepository
 from .sql_event_store import SqlEventStoreRepository
 
 __all__ = [
@@ -15,8 +21,14 @@ __all__ = [
     "SqlCltRepository",
     "SqlPtrpRepository",
     "SqlFiscalRepository",
-    "SqlMigracaoRepository",
     "SqlEscalasProjectionRepository",
+    "SqlColaboradoresRepository",
+    "SqlAtestadosRepository",
+    "SqlPendenciasRepository",
+    "SqlAssinaturasRepository",
+    "SqlFeriasRepository",
+    "SqlDocumentosRepository",
+    "SqlAdmissoesRepository",
     "SqlEventStoreRepository",
 ]
 

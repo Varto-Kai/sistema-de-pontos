@@ -4,8 +4,14 @@ import {
   FileText,
   ShieldCheck,
   Users,
-  UploadCloud,
+  UserCheck,
+  Inbox,
   Calendar,
+  FileSignature,
+  Palmtree,
+  FolderLock,
+  FileCheck2,
+  UserPlus,
   type LucideIcon,
 } from 'lucide-react';
 import { canAccess } from '@/core/auth/rbac';
@@ -44,6 +50,48 @@ export const APP_NAV_CONFIG: NavItemConfig[] = [
     icon: Calendar,
   },
   {
+    path: '/colaboradores',
+    label: () => 'Colaboradores',
+    shortLabel: 'Colaboradores',
+    icon: UserCheck,
+  },
+  {
+    path: '/pendencias',
+    label: () => 'Pendências',
+    shortLabel: 'Pendências',
+    icon: Inbox,
+  },
+  {
+    path: '/assinaturas',
+    label: () => 'Assinatura de Folha',
+    shortLabel: 'Assinaturas',
+    icon: FileSignature,
+  },
+  {
+    path: '/ferias',
+    label: () => 'Gestão de Férias',
+    shortLabel: 'Férias',
+    icon: Palmtree,
+  },
+  {
+    path: '/gestao/documentos',
+    label: () => 'Prontuário GED',
+    shortLabel: 'Prontuário GED',
+    icon: FolderLock,
+  },
+  {
+    path: '/meus-documentos',
+    label: () => 'Meus Documentos',
+    shortLabel: 'Documentos',
+    icon: FileCheck2,
+  },
+  {
+    path: '/admissoes',
+    label: () => 'Admissão Digital',
+    shortLabel: 'Admissão',
+    icon: UserPlus,
+  },
+  {
     path: '/ptrp',
     label: () => 'Painel Gestor (PTRP)',
     shortLabel: 'PTRP',
@@ -60,12 +108,6 @@ export const APP_NAV_CONFIG: NavItemConfig[] = [
     label: () => 'Convites & Acessos',
     shortLabel: 'Convites',
     icon: Users,
-  },
-  {
-    path: '/admin/migracao',
-    label: () => 'Migração Solides',
-    shortLabel: 'Migração',
-    icon: UploadCloud,
   },
 ];
 

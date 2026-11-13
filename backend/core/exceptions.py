@@ -87,8 +87,4 @@ class MultiAdminViolationError(DomainError):
     status_code = 403
 
 
-class MigracaoFormatoInvalidoError(DomainError):
-    """Formato de planilha inválido ou colunas obrigatórias ausentes na migração (HTTP 422)."""
-    status_code = 422
-
 

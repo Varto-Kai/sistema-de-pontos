@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Users,
@@ -9,7 +8,6 @@ import {
   RefreshCw,
   Lock,
   UserX,
-  UploadCloud,
   CheckCircle2,
   Clock,
   AlertTriangle,
@@ -18,7 +16,6 @@ import {
 import { apiClient, ApiError } from '@/core/api/client';
 import { ROLE_LABEL } from '@/core/auth/rbac';
 import type { UserRole } from '@/core/auth/auth-store';
-import { SolidesMigrationModal } from '@/features/admin/components/SolidesMigrationModal';
 
 interface InviteItem {
   id: number;
@@ -56,8 +53,6 @@ interface GovernanceStateResponse {
   total_admins_ativos: number;
   total_usuarios_ativos: number;
   quorum_minimo_atingido: boolean;
-  solides_migracao_status: string;
-  solides_migracao_timestamp: string | null;
   usuarios: GovernanceUser[];
 }
 
@@ -70,15 +65,12 @@ interface ColaboradorOption {
 }
 
 export const UserInviteManagement: React.FC = () => {
-  const location = useLocation();
   const queryClient = useQueryClient();
-  const isMigracaoRoute = location.pathname === '/admin/migracao';
 
   const [emailInput, setEmailInput] = useState('');
   const [roleInput, setRoleInput] = useState<UserRole>('colaborador');
   const [colabIdInput, setColabIdInput] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('');
-  const [isSolidesModalOpen, setIsSolidesModalOpen] = useState(false);
   const [lastCreatedLink, setLastCreatedLink] = useState<string | null>(null);
   const [feedbackBanner, setFeedbackBanner] = useState<{
     type: 'success' | 'error';
@@ -180,14 +172,6 @@ export const UserInviteManagement: React.FC = () => {
     },
   });
 
-  if (isMigracaoRoute) {
-    return (
-      <div className="space-y-6">
-        <SolidesMigrationModal isOpen={true} inline={true} />
-      </div>
-    );
-  }
-
   const gov = governanceQuery.data;
   const totalAdminsAtivos = gov?.total_admins_ativos ?? 0;
   const adminLockActive = totalAdminsAtivos <= 2;
@@ -212,19 +196,9 @@ export const UserInviteManagement: React.FC = () => {
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Gestão de convites criptográficos SHA-256, migração cadastral Solides Ponto e quórum mínimo de administradores
+            Gestão de convites criptográficos SHA-256 e quórum mínimo de administradores
           </p>
         </div>
-
-        <button
-          type="button"
-          id="btn-abrir-modal-solides"
-          onClick={() => setIsSolidesModalOpen(true)}
-          className="px-4 py-2.5 rounded-xl bg-[#5646CE] hover:bg-[#4535B8] text-white text-xs font-semibold shadow-md shadow-[#5646CE]/20 flex items-center gap-2 transition cursor-pointer self-start sm:self-auto"
-        >
-          <UploadCloud className="w-4 h-4" />
-          <span>Importar Planilha Solides (.CSV / .XLSX)</span>
-        </button>
       </div>
 
       {/* Banner de Governança Multi-Admin */}
@@ -266,7 +240,7 @@ export const UserInviteManagement: React.FC = () => {
           </div>
 
           <div className="text-right font-mono text-[11px] text-slate-500 shrink-0">
-            <div>Migração Solides: {gov.solides_migracao_status}</div>
+            <div>Estado IAM: {gov.estado_governanca}</div>
             <div>Usuários ativos: {gov.total_usuarios_ativos}</div>
           </div>
         </div>
@@ -588,11 +562,6 @@ export const UserInviteManagement: React.FC = () => {
           </table>
         </div>
       </div>
-
-      <SolidesMigrationModal
-        isOpen={isSolidesModalOpen}
-        onClose={() => setIsSolidesModalOpen(false)}
-      />
     </div>
   );
 };

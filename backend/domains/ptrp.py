@@ -497,7 +497,8 @@ def assinar_espelho_dominio(
     req: AssinarEspelhoRequest,
     user: dict,
     repo: PtrpRepositoryPort,
-    client_ip: str = "127.0.0.1"
+    client_ip: str = "127.0.0.1",
+    event_store=None,
 ) -> dict:
     colab_id = req.colaborador_id or user.get("colaborador_id")
     if not colab_id:
@@ -506,16 +507,21 @@ def assinar_espelho_dominio(
     if user["role"] == "colaborador" and user.get("colaborador_id") != colab_id:
         raise ForbiddenError("Você só pode assinar o seu próprio espelho de ponto.")
 
+    esp_check = repo.buscar_ultimo_espelho_colaborador(colab_id, req.mes_ano)
+    if esp_check and esp_check.get("status_assinatura") == "CONTESTADO":
+        raise BusinessRuleError(
+            "Espelho contestado aguarda retificação (nova versão) antes da assinatura eletrônica."
+        )
+
     comp = repo.obter_competencia(req.mes_ano)
     if not comp or comp.get("status") != "FECHADO":
-        esp_check = repo.buscar_ultimo_espelho_colaborador(colab_id, req.mes_ano)
         if not esp_check or esp_check.get("status") != "FECHADO":
             raise BusinessRuleError(
                 "O espelho só pode ser assinado após o fechamento formal da competência."
             )
         versao_alvo = esp_check.get("versao") or 1
     else:
-        versao_alvo = comp.get("versao_atual") or 1
+        versao_alvo = (esp_check.get("versao") if esp_check and esp_check.get("status") == "FECHADO" else None) or comp.get("versao_atual") or 1
 
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     if req.hash_conteudo:
@@ -533,13 +539,31 @@ def assinar_espelho_dominio(
         hash_espelho=hash_espelho
     )
 
+    if event_store is not None:
+        from .assinaturas import EspelhoAssinaturaAggregate
+        stream_id = f"espelho-{colab_id}-{req.mes_ano}"
+        evts, ver = event_store.load_stream(stream_id)
+        agg = EspelhoAssinaturaAggregate(colaborador_id=int(colab_id), mes_ano=req.mes_ano)
+        if evts:
+            agg.hydrate(evts)
+        agg.registrar_assinatura_colaborador(
+            versao=int(versao_alvo),
+            hash_integridade_espelho=hash_espelho,
+            data_assinatura=now_str,
+            ip_assinatura=client_ip,
+            metadata={"usuario_id": user.get("id")},
+        )
+        event_store.append_to_stream(stream_id, agg.get_uncommitted_events(), expected_version=ver)
+        agg.mark_changes_as_committed()
+
     return {
         "sucesso": True,
-        "mensagem": "Espelho de ponto assinado digitalmente pelo colaborador com fé pública!",
+        "mensagem": "Espelho de ponto assinado eletronicamente pelo colaborador com fé pública!",
         "dados_assinatura": {
             "colaborador_id": colab_id,
             "mes_ano": req.mes_ano,
             "versao": versao_alvo,
+            "status_assinatura": "AGUARDANDO_GESTOR",
             "data_assinatura": now_str,
             "ip_assinatura": client_ip,
             "hash_integridade_espelho": hash_espelho

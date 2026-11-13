@@ -14,7 +14,6 @@ from ..domains.identidade import (
     consultar_trilha_auditoria_lgpd,
     obter_status_sistema,
     obter_empresa_padrao,
-    listar_colaboradores_por_rbac,
     solicitar_criacao_convite,
     validar_token_convite,
     concluir_onboarding_convite,
@@ -112,14 +111,6 @@ def get_status(repo: IdentidadeRepositoryPort = Depends(get_identidade_repo)):
 @router.get("/api/empresa")
 def get_empresa(repo: IdentidadeRepositoryPort = Depends(get_identidade_repo)):
     return obter_empresa_padrao(repo=repo)
-
-
-@router.get("/api/colaboradores")
-def get_colaboradores(
-    user: dict = Depends(get_current_user),
-    repo: IdentidadeRepositoryPort = Depends(get_identidade_repo)
-):
-    return listar_colaboradores_por_rbac(user=user, repo=repo)
 
 
 # ==========================================

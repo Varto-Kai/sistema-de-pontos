@@ -1,6 +1,6 @@
 """
 Suíte de Testes de Integração End-to-End — Ciclo de Vida de Provisionamento,
-Onboarding, Migração Solides, Concorrência Anti-TOCTOU & Descomissionamento Seguro.
+Onboarding, Cadastro de Colaboradores, Concorrência Anti-TOCTOU & Descomissionamento Seguro.
 """
 from concurrent.futures import ThreadPoolExecutor
 import os
@@ -67,7 +67,7 @@ def test_day_zero_bootstrap_idempotencia_sem_usuario_prematuro():
     assert len(sender.sent_emails) == 1
 
 
-def test_jornada_completa_day0_solides_multiadmin_e_descomissionamento():
+def test_jornada_completa_day0_cadastro_multiadmin_e_descomissionamento():
     reset_ambiente()
     init_db()
     _limpar_usuarios_para_zero_state()
@@ -120,23 +120,44 @@ def test_jornada_completa_day0_solides_multiadmin_e_descomissionamento():
     del_solo = client.delete(f"/api/auth/users/{dev_user_id}", headers=dev_headers)
     assert del_solo.status_code == 403
 
-    # Passo 5: Importa planilha Solides CSV via POST /api/admin/migracao/solides
-    csv_solides = (
-        "Nome Completo;CPF;PIS;E-mail Corporativo;Cargo;Matrícula;Escala\n"
-        "Helena Martins RH;52998224725;12011112222;helena.rh@empresa.com.br;Diretora de RH;RH-100;Comercial 08:00 às 17:00\n"
-        "Roberto Alencar DP;11144477735;12033334444;roberto.dp@empresa.com.br;Gerente de DP;RH-101;Comercial 08:00 às 17:00\n"
-        "Lucas Operacional;12345678909;12055556666;lucas.op@empresa.com.br;Técnico;OP-200;12x36\n"
-    ).encode("utf-8")
-
-    mig_resp = client.post(
-        "/api/admin/migracao/solides",
-        headers=dev_headers,
-        files={"arquivo": ("solides_export.csv", csv_solides, "text/csv")},
-    )
-    assert mig_resp.status_code == 200
-    mig_data = mig_resp.json()
-    assert mig_data["validos"] == 3
-    colab_ids = mig_data["colaborador_ids"]
+    # Passo 5: Cadastra 3 colaboradores diretamente via POST /api/colaboradores
+    novos_colabs = [
+        {
+            "nome": "Helena Martins RH",
+            "cpf": "52998224725",
+            "pis": "12011112222",
+            "email": "helena.rh@empresa.com.br",
+            "cargo": "Diretora de RH",
+            "departamento": "Recursos Humanos",
+            "matricula": "RH-100",
+            "escala_tipo": "5x2",
+        },
+        {
+            "nome": "Roberto Alencar DP",
+            "cpf": "11144477735",
+            "pis": "12033334444",
+            "email": "roberto.dp@empresa.com.br",
+            "cargo": "Gerente de DP",
+            "departamento": "Departamento Pessoal",
+            "matricula": "RH-101",
+            "escala_tipo": "5x2",
+        },
+        {
+            "nome": "Lucas Operacional",
+            "cpf": "12345678909",
+            "pis": "12055556666",
+            "email": "lucas.op@empresa.com.br",
+            "cargo": "Técnico",
+            "departamento": "Operações",
+            "matricula": "OP-200",
+            "escala_tipo": "12x36",
+        },
+    ]
+    colab_ids = []
+    for payload in novos_colabs:
+        c_resp = client.post("/api/colaboradores", headers=dev_headers, json=payload)
+        assert c_resp.status_code == 201, c_resp.text
+        colab_ids.append(c_resp.json()["id"])
     assert len(colab_ids) == 3
 
     # Passo 6: Dev convida o 1º Admin do RH (Helena) e ela conclui o onboarding

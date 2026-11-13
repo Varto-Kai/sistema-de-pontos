@@ -20,6 +20,12 @@ def reset_ambiente():
     cursor = conn.cursor()
 
     tabelas_transacionais = [
+        "solicitacoes_ferias",
+        "periodos_aquisitivos",
+        "processos_admissao",
+        "detalhes_atestado",
+        "inconsistencias_coleta",
+        "documentos_prontuario",
         "marcacoes",
         "ajustes",
         "espelho_mensal",

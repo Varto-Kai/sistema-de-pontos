@@ -63,6 +63,11 @@ def apurar_tratamento_mensal(
 
     marcacoes = repo.listar_marcacoes_periodo(colaborador_id=colaborador_id, mes_ano=mes_ano)
     ajustes = repo.listar_ajustes_periodo(colaborador_id=colaborador_id, mes_ano=mes_ano)
+    afastamentos_datas = (
+        repo.listar_datas_afastamento_periodo(colaborador_id=colaborador_id, mes_ano=mes_ano)
+        if hasattr(repo, "listar_datas_afastamento_periodo")
+        else {}
+    )
 
     # Sanitização LGPD de Ajustes médicos (sigilo de CID para gestores)
     if user["role"] == "gestor" and colaborador_id != user.get("colaborador_id"):
@@ -110,12 +115,22 @@ def apurar_tratamento_mensal(
         dia_semana_str = DIAS_SEMANA[dt_obj.weekday()]
         eh_dia_util = apurado["total_previsto_minutos"] > 0
         batidas = apurado.get("batidas", [])
+        batida_em_afastamento = bool(batidas) and (apurado["data"] in afastamentos_datas)
+        alerta_auditoria = "BatidaEmPeriodoDeAfastamento" if batida_em_afastamento else None
+        ocorrencias_dia = list(apurado.get("ocorrencias") or [])
+        if batida_em_afastamento and alerta_auditoria not in ocorrencias_dia:
+            ocorrencias_dia.append(
+                f"Batida durante {afastamentos_datas[apurado['data']].lower()} homologado (Portaria 671 — coleta livre)"
+            )
 
         dias_enriquecidos.append({
             **apurado,
             "dia_semana": dia_semana_str,
             "eh_dia_util": eh_dia_util,
             "marcacoes": batidas,
+            "ocorrencias": ocorrencias_dia,
+            "alerta_auditoria": alerta_auditoria,
+            "motivo_afastamento_batida": afastamentos_datas.get(apurado["data"]) if batida_em_afastamento else None,
             "total_trabalhado_formatado": CalculationEngine.formatar_minutos_para_hhmm(apurado["total_trabalhado_minutos"]),
             "total_previsto_formatado": CalculationEngine.formatar_minutos_para_hhmm(apurado["total_previsto_minutos"]),
             "saldo_banco_formatado": CalculationEngine.formatar_minutos_para_hhmm(apurado["saldo_banco_minutos"]),
@@ -130,6 +145,16 @@ def apurar_tratamento_mensal(
     versao_espelho = espelho_row.get("versao", 1) if espelho_row else 1
     hash_espelho = espelho_row.get("hash_integridade_espelho") if espelho_row else None
     ip_espelho = espelho_row.get("ip_assinatura") if espelho_row else None
+    assinado_gestor = bool(espelho_row.get("assinado_gestor")) if espelho_row else False
+    dt_assinatura_gestor = espelho_row.get("data_assinatura_gestor") if espelho_row else None
+    hash_contra = espelho_row.get("hash_contra_assinatura") if espelho_row else None
+    status_assinatura = (
+        espelho_row.get("status_assinatura")
+        if espelho_row
+        else "AGUARDANDO_COLABORADOR"
+    )
+    motivo_contestacao = espelho_row.get("motivo_contestacao") if espelho_row else None
+    versoes_historico = espelho_row.get("versoes", []) if espelho_row else []
 
     colab_dict = dict(colab)
     colab_dict["cpf_mascarado"] = SecurityEngine.mask_cpf(colab_dict["cpf"])
@@ -143,6 +168,12 @@ def apurar_tratamento_mensal(
         "data_assinatura": dt_assinatura,
         "hash_integridade": hash_espelho,
         "ip_assinatura": ip_espelho,
+        "assinado_gestor": assinado_gestor,
+        "data_assinatura_gestor": dt_assinatura_gestor,
+        "hash_contra_assinatura": hash_contra,
+        "status_assinatura": status_assinatura,
+        "motivo_contestacao": motivo_contestacao,
+        "versoes": versoes_historico,
         "totais": {
             **totais,
             "trabalhado_formatado": CalculationEngine.formatar_minutos_para_hhmm(totais["trabalhado_minutos"]),

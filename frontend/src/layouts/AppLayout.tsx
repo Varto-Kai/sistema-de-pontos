@@ -26,10 +26,16 @@ const PAGE_TITLES: Record<string, string> = {
   '/': 'Registro de Ponto',
   '/espelho': 'Espelho de Ponto',
   '/escalas': 'Gestão de Escalas & Plantões',
+  '/colaboradores': 'Gestão de Colaboradores',
+  '/pendencias': 'Central de Pendências',
+  '/assinaturas': 'Assinatura Eletrônica de Folha',
+  '/ferias': 'Gestão de Férias CLT',
+  '/gestao/documentos': 'Prontuário Digital (GED)',
+  '/meus-documentos': 'Meus Documentos',
+  '/admissoes': 'Admissão Digital',
   '/ptrp': 'Painel Gestor (PTRP)',
   '/admin': 'Auditoria Fiscal (REP-P)',
   '/admin/convites': 'Gestão de Convites & Acessos',
-  '/admin/migracao': 'Migração Solides',
 };
 
 export const AppLayout: React.FC = () => {

@@ -156,6 +156,11 @@ def validar_sessao_token(
     if not user or not user.get("ativo", 1):
         raise UnauthorizedError("Usuário não encontrado ou inativo.")
 
+    token_tv = payload.get("tv")
+    user_tv = user.get("token_version")
+    if token_tv is not None and user_tv is not None and int(token_tv) != int(user_tv):
+        raise UnauthorizedError("Sessão revogada. Realize login novamente.")
+
     return dict(user)
 
 
@@ -208,7 +213,8 @@ def autenticar_usuario(
         "sub": str(user_dict["id"]),
         "email": user_dict["email"],
         "role": user_dict["role"],
-        "colaborador_id": user_dict["colaborador_id"]
+        "colaborador_id": user_dict["colaborador_id"],
+        "tv": int(user_dict.get("token_version") or 1),
     }
 
     access_token = SecurityEngine.create_access_token(token_data)
@@ -552,7 +558,8 @@ def concluir_onboarding_convite(
         "sub": str(user_dict["id"]),
         "email": user_dict["email"],
         "role": user_dict["role"],
-        "colaborador_id": user_dict.get("colaborador_id")
+        "colaborador_id": user_dict.get("colaborador_id"),
+        "tv": int(user_dict.get("token_version") or 1),
     }
     access_token = SecurityEngine.create_access_token(token_data)
     refresh_token = SecurityEngine.create_refresh_token(token_data)
@@ -1013,7 +1020,5 @@ def obter_estado_governanca_iam(repo: IdentidadeRepositoryPort) -> dict:
         "total_admins_ativos": total_admins_ativos,
         "total_usuarios_ativos": total_usuarios_ativos,
         "quorum_minimo_atingido": total_admins_ativos >= 2,
-        "solides_migracao_status": repo.obter_configuracao("solides_migracao_status") or "PENDENTE",
-        "solides_migracao_timestamp": repo.obter_configuracao("solides_migracao_timestamp"),
         "usuarios": usuarios,
     }

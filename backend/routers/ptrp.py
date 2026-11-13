@@ -1,7 +1,16 @@
 from typing import Optional
-from fastapi import APIRouter, Depends, Request
-from ..core.ports import PtrpRepositoryPort, CltRepositoryPort
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile, status
+from ..core.events import EventStorePort
+from ..core.ports import AtestadosRepositoryPort, PtrpRepositoryPort, CltRepositoryPort
 from ..domains.clt import apurar_tratamento_mensal
+from ..domains.atestados import (
+    DecidirAtestadoRequest,
+    decidir_atestado_dominio,
+    detalhar_atestado_dominio,
+    download_anexo_atestado_dominio,
+    listar_meus_atestados_dominio,
+    submeter_atestado_dominio,
+)
 from ..domains.ptrp import (
     AjusteRequest,
     DecisaoAjusteRequest,
@@ -19,7 +28,9 @@ from ..domains.ptrp import (
     assinar_espelho_dominio,
 )
 from .dependencies import (
+    get_atestados_repo,
     get_current_user,
+    get_event_store_repo,
     require_role,
     get_ptrp_repo,
     get_clt_repo,
@@ -174,11 +185,111 @@ def assinar_espelho(
     req: AssinarEspelhoRequest,
     request: Request,
     user: dict = Depends(get_current_user),
-    repo: PtrpRepositoryPort = Depends(get_ptrp_repo)
+    repo: PtrpRepositoryPort = Depends(get_ptrp_repo),
+    event_store: EventStorePort = Depends(get_event_store_repo),
 ):
     return assinar_espelho_dominio(
         req=req,
         user=user,
         repo=repo,
-        client_ip=extract_client_ip(request)
+        client_ip=extract_client_ip(request),
+        event_store=event_store,
+    )
+
+
+@router.post("/api/atestados", status_code=status.HTTP_201_CREATED)
+async def submeter_atestado(
+    request: Request,
+    data_inicio: str = Form(...),
+    data_fim: str = Form(...),
+    justificativa: str = Form("Atestado médico apresentado pelo colaborador."),
+    colaborador_id: Optional[int] = Form(None),
+    horas_abono: int = Form(0),
+    cid: Optional[str] = Form(None),
+    nome_medico: Optional[str] = Form(None),
+    crm_medico: Optional[str] = Form(None),
+    arquivo: Optional[UploadFile] = File(None),
+    user: dict = Depends(get_current_user),
+    repo: AtestadosRepositoryPort = Depends(get_atestados_repo),
+    event_store: EventStorePort = Depends(get_event_store_repo),
+):
+    file_bytes = await arquivo.read() if arquivo is not None else None
+    return submeter_atestado_dominio(
+        user=user,
+        data_inicio=data_inicio,
+        data_fim=data_fim,
+        justificativa=justificativa,
+        repo=repo,
+        event_store=event_store,
+        colaborador_id=colaborador_id,
+        horas_abono=horas_abono,
+        cid=cid,
+        nome_medico=nome_medico,
+        crm_medico=crm_medico,
+        arquivo_bytes=file_bytes,
+        arquivo_nome=arquivo.filename if arquivo is not None else None,
+        arquivo_mime=arquivo.content_type if arquivo is not None else None,
+        client_ip=extract_client_ip(request),
+    )
+
+
+@router.get("/api/atestados/meus")
+def listar_meus_atestados(
+    user: dict = Depends(get_current_user),
+    repo: AtestadosRepositoryPort = Depends(get_atestados_repo),
+):
+    return listar_meus_atestados_dominio(user=user, repo=repo)
+
+
+@router.get("/api/atestados/{atestado_id}")
+def detalhar_atestado(
+    atestado_id: int,
+    request: Request,
+    user: dict = Depends(get_current_user),
+    repo: AtestadosRepositoryPort = Depends(get_atestados_repo),
+):
+    return detalhar_atestado_dominio(
+        atestado_id=atestado_id,
+        user=user,
+        repo=repo,
+        client_ip=extract_client_ip(request),
+    )
+
+
+@router.get("/api/atestados/{atestado_id}/anexo")
+def baixar_anexo_atestado(
+    atestado_id: int,
+    request: Request,
+    user: dict = Depends(get_current_user),
+    repo: AtestadosRepositoryPort = Depends(get_atestados_repo),
+):
+    content, filename, mime = download_anexo_atestado_dominio(
+        atestado_id=atestado_id,
+        user=user,
+        repo=repo,
+        client_ip=extract_client_ip(request),
+    )
+    return Response(
+        content=content,
+        media_type=mime,
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )
+
+
+@router.post("/api/atestados/{atestado_id}/decidir")
+def decidir_atestado(
+    atestado_id: int,
+    req: DecidirAtestadoRequest,
+    request: Request,
+    user: dict = Depends(require_role(["gestor", "admin"])),
+    repo: AtestadosRepositoryPort = Depends(get_atestados_repo),
+    event_store: EventStorePort = Depends(get_event_store_repo),
+):
+    return decidir_atestado_dominio(
+        atestado_id=atestado_id,
+        req=req,
+        user=user,
+        repo=repo,
+        event_store=event_store,
+        client_ip=extract_client_ip(request),
     )

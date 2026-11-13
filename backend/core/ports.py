@@ -59,11 +59,124 @@ class IdentidadeRepositoryPort(Protocol):
 
 
 @runtime_checkable
-class MigracaoRepositoryPort(Protocol):
-    def upsert_empresa(self, empresa_data: dict) -> int: ...
-    def upsert_jornada(self, jornada_data: dict) -> int: ...
-    def upsert_colaboradores_em_lote(self, colaboradores: List[dict]) -> dict: ...
+class ColaboradoresRepositoryPort(Protocol):
+    def listar_colaboradores_filtrados(
+        self,
+        role: str,
+        usuario_colaborador_id: Optional[int],
+        status: Optional[str] = None,
+        departamento: Optional[str] = None,
+        busca: Optional[str] = None,
+    ) -> List[dict]: ...
+    def buscar_colaborador_detalhe(self, colaborador_id: int) -> Optional[dict]: ...
     def buscar_colaborador_por_cpf(self, cpf: str) -> Optional[dict]: ...
+    def buscar_colaborador_por_matricula(self, matricula: str) -> Optional[dict]: ...
+    def obter_empresa_padrao(self) -> dict: ...
+    def criar_colaborador(self, data: dict) -> int: ...
+    def atualizar_colaborador(self, colaborador_id: int, data: dict) -> Optional[dict]: ...
+    def alterar_status_colaborador(
+        self, colaborador_id: int, novo_status: str, data_desligamento: Optional[str] = None
+    ) -> None: ...
+    def revogar_acessos_colaborador(self, colaborador_id: int) -> dict: ...
+    def registrar_auditoria_lgpd(
+        self,
+        usuario_id: Optional[int],
+        acao: str,
+        tipo_recurso: str,
+        recurso_id: Optional[str] = None,
+        detalhes: Optional[str] = None,
+        ip_origem: str = "127.0.0.1"
+    ) -> None: ...
+
+
+@runtime_checkable
+class PendenciasRepositoryPort(Protocol):
+    def listar_liderados_gestor(self, role: str, colaborador_id: Optional[int]) -> List[dict]: ...
+    def listar_ajustes_pendentes(
+        self, liderados_ids: Optional[List[int]] = None, limit: int = 50, offset: int = 0
+    ) -> List[dict]: ...
+    def listar_atestados_pendentes(
+        self, liderados_ids: Optional[List[int]] = None, limit: int = 50, offset: int = 0
+    ) -> List[dict]: ...
+    def listar_inconsistencias_abertas(
+        self, liderados_ids: Optional[List[int]] = None, limit: int = 50, offset: int = 0
+    ) -> List[dict]: ...
+    def listar_solicitacoes_escala_pendentes(
+        self, liderados_ids: Optional[List[int]] = None, limit: int = 50, offset: int = 0
+    ) -> List[dict]: ...
+    def buscar_inconsistencia_por_id(self, inconsistencia_id: int) -> Optional[dict]: ...
+    def resolver_inconsistencia(self, inconsistencia_id: int, resolvido_em: str) -> Optional[dict]: ...
+
+
+@runtime_checkable
+class AtestadosRepositoryPort(Protocol):
+    def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]: ...
+    def inserir_documento_prontuario(self, doc: dict) -> int: ...
+    def buscar_documento_prontuario(self, doc_id: int) -> Optional[dict]: ...
+    def inserir_ajuste_atestado(self, dados_ajuste: dict, detalhes_atestado: dict) -> dict: ...
+    def buscar_atestado_por_id(self, atestado_id: int) -> Optional[dict]: ...
+    def listar_atestados_colaborador(self, colaborador_id: int) -> List[dict]: ...
+    def atualizar_status_atestado(
+        self,
+        ajuste_id: int,
+        status: str,
+        aprovado_por: str,
+        aprovador_usuario_id: int,
+        justificativa_decisao: str,
+        data_aprovacao: str,
+    ) -> None: ...
+    def registrar_auditoria_lgpd(
+        self,
+        usuario_id: Optional[int],
+        acao: str,
+        tipo_recurso: str,
+        recurso_id: Optional[str] = None,
+        detalhes: Optional[str] = None,
+        ip_origem: str = "127.0.0.1",
+    ) -> None: ...
+
+
+@runtime_checkable
+class AssinaturasRepositoryPort(Protocol):
+    def obter_competencia(self, mes_ano: str) -> Optional[dict]: ...
+    def buscar_ultimo_espelho_colaborador(self, colaborador_id: int, mes_ano: str) -> Optional[dict]: ...
+    def listar_versoes_espelho_colaborador(self, colaborador_id: int, mes_ano: str) -> List[dict]: ...
+    def registrar_contestacao_espelho(
+        self, colaborador_id: int, mes_ano: str, versao: int, motivo: str
+    ) -> Optional[dict]: ...
+    def criar_versao_retificada_espelho(
+        self,
+        colaborador_id: int,
+        mes_ano: str,
+        nova_versao: int,
+        totais: dict,
+        atualizado_por: str,
+        atualizado_em: str,
+    ) -> dict: ...
+    def listar_painel_assinaturas(
+        self, mes_ano: str, liderados_ids: Optional[List[int]] = None
+    ) -> List[dict]: ...
+    def listar_liderados_gestor(self, role: str, colaborador_id: Optional[int]) -> List[dict]: ...
+    def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]: ...
+    def salvar_contra_assinatura_gestor(
+        self,
+        colaborador_id: int,
+        mes_ano: str,
+        versao: int,
+        gestor_usuario_id: int,
+        data_assinatura_gestor: str,
+        ip_assinatura_gestor: str,
+        hash_contra_assinatura: str,
+    ) -> Optional[dict]: ...
+    def registrar_auditoria_lgpd(
+        self,
+        usuario_id: Optional[int],
+        acao: str,
+        tipo_recurso: str,
+        recurso_id: Optional[str] = None,
+        detalhes: Optional[str] = None,
+        ip_origem: str = "127.0.0.1",
+    ) -> None: ...
 
 
 @runtime_checkable
@@ -226,4 +339,111 @@ class EscalasProjectionPort(Protocol):
     ) -> List[dict]: ...
     def obter_solicitacao_por_id(self, solicitacao_id: int) -> Optional[dict]: ...
     def projetar_evento_escala(self, event_type: str, payload: dict, version: int) -> None: ...
+
+
+@runtime_checkable
+class FeriasRepositoryPort(Protocol):
+    """Porta de Saída (DIP) para Gestão de Férias CLT (Sprint 3 — TASK-090)."""
+    def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]: ...
+    def listar_liderados_gestor(self, role: str, colaborador_id: Optional[int]) -> List[dict]: ...
+    def garantir_periodo_aquisitivo_atual(
+        self, colaborador_id: int, data_admissao: Optional[str] = None
+    ) -> List[dict]: ...
+    def listar_periodos_aquisitivos(self, colaborador_id: int) -> List[dict]: ...
+    def buscar_periodo_aquisitivo(self, periodo_id: int) -> Optional[dict]: ...
+    def listar_solicitacoes_ferias(
+        self,
+        colaborador_ids: Optional[List[int]] = None,
+        status: Optional[str] = None,
+        periodo_aquisitivo_id: Optional[int] = None,
+    ) -> List[dict]: ...
+    def buscar_solicitacao_ferias(self, solicitacao_id: int) -> Optional[dict]: ...
+    def criar_solicitacao_ferias(self, dados: dict) -> int: ...
+    def atualizar_status_solicitacao_ferias(
+        self,
+        solicitacao_id: int,
+        status: str,
+        aprovado_por_usuario_id: int,
+        justificativa_decisao: Optional[str],
+        decidido_em: str,
+    ) -> Optional[dict]: ...
+    def consumir_dias_periodo_aquisitivo(
+        self, periodo_id: int, dias_gozados_add: int, dias_vendidos_add: int
+    ) -> Optional[dict]: ...
+    def atualizar_status_contratual_colaborador(
+        self, colaborador_id: int, status_contratual: str
+    ) -> None: ...
+    def registrar_auditoria_lgpd(
+        self,
+        usuario_id: Optional[int],
+        acao: str,
+        tipo_recurso: str,
+        recurso_id: Optional[str] = None,
+        detalhes: Optional[str] = None,
+        ip_origem: str = "127.0.0.1",
+    ) -> None: ...
+
+
+@runtime_checkable
+class DocumentosRepositoryPort(Protocol):
+    """Porta de Saída (DIP) para Prontuário Digital GED Completo (Sprint 3 — TASK-090)."""
+    def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]: ...
+    def listar_liderados_gestor(self, role: str, colaborador_id: Optional[int]) -> List[dict]: ...
+    def listar_documentos(
+        self,
+        colaborador_id: Optional[int] = None,
+        colaborador_ids_escopo: Optional[List[int]] = None,
+        categoria: Optional[str] = None,
+        busca: Optional[str] = None,
+        visivel_colaborador_only: bool = False,
+        excluir_atestados_terceiros_cid: Optional[int] = None,
+    ) -> List[dict]: ...
+    def buscar_documento_por_id(self, doc_id: int) -> Optional[dict]: ...
+    def criar_documento(self, dados: dict) -> dict: ...
+    def registrar_auditoria_lgpd(
+        self,
+        usuario_id: Optional[int],
+        acao: str,
+        tipo_recurso: str,
+        recurso_id: Optional[str] = None,
+        detalhes: Optional[str] = None,
+        ip_origem: str = "127.0.0.1",
+    ) -> None: ...
+
+
+@runtime_checkable
+class AdmissoesRepositoryPort(Protocol):
+    """Porta de Saída (DIP) para Admissão Digital Tokenizada (Sprint 3 — TASK-090)."""
+    def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]: ...
+    def buscar_colaborador_por_cpf(self, cpf: str) -> Optional[dict]: ...
+    def buscar_colaborador_por_matricula(self, matricula: str) -> Optional[dict]: ...
+    def obter_empresa_padrao(self) -> dict: ...
+    def criar_processo_admissao(self, dados: dict) -> dict: ...
+    def listar_processos_admissao(self, status: Optional[str] = None) -> List[dict]: ...
+    def buscar_processo_por_id(self, processo_id: int) -> Optional[dict]: ...
+    def buscar_processo_por_token_hash(self, token_hash: str) -> Optional[dict]: ...
+    def submeter_dados_candidato(
+        self,
+        processo_id: int,
+        dados_json: str,
+        docs_json: str,
+        submetido_em: str,
+    ) -> Optional[dict]: ...
+    def efetivar_admissao_acid(
+        self,
+        processo_id: int,
+        colab_dados: dict,
+        doc_records: List[dict],
+        periodo_aquisitivo_dados: dict,
+        efetivado_em: str,
+    ) -> dict: ...
+    def registrar_auditoria_lgpd(
+        self,
+        usuario_id: Optional[int],
+        acao: str,
+        tipo_recurso: str,
+        recurso_id: Optional[str] = None,
+        detalhes: Optional[str] = None,
+        ip_origem: str = "127.0.0.1",
+    ) -> None: ...
 

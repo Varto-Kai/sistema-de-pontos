@@ -9,7 +9,8 @@ Camada Interface Adapters — Gateways / Repositórios SQL Concretos (`backend/r
 Implementa os contratos `typing.Protocol` definidos em `backend/core/ports.py`
 utilizando a engine SQLAlchemy / PostgreSQL 16 (`backend/database.py`).
 """
-from datetime import datetime, timezone
+import calendar
+from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Any
 from ..database import get_connection
 
@@ -906,6 +907,8 @@ class SqlCltRepository:
             conn.close()
 
     def listar_ajustes_periodo(self, colaborador_id: int, mes_ano: str) -> List[dict]:
+        from datetime import datetime, timedelta
+        import calendar
         conn = get_connection()
         try:
             c = conn.cursor()
@@ -913,7 +916,40 @@ class SqlCltRepository:
             SELECT * FROM ajustes 
             WHERE colaborador_id = ? AND data_ajuste LIKE ?
             """, (colaborador_id, f"{mes_ano}%"))
-            return [dict(r) for r in c.fetchall()]
+            rows = [dict(r) for r in c.fetchall()]
+
+            # Expande atestados multi-dia (`detalhes_atestado`) para cobrir todos os dias dentro da competência
+            try:
+                ano, mes = [int(x) for x in mes_ano.split("-")]
+                ultimo_dia = calendar.monthrange(ano, mes)[1]
+                inicio_mes = f"{mes_ano}-01"
+                fim_mes = f"{mes_ano}-{ultimo_dia:02d}"
+                c.execute("""
+                SELECT a.*, d.data_inicio, d.data_fim, d.horas_abono
+                FROM ajustes a
+                JOIN detalhes_atestado d ON d.ajuste_id = a.id
+                WHERE a.colaborador_id = ? AND d.data_inicio <= ? AND d.data_fim >= ?
+                """, (colaborador_id, fim_mes, inicio_mes))
+                existentes = {(r.get("id"), r.get("data_ajuste")) for r in rows}
+                dt_inicio_mes = datetime.strptime(inicio_mes, "%Y-%m-%d").date()
+                dt_fim_mes = datetime.strptime(fim_mes, "%Y-%m-%d").date()
+                for at in c.fetchall():
+                    at_dict = dict(at)
+                    di = max(datetime.strptime(at_dict["data_inicio"], "%Y-%m-%d").date(), dt_inicio_mes)
+                    df = min(datetime.strptime(at_dict["data_fim"], "%Y-%m-%d").date(), dt_fim_mes)
+                    cur_d = di
+                    while cur_d <= df:
+                        d_str = cur_d.strftime("%Y-%m-%d")
+                        if (at_dict["id"], d_str) not in existentes:
+                            clone = dict(at_dict)
+                            clone["data_ajuste"] = d_str
+                            rows.append(clone)
+                            existentes.add((at_dict["id"], d_str))
+                        cur_d += timedelta(days=1)
+            except Exception:
+                pass
+
+            return rows
         finally:
             conn.close()
 
@@ -922,13 +958,79 @@ class SqlCltRepository:
         try:
             c = conn.cursor()
             c.execute("""
-            SELECT assinado_colaborador, data_assinatura, ip_assinatura, hash_integridade_espelho, versao, status 
-            FROM espelho_mensal 
+            SELECT
+                versao, status,
+                assinado_colaborador, data_assinatura, ip_assinatura, hash_integridade_espelho,
+                assinado_gestor, gestor_usuario_id, data_assinatura_gestor,
+                ip_assinatura_gestor, hash_contra_assinatura,
+                COALESCE(
+                    status_assinatura,
+                    CASE
+                        WHEN COALESCE(assinado_gestor, 0) = 1 THEN 'HOMOLOGADO'
+                        WHEN COALESCE(assinado_colaborador, 0) = 1 THEN 'AGUARDANDO_GESTOR'
+                        ELSE 'AGUARDANDO_COLABORADOR'
+                    END
+                ) AS status_assinatura,
+                motivo_contestacao
+            FROM espelho_mensal
             WHERE colaborador_id = ? AND mes_ano = ?
-            ORDER BY versao DESC LIMIT 1
+            ORDER BY versao DESC
             """, (colaborador_id, mes_ano))
-            row = c.fetchone()
-            return dict(row) if row else None
+            rows = [dict(r) for r in c.fetchall()]
+            if not rows:
+                return None
+            latest = dict(rows[0])
+            latest["versoes"] = rows
+            return latest
+        finally:
+            conn.close()
+
+    def listar_datas_afastamento_periodo(self, colaborador_id: int, mes_ano: str) -> dict:
+        conn = get_connection()
+        try:
+            ano, mes = [int(x) for x in mes_ano.split("-")]
+            ultimo_dia = calendar.monthrange(ano, mes)[1]
+            inicio_mes = f"{mes_ano}-01"
+            fim_mes = f"{mes_ano}-{ultimo_dia:02d}"
+            dt_inicio_mes = datetime.strptime(inicio_mes, "%Y-%m-%d").date()
+            dt_fim_mes = datetime.strptime(fim_mes, "%Y-%m-%d").date()
+
+            datas_map: dict = {}
+            c = conn.cursor()
+
+            queries = [
+                (
+                    "FERIAS",
+                    """
+                    SELECT data_inicio, data_fim
+                    FROM solicitacoes_ferias
+                    WHERE colaborador_id = ? AND status = 'APROVADA' AND data_inicio <= ? AND data_fim >= ?
+                    """,
+                ),
+                (
+                    "ATESTADO",
+                    """
+                    SELECT d.data_inicio, d.data_fim
+                    FROM detalhes_atestado d
+                    JOIN ajustes a ON d.ajuste_id = a.id
+                    WHERE a.colaborador_id = ? AND a.status = 'APROVADO' AND d.data_inicio <= ? AND d.data_fim >= ?
+                    """,
+                ),
+            ]
+            for tipo, sql in queries:
+                c.execute(sql, (colaborador_id, fim_mes, inicio_mes))
+                for row in c.fetchall():
+                    r = dict(row)
+                    di = max(datetime.strptime(str(r["data_inicio"])[:10], "%Y-%m-%d").date(), dt_inicio_mes)
+                    df = min(datetime.strptime(str(r["data_fim"])[:10], "%Y-%m-%d").date(), dt_fim_mes)
+                    cur = di
+                    while cur <= df:
+                        d_str = cur.strftime("%Y-%m-%d")
+                        if d_str not in datas_map:
+                            datas_map[d_str] = tipo
+                        cur += timedelta(days=1)
+
+            return datas_map
         finally:
             conn.close()
 
@@ -1266,8 +1368,9 @@ class SqlPtrpRepository:
         try:
             c = conn.cursor()
             c.execute("""
-            SELECT status, versao FROM espelho_mensal 
-            WHERE colaborador_id = ? AND mes_ano = ? 
+            SELECT status, versao, COALESCE(status_assinatura, 'AGUARDANDO_COLABORADOR') AS status_assinatura
+            FROM espelho_mensal
+            WHERE colaborador_id = ? AND mes_ano = ?
             ORDER BY versao DESC LIMIT 1
             """, (colaborador_id, mes_ano))
             row = c.fetchone()
@@ -1300,6 +1403,8 @@ class SqlPtrpRepository:
                     data_assinatura = ?,
                     ip_assinatura = ?,
                     hash_integridade_espelho = ?,
+                    status_assinatura = CASE WHEN COALESCE(assinado_gestor, 0) = 1 THEN 'HOMOLOGADO' ELSE 'AGUARDANDO_GESTOR' END,
+                    motivo_contestacao = NULL,
                     status = 'FECHADO'
                 WHERE id = ?
                 """, (data_assinatura, ip_assinatura, hash_espelho, existente["id"]))
@@ -1308,8 +1413,8 @@ class SqlPtrpRepository:
                 INSERT INTO espelho_mensal (
                     colaborador_id, mes_ano, versao, 
                     assinado_colaborador, data_assinatura, ip_assinatura, 
-                    hash_integridade_espelho, status
-                ) VALUES (?, ?, ?, 1, ?, ?, ?, 'FECHADO')
+                    hash_integridade_espelho, status_assinatura, status
+                ) VALUES (?, ?, ?, 1, ?, ?, ?, 'AGUARDANDO_GESTOR', 'FECHADO')
                 """, (colaborador_id, mes_ano, versao, data_assinatura, ip_assinatura, hash_espelho))
 
             conn.commit()
@@ -1496,163 +1601,6 @@ class SqlFiscalRepository:
             detalhes=detalhes,
             ip_origem=ip_origem
         )
-
-
-class SqlMigracaoRepository:
-    """Implementação SQL concreta de `MigracaoRepositoryPort` para ingestão de dados do Solides Ponto."""
-
-    def upsert_empresa(self, empresa_data: dict) -> int:
-        conn = get_connection()
-        try:
-            c = conn.cursor()
-            cnpj = empresa_data.get("cnpj", "12.345.678/0001-90")
-            c.execute("SELECT id FROM empresas WHERE cnpj = ? LIMIT 1", (cnpj,))
-            row = c.fetchone()
-            if row:
-                emp_id = row["id"]
-                c.execute("""
-                UPDATE empresas
-                SET razao_social = COALESCE(?, razao_social),
-                    local_trabalho = COALESCE(?, local_trabalho)
-                WHERE id = ?
-                """, (empresa_data.get("razao_social"), empresa_data.get("local_trabalho"), emp_id))
-                conn.commit()
-                return int(emp_id)
-
-            c.execute("SELECT id FROM empresas LIMIT 1")
-            first = c.fetchone()
-            if first and not empresa_data.get("cnpj"):
-                return int(first["id"])
-
-            c.execute("""
-            INSERT INTO empresas (razao_social, cnpj, cnae, local_trabalho, lat_sede, lng_sede, raio_tolerancia_metros)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """, (
-                empresa_data.get("razao_social", "PROVEDOR CORPORATIVO LTDA"),
-                cnpj,
-                empresa_data.get("cnae", "6110-8/03"),
-                empresa_data.get("local_trabalho", "Sede Principal"),
-                empresa_data.get("lat_sede", -23.561414),
-                empresa_data.get("lng_sede", -46.655881),
-                empresa_data.get("raio_tolerancia_metros", 300.0),
-            ))
-            emp_id = c.lastrowid
-            conn.commit()
-            return int(emp_id or 1)
-        finally:
-            conn.close()
-
-    def upsert_jornada(self, jornada_data: dict) -> int:
-        # No modelo Kairós, os parâmetros de jornada residem em colaboradores (escala_tipo, jornada_diaria_minutos, etc.)
-        return int(jornada_data.get("jornada_diaria_minutos", 480))
-
-    def buscar_colaborador_por_cpf(self, cpf: str) -> Optional[dict]:
-        conn = get_connection()
-        try:
-            c = conn.cursor()
-            c.execute("SELECT * FROM colaboradores WHERE cpf = ?", (cpf,))
-            row = c.fetchone()
-            return dict(row) if row else None
-        finally:
-            conn.close()
-
-    def upsert_colaboradores_em_lote(self, colaboradores: List[dict]) -> dict:
-        conn = get_connection()
-        inseridos = 0
-        atualizados = 0
-        colaborador_ids: List[int] = []
-        try:
-            c = conn.cursor()
-            c.execute("SELECT id FROM empresas LIMIT 1")
-            emp_row = c.fetchone()
-            default_empresa_id = int(emp_row["id"]) if emp_row else 1
-
-            for colab in colaboradores:
-                cpf = colab["cpf"]
-                empresa_id = colab.get("empresa_id") or default_empresa_id
-                c.execute("SELECT id, matricula FROM colaboradores WHERE cpf = ?", (cpf,))
-                existing = c.fetchone()
-
-                if existing:
-                    colab_id = int(existing["id"])
-                    c.execute("""
-                    UPDATE colaboradores
-                    SET nome = ?,
-                        pis = COALESCE(?, pis),
-                        matricula = ?,
-                        email = ?,
-                        cargo = ?,
-                        departamento = ?,
-                        escala_tipo = ?,
-                        jornada_diaria_minutos = ?,
-                        horario_entrada = ?,
-                        horario_saida_intervalo = ?,
-                        horario_retorno_intervalo = ?,
-                        horario_saida = ?
-                    WHERE id = ?
-                    """, (
-                        colab["nome"],
-                        colab.get("pis"),
-                        colab.get("matricula") or existing["matricula"],
-                        colab.get("email"),
-                        colab.get("cargo", "Colaborador"),
-                        colab.get("departamento", "Operações"),
-                        colab.get("escala_tipo", "5x2"),
-                        colab.get("jornada_diaria_minutos", 480),
-                        colab.get("horario_entrada", "08:00"),
-                        colab.get("horario_saida_intervalo", "12:00"),
-                        colab.get("horario_retorno_intervalo", "13:00"),
-                        colab.get("horario_saida", "17:00"),
-                        colab_id,
-                    ))
-                    atualizados += 1
-                    colaborador_ids.append(colab_id)
-                else:
-                    matricula = colab.get("matricula") or f"MAT-{cpf[-6:]}"
-                    # Evita colisão de matrícula
-                    c.execute("SELECT id FROM colaboradores WHERE matricula = ?", (matricula,))
-                    if c.fetchone():
-                        matricula = f"{matricula}-{cpf[:4]}"
-
-                    c.execute("""
-                    INSERT INTO colaboradores (
-                        empresa_id, gestor_id, nome, cpf, pis, matricula, email,
-                        cargo, departamento, escala_tipo, jornada_diaria_minutos,
-                        horario_entrada, horario_saida_intervalo, horario_retorno_intervalo, horario_saida
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """, (
-                        empresa_id,
-                        colab.get("gestor_id"),
-                        colab["nome"],
-                        cpf,
-                        colab.get("pis"),
-                        matricula,
-                        colab.get("email"),
-                        colab.get("cargo", "Colaborador"),
-                        colab.get("departamento", "Operações"),
-                        colab.get("escala_tipo", "5x2"),
-                        colab.get("jornada_diaria_minutos", 480),
-                        colab.get("horario_entrada", "08:00"),
-                        colab.get("horario_saida_intervalo", "12:00"),
-                        colab.get("horario_retorno_intervalo", "13:00"),
-                        colab.get("horario_saida", "17:00"),
-                    ))
-                    colab_id = int(c.lastrowid or 0)
-                    inseridos += 1
-                    colaborador_ids.append(colab_id)
-
-            conn.commit()
-            return {
-                "inseridos": inseridos,
-                "atualizados": atualizados,
-                "total_importados": inseridos + atualizados,
-                "colaborador_ids": colaborador_ids,
-            }
-        except Exception:
-            conn.rollback()
-            raise
-        finally:
-            conn.close()
 
 
 class SqlEscalasProjectionRepository:

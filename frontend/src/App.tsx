@@ -10,6 +10,14 @@ import { TimesheetPage } from '@/features/espelho/pages/TimesheetPage';
 import { EscalasPage } from '@/features/escalas/pages/EscalasPage';
 import { AuditCompliancePage } from '@/features/admin/pages/AuditCompliancePage';
 import { UserInviteManagement } from '@/features/admin/pages/UserInviteManagement';
+import { ColaboradoresPage } from '@/features/colaboradores/pages/ColaboradoresPage';
+import { CentralPendenciasPage } from '@/features/pendencias/pages/CentralPendenciasPage';
+import { PainelAssinaturasPage } from '@/features/assinaturas/pages/PainelAssinaturasPage';
+import { GestaoFeriasPage } from '@/features/ferias/pages/GestaoFeriasPage';
+import { ProntuarioDigitalPage } from '@/features/documentos/pages/ProntuarioDigitalPage';
+import { MeusDocumentosPage } from '@/features/documentos/pages/MeusDocumentosPage';
+import { AdmissaoDigitalPage } from '@/features/admissoes/pages/AdmissaoDigitalPage';
+import { CandidatoAdmissaoPublicPage } from '@/features/admissoes/pages/CandidatoAdmissaoPublicPage';
 import { RequireAuth, RequireRole, RedirectIfAuthenticated } from '@/core/auth/RouteGuards';
 import { ROUTE_ROLES } from '@/core/auth/rbac';
 
@@ -25,6 +33,7 @@ export const App: React.FC = () => {
         }
       />
       <Route path="/onboarding" element={<OnboardingPage />} />
+      <Route path="/admissao/:token" element={<CandidatoAdmissaoPublicPage />} />
 
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
@@ -77,17 +86,65 @@ export const App: React.FC = () => {
             }
           />
           <Route
-            path="/admin/convites"
+            path="/colaboradores"
             element={
-              <RequireRole roles={ROUTE_ROLES['/admin/convites']}>
-                <UserInviteManagement />
+              <RequireRole roles={ROUTE_ROLES['/colaboradores']}>
+                <ColaboradoresPage />
               </RequireRole>
             }
           />
           <Route
-            path="/admin/migracao"
+            path="/pendencias"
             element={
-              <RequireRole roles={ROUTE_ROLES['/admin/migracao']}>
+              <RequireRole roles={ROUTE_ROLES['/pendencias']}>
+                <CentralPendenciasPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/assinaturas"
+            element={
+              <RequireRole roles={ROUTE_ROLES['/assinaturas']}>
+                <PainelAssinaturasPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/ferias"
+            element={
+              <RequireRole roles={ROUTE_ROLES['/ferias']}>
+                <GestaoFeriasPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/gestao/documentos"
+            element={
+              <RequireRole roles={ROUTE_ROLES['/gestao/documentos']}>
+                <ProntuarioDigitalPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/meus-documentos"
+            element={
+              <RequireRole roles={ROUTE_ROLES['/meus-documentos']}>
+                <MeusDocumentosPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/admissoes"
+            element={
+              <RequireRole roles={ROUTE_ROLES['/admissoes']}>
+                <AdmissaoDigitalPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/admin/convites"
+            element={
+              <RequireRole roles={ROUTE_ROLES['/admin/convites']}>
                 <UserInviteManagement />
               </RequireRole>
             }

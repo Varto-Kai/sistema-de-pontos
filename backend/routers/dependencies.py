@@ -14,7 +14,13 @@ from ..core.ports import (
     CltRepositoryPort,
     PtrpRepositoryPort,
     FiscalRepositoryPort,
-    MigracaoRepositoryPort,
+    ColaboradoresRepositoryPort,
+    AtestadosRepositoryPort,
+    PendenciasRepositoryPort,
+    AssinaturasRepositoryPort,
+    FeriasRepositoryPort,
+    DocumentosRepositoryPort,
+    AdmissoesRepositoryPort,
     EmailSenderPort,
     EscalasProjectionPort,
 )
@@ -25,7 +31,13 @@ from ..repositories import (
     SqlCltRepository,
     SqlPtrpRepository,
     SqlFiscalRepository,
-    SqlMigracaoRepository,
+    SqlColaboradoresRepository,
+    SqlAtestadosRepository,
+    SqlPendenciasRepository,
+    SqlAssinaturasRepository,
+    SqlFeriasRepository,
+    SqlDocumentosRepository,
+    SqlAdmissoesRepository,
     SqlEscalasProjectionRepository,
     SqlEventStoreRepository,
 )
@@ -39,8 +51,32 @@ def get_identidade_repo() -> IdentidadeRepositoryPort:
     return SqlIdentidadeRepository()
 
 
-def get_migracao_repo() -> MigracaoRepositoryPort:
-    return SqlMigracaoRepository()
+def get_colaboradores_repo() -> ColaboradoresRepositoryPort:
+    return SqlColaboradoresRepository()
+
+
+def get_atestados_repo() -> AtestadosRepositoryPort:
+    return SqlAtestadosRepository()
+
+
+def get_pendencias_repo() -> PendenciasRepositoryPort:
+    return SqlPendenciasRepository()
+
+
+def get_assinaturas_repo() -> AssinaturasRepositoryPort:
+    return SqlAssinaturasRepository()
+
+
+def get_ferias_repo() -> FeriasRepositoryPort:
+    return SqlFeriasRepository()
+
+
+def get_documentos_repo() -> DocumentosRepositoryPort:
+    return SqlDocumentosRepository()
+
+
+def get_admissoes_repo() -> AdmissoesRepositoryPort:
+    return SqlAdmissoesRepository()
 
 
 def get_email_sender() -> EmailSenderPort:
