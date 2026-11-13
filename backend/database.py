@@ -171,7 +171,9 @@ class SQLAlchemyCompatCursor:
         return [DictRow(cols, r) for r in rows]
 
     def close(self):
-        self._cur.close()
+        cm = _sqlite_lock if not self._is_postgres else nullcontext()
+        with cm:
+            self._cur.close()
 
 
 class SQLAlchemyCompatConnection:
@@ -201,7 +203,9 @@ class SQLAlchemyCompatConnection:
             self._sa_pool_conn.rollback()
 
     def close(self):
-        self._sa_pool_conn.close()
+        cm = _sqlite_lock if not self._is_postgres else nullcontext()
+        with cm:
+            self._sa_pool_conn.close()
 
 
 def get_connection():
@@ -479,6 +483,43 @@ def init_db():
     );
     """)
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_lotes_convite_status ON lotes_convite(status, criado_em);")
+
+    # ---------------------------------------------------------
+    # Tabelas Canônicas de Event Sourcing & CQRS (ADR-006 / TASK-084)
+    # ---------------------------------------------------------
+    json_type = "JSONB" if IS_POSTGRES else "TEXT"
+    timestamp_type = "TIMESTAMP" if IS_POSTGRES else "TEXT"
+
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS event_store (
+        id {pk_type},
+        stream_id VARCHAR(128) NOT NULL,
+        aggregate_type VARCHAR(64) NOT NULL,
+        aggregate_id VARCHAR(64) NOT NULL,
+        version INTEGER NOT NULL,
+        event_type VARCHAR(128) NOT NULL,
+        payload {json_type} NOT NULL,
+        metadata {json_type} NOT NULL,
+        ocorrido_em {timestamp_type} NOT NULL,
+        registrado_em {timestamp_type} NOT NULL,
+        CONSTRAINT uq_event_store_stream_version UNIQUE (stream_id, version)
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_event_store_stream ON event_store(stream_id, version);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_event_store_timeline ON event_store(aggregate_type, aggregate_id, ocorrido_em);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_event_store_tipo ON event_store(event_type, registrado_em);")
+
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS aggregate_snapshots (
+        stream_id VARCHAR(128) NOT NULL,
+        version INTEGER NOT NULL,
+        aggregate_type VARCHAR(64) NOT NULL,
+        state_payload {json_type} NOT NULL,
+        criado_em {timestamp_type} NOT NULL,
+        PRIMARY KEY (stream_id, version)
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_snapshots_latest ON aggregate_snapshots(stream_id, version DESC);")
 
     current_env = os.getenv("ENVIRONMENT", "development").lower()
     is_non_prod = current_env in ("development", "test")

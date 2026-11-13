@@ -34,6 +34,12 @@ Todo desenvolvimento no projeto obedece rigorosamente às 7 etapas do ciclo Spec
 - **Gestor:** Visualizar liderados diretos, auditar pendências em 1 clique, acompanhar banco de horas da equipe e escala diária. **EC-002: Bloqueio estrito de auto-aprovação de ponto.**
 - **Administrador (RH / DP):** Gestão corporativa de empresas e escalas, exportação oficial do AFD Portaria 671 (auditoria fiscal), integração de folha e auditoria geral.
 
+### V. Primazia do Evento sobre o Estado (Event Sourcing & CQRS no Core Transacional - ADR 006)
+1. **Proibição Estrita de Mutação Direta no Core:** As entidades do Core Transacional (`core/coleta`, `core/ptrp_tratamento`, `core/banco_horas` e `core/escalas`) são imutáveis. É terminantemente proibido o uso de `UPDATE` ou `DELETE` como mecanismo de persistência de estado destas entidades.
+2. **Streams Dedicadas como Única Fonte da Verdade:** Todo fato relevante de negócio é persistido como um evento de domínio imutável em streams dedicadas por entidade (`stream_id = {aggregate_type}-{id}`) na tabela canônica `event_store`, protegida por controle de concorrência otimista (OCC).
+3. **Validação Inegociável na Fonte da Verdade:** Toda validação de invariantes e execução de comandos deve carregar o estado do agregado diretamente da stream do Event Store (ou snapshot mais recente + eventos posteriores). É expressamente proibido tomar decisões de comando a partir de tabelas de projeção de leitura.
+4. **Projeções e Replay:** Modelos de leitura são desnormalizados e derivados (CQRS). Recálculos retroativos e auditorias fiscais (Portaria 671) devem ser operados via *Time Travel* e *Event Replay* com motores determinísticos puros.
+
 ---
 
 ## 2. Stack Tecnológica Homologada (ADR 001)

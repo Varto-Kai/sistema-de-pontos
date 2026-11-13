@@ -85,36 +85,38 @@ class SqlIdentidadeRepository:
                     conn.close()
 
     def buscar_usuario_por_email(self, email: str) -> Optional[dict]:
-        conn, should_close = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute("""
-            SELECT u.*, c.nome as colaborador_nome, c.matricula, c.cargo, c.gestor_id
-            FROM usuarios u
-            LEFT JOIN colaboradores c ON u.colaborador_id = c.id
-            WHERE LOWER(u.email) = ? AND u.ativo = 1
-            """, (email.lower().strip(),))
-            row = c.fetchone()
-            return dict(row) if row else None
-        finally:
-            if should_close:
-                conn.close()
+        with _sqlite_admin_lock:
+            conn, should_close = self._acquire_conn()
+            try:
+                c = conn.cursor()
+                c.execute("""
+                SELECT u.*, c.nome as colaborador_nome, c.matricula, c.cargo, c.gestor_id
+                FROM usuarios u
+                LEFT JOIN colaboradores c ON u.colaborador_id = c.id
+                WHERE LOWER(u.email) = ? AND u.ativo = 1
+                """, (email.lower().strip(),))
+                row = c.fetchone()
+                return dict(row) if row else None
+            finally:
+                if should_close:
+                    conn.close()
 
     def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
-        conn, should_close = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute("""
-            SELECT c.*, e.razao_social as empresa_nome
-            FROM colaboradores c
-            LEFT JOIN empresas e ON c.empresa_id = e.id
-            WHERE c.id = ?
-            """, (colaborador_id,))
-            row = c.fetchone()
-            return dict(row) if row else None
-        finally:
-            if should_close:
-                conn.close()
+        with _sqlite_admin_lock:
+            conn, should_close = self._acquire_conn()
+            try:
+                c = conn.cursor()
+                c.execute("""
+                SELECT c.*, e.razao_social as empresa_nome
+                FROM colaboradores c
+                LEFT JOIN empresas e ON c.empresa_id = e.id
+                WHERE c.id = ?
+                """, (colaborador_id,))
+                row = c.fetchone()
+                return dict(row) if row else None
+            finally:
+                if should_close:
+                    conn.close()
 
     def registrar_consentimento_lgpd(
         self, usuario_id: int, versao_termo: str, ip_origem: str, aceito_em: str

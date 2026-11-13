@@ -61,6 +61,16 @@
 
 ---
 
+## 5. Regra Obrigatória de Desenvolvimento: Event Sourcing & CQRS no Core Transacional (Além do CRUD)
+
+> **REGRA INVIOLÁVEL DE EVENT SOURCING (ADR-006 & Constituição Art. V):**
+> 1. **Proibição de CRUD Mutável no Core:** É terminantemente proibido implementar operações de `UPDATE` ou `DELETE` como mecanismo de persistência de estado nas entidades do Core Transacional (`core/coleta`, `core/ptrp_tratamento`, `core/banco_horas`, `core/escalas`). Cadastros estáticos administrativos (`empresas`, `cargos`, `configuracoes_sistema`) permanecem em CRUD relacional direto.
+> 2. **Streams Dedicadas como Fonte da Verdade:** Toda alteração de estado no core transacional deve emitir um `DomainEvent` imutável persistido em stream dedicada (`stream_id = f"{aggregate_type}-{id}"`) na tabela `event_store` com Optimistic Concurrency Control (`version`).
+> 3. **Validação Estrita na Fonte da Verdade (Anti-Eventual Consistency):** Ao processar comandos de negócio, o estado do agregado DEVE ser carregado da sua Stream no Event Store (ou Snapshot + eventos incrementais). Nenhuma decisão crítica pode depender de tabelas de projeção de leitura.
+> 4. **Projeções de Leitura e Replay:** Modelos de leitura são derivados dos eventos (CQRS). Recálculos retroativos devem utilizar Replay determinístico via motor de cálculo puro (`CalculationEngine`), e auditorias fiscais devem utilizar capacidades de *Time Travel*.
+
+---
+
 ## Agent skills
 
 ### Issue tracker

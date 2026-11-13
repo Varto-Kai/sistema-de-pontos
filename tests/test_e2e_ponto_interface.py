@@ -39,6 +39,7 @@ def server_url():
         
     yield url
     server.should_exit = True
+    t.join(timeout=2.0)
     reset_ambiente()
 
 

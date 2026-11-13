@@ -2,6 +2,11 @@ import pytest
 from fastapi.testclient import TestClient
 from backend.main import app
 from backend.database import get_connection
+from reset_ambiente import reset_ambiente
+
+@pytest.fixture(autouse=True)
+def setup_test_env():
+    reset_ambiente()
 
 @pytest.fixture
 def client():

@@ -222,4 +222,5 @@ def test_tc_atraso_005_e2e_exibicao_aviso_vermelho_e_popup_obrigatorio():
             browser.close()
     finally:
         server.should_exit = True
+        t.join(timeout=2.0)
         reset_ambiente()

@@ -1,68 +1,65 @@
-# Executive Showcase & Universal Guided Tour (Kairós)
+# Event Sourcing & CQRS no Core Transacional: Indo Além do CRUD
 
-* **Author:** Varto-Kai
-* **Date:** 2026-11-11
+* **Author:** Victor Lacerda (@Varto-Kai)
+* **Date:** 2026-11-13
+* **Status:** Finalized Concept Brief (Aligned via /grill-me)
+
+---
 
 ## Overview
 
-This feature provides a dedicated, pristine executive demonstration environment for the Director of Operations and external corporate stakeholders. It addresses three requirements:
-1. Operational clarity without visual or data clutter: populates a realistic, clean fictional logistics enterprise ("Vanguarda Operações & Soluções Logísticas S/A") with coherent schedules, real-time punch-clock entries, pending and approved justifications, and calculated overtime bank balances.
-2. Verified backend integrity without low-level noise: visual confirmation that the backend is 100% operational (132/132 automated test suite passing and compliance with Portaria MTP nº 671/2021) without exposing raw cryptographic hashes or audit strings on executive screens.
-3. Universal, role-based interactive guided tour: an adaptable walkthrough supporting multiple audiences (Director of Operations, HR Manager, and Team Leads) with instant one-click scenario replayability.
+O modelo tradicional de persistência CRUD (`CREATE`, `READ`, `UPDATE`, `DELETE`), onde registros de banco de dados têm seu estado sobrescrito continuamente, é insuficiente e arriscado para os domínios centrais do Kairós. Na gestão de ponto eletrônico corporativo, auditoria fiscal (Portaria MTP nº 671/2021) e cálculo de jornada sob a CLT, o estado atual de uma entidade não conta a história de como ela chegou até ali, dificulta auditorias de não-repúdio e torna recálculos retroativos frágeis e propensos a corrupção de dados.
 
-## Analysis
+Esta especificação estabelece o **Event Sourcing combinado a CQRS (Command Query Responsibility Segregation)** como regra pétrea de arquitetura e desenvolvimento para o Core Transacional do Kairós. Em vez de mutações diretas de tabelas via `UPDATE`, todo fato relevante de negócio é capturado como um evento de domínio imutável e append-only gravado em uma tabela canônica `event_store`. As tabelas relacionais passam a operar como projeções de leitura síncronas (Inline Projections), e eventos retroativos disparam recálculos determinísticos por janela temporal afetada (*Slice Replay*).
 
-Across the multi-lens review and user steering, the analysis established the following constraints and architectural patterns:
+---
 
-1. **Simplicity First (Stripping Low-Level Cryptographic Noise):**
-   - *Adjustment:* Raw SHA-256 hashes, NTP technical timestamps, and internal audit ledger strings are omitted from executive viewports.
-   - *Result:* Focus stays purely on operational indicators: bank-of-hours overtime accumulation, team attendance, pending/resolved adjustments, and timesheet clarity. Backend health is shown through a concise verification badge ("Backend 100% Operacional • 132/132 Testes Verificados").
+## Analysis & Decisions Aligned via /grill-me
 
-2. **State Isolation vs. Deterministic Test Suites (Pristine vs. Demo):**
-   - *Conflict:* Test automation requires a deterministic, clean-slate state (`reset_ambiente.py`), whereas an executive pitch requires a rich, realistic dataset.
-   - *Resolution:* Keep `reset_ambiente.py` unchanged as the sole authority for CI/CD and automated testing. Introduce a dedicated seeder (`backend/seeds/seed_demo_executivo.py`) and a sandboxed reset capability (`POST /api/demo/reset`) that hydrates the demo company without mutating the test baseline.
+### 1. Fronteira de Domínio (Escopo Híbrido)
+* **Decisão:** Event Sourcing obrigatório exclusivamente para os agregados do **Core Transacional**:
+  1. `core/coleta` (REP-P: batidas, sincronizações, NSR, hashes criptográficos);
+  2. `core/ptrp_tratamento` (PTRP: solicitações de ajuste, aprovações, recusas, atestados médicos);
+  3. `core/banco_horas` (créditos, débitos, compensações de banco de horas e horas extras);
+  4. `core/escalas` (escalas planejadas, plantões, substituições e trocas de turno).
+* **Fora de Escopo (CRUD Relacional Direto):** Entidades cadastrais e de suporte com ciclo de vida estático e sem exigência de histórico temporal ou auditoria forense: `empresas`, `cargos`, `departamentos`, `convites_usuario` e `configuracoes_sistema`.
 
-3. **Temporal Staleness in Mock Data (Dynamic Relative Timestamps):**
-   - *Risk:* Hardcoded historical timestamps make dashboards look abandoned or break bank-of-hours calculation in the current month.
-   - *Resolution:* All demo records use dynamic offsets relative to execution time (`T - N` days). Today's schedule exhibits live punches in progress; the current pay period displays pending and approved adjustments and calculated monthly overtime.
+### 2. Persistência Física do Event Store (Dual-Dialect & OCC)
+* **Decisão:** Tabela canônica unificada `event_store` com suporte bidirecional PostgreSQL 16 (produção) e SQLite (desenvolvimento/testes locais sem dependências externas).
+* **Schema Canônico:**
+  ```sql
+  CREATE TABLE IF NOT EXISTS event_store (
+      id SERIAL PRIMARY KEY, -- INTEGER PRIMARY KEY AUTOINCREMENT no SQLite
+      aggregate_type VARCHAR(64) NOT NULL, -- 'Ponto', 'Ajuste', 'BancoHoras', 'Escala'
+      aggregate_id VARCHAR(64) NOT NULL,   -- ID do agregado (ex: colaborador_id ou marcacao_id)
+      version INTEGER NOT NULL,            -- Versão sequencial estrita do aggregate root
+      event_type VARCHAR(128) NOT NULL,    -- 'PontoRegistrado', 'AjusteAprovado', etc.
+      payload JSON NOT NULL,               -- Dados canônicos do fato
+      metadata JSON NOT NULL,              -- { autor_id, ip, device, correlation_id, timestamp_registro }
+      ocorrido_em TIMESTAMP NOT NULL,      -- Momento factual em que o evento ocorreu
+      registrado_em TIMESTAMP NOT NULL,    -- Momento transacional em que o evento foi gravado
+      CONSTRAINT uq_event_store_aggregate_version UNIQUE (aggregate_type, aggregate_id, version)
+  );
+  CREATE INDEX IF NOT EXISTS idx_event_store_lookup ON event_store(aggregate_type, aggregate_id, version);
+  CREATE INDEX IF NOT EXISTS idx_event_store_ocorrido ON event_store(aggregate_type, aggregate_id, ocorrido_em);
+  ```
+* **Controle de Concorrência Otimista (OCC):** A chave única `(aggregate_type, aggregate_id, version)` impede colisões e gravação de estados concorrentes sem locks de tabela excessivos.
 
-4. **Backend Health Verification Latency vs. Credibility (TRIZ Separation Principle):**
-   - *Conflict:* Executing 132 automated tests live on page load introduces 11 to 15 seconds of latency, while a static mock lacks technical credibility.
-   - *Resolution:* Generate a signed execution telemetry manifest (`backend/tests_manifest.json`) capturing test run timestamp, total execution time, passing count (132/132), and commit reference. Provide an optional live background test trigger for stakeholders who want to inspect assertions running live.
+### 3. Modelo de Leitura & Projeções (CQRS Síncrono Inline)
+* **Decisão:** Consistência Imediata (*Strong Consistency*). A persistência do evento na `event_store` e a atualização das tabelas relacionais de projeção (`marcacoes`, `ajustes`, `espelho_mensal`, `escalas_planejadas`) ocorrem dentro da **mesma transação ACID**.
+* **Benefício:** Elimina a latência de consistência eventual (*Eventual Consistency*), evita o overhead de workers assíncronos ou mensageria externa (como RabbitMQ/Kafka), e garante que qualquer consulta subsequente à gravação (`GET /api/ptrp/espelho`) já reflita o estado projetado atualizado.
 
-5. **Universal Onboarding Architecture:**
-   - *Architecture:* Lightweight native guided tour (~200 lines of CSS/JS, zero external CDN dependencies) featuring targeted spotlights and role-specific tracks:
-     - Track 1: Director of Operations (3 min) — Overtime trends, operational bottlenecks, pending approvals, and backend health status.
-     - Track 2: HR & People Operations (5 min) — Competency closure, PTRP justification workflows, monthly timesheet mirrors.
-     - Track 3: Team Lead / Gestor (3 min) — Day-to-day shift oversight, team punctuality, quick punch approval.
+### 4. Eventos Retroativos & Replay Determinístico (Slice Replay)
+* **Decisão:** Quando um evento com efeito pretérito é registrado (ex: aprovação de atestado médico com data de 3 dias atrás ou inclusão de batida esquecida da semana anterior):
+  1. O evento é gravado no `event_store` com `ocorrido_em = data_fato` e `registrado_em = now()`.
+  2. O motor ativa o **Slice Replay**: carrega todos os eventos do colaborador a partir de `data_fato` até o dia atual.
+  3. O motor de cálculo puro (`CalculationEngine`) recalcula as jornadas do intervalo deterministicamente.
+  4. As projeções do espelho de ponto e do saldo do banco de horas são atualizadas em lote dentro da mesma transação.
 
-## Goals vs. Non-Goals
-
-* **In-Scope Goals:**
-  - Dedicated executable seeder (`backend/seeds/seed_demo_executivo.py`) generating "Vanguarda Logística" with 15 employees, 3 operational shifts (5x2, 6x1, 12x36), and realistic operational data.
-  - Calculation of real records using core domain use cases (`RegistrarMarcacaoUseCase`, `SolicitarAjusteUseCase`, `AprovarAjusteUseCase`).
-  - Signed backend integrity manifest and concise telemetry drawer displaying 132/132 test verification.
-  - Floating Executive Command Bar (`backdrop-blur-md` floating badge) with persona switching and one-click demo reset.
-  - Multi-track guided onboarding tour with spotlights, clean tooltips, and keyboard navigation.
-
-* **Out-of-Scope Non-Goals:**
-  - Displaying raw SHA-256 hashes or cryptographic signature strings on executive screens.
-  - Modifying or loosening core Portaria 671/2021 fiscal validation rules for demo purposes.
-  - Heavy third-party product tour libraries (e.g. Intro.js, Shepherd.js) that inject tracking scripts or bulky CSS.
-
-## Alternatives Weighed
-
-- **Alternative 1: Displaying raw cryptographic hashes to prove backend security:**
-  - *Technical rejection:* Rejected by author. Low-level cryptographic hashes clutter the interface and distract the Director of Operations from business and operational efficiency metrics.
-- **Alternative 2: Static mock data in frontend state / LocalStorage:**
-  - *Technical rejection:* Rejected because the primary objective is to prove the backend is 100% operational and calculating real overtime, fiscal hashes, and database relations. A frontend-only mock invalidates the backend demonstration.
-- **Alternative 3: Running pytest synchronously on every demo page load:**
-  - *Technical rejection:* Rejected due to a 12-second latency spike that interrupts executive flow. Replaced by a pre-computed verified test manifest with an on-demand live run option.
-
-## Key Decisions & Staging for Next Steps
-
-1. Create GitHub Issue `TASK-052` linking this specification to project tracking.
-2. Implement `backend/seeds/seed_demo_executivo.py` using real domain services.
-3. Build the backend test manifest generator and the `/api/demo` endpoint group.
-4. Integrate the Floating Command Bar and lightweight guided tour into the frontend layout.
-5. Validate full roundtrip: pristine reset (`reset_ambiente.py`) -> test suite -> demo hydration -> interactive tour -> clean reset.
+### 5. Governança e Materialização no Repositório
+* **Decisão:** Institucionalização integral através de:
+  1. `docs/CONSTITUICAO.md` e `.specify/memory/constitution.md` (Princípio da Primazia do Evento sobre o Estado);
+  2. `AGENTS.md` (Regra inviolável de desenvolvimento proibindo CRUD direto em tabelas do core transacional);
+  3. `docs/adr/ADR-006-event-sourcing-cqrs-core-transacional.md` (ADR formal arquitetural);
+  4. Documento de Design formal via `/egm-draft`;
+  5. Implementação das classes e contratos base em Python: `backend/core/events.py` (`DomainEvent`, `EventStorePort`, `AggregateRoot`).

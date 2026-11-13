@@ -30,6 +30,8 @@ def reset_ambiente():
         "convites_usuario",
         "configuracoes_sistema",
         "lotes_convite",
+        "event_store",
+        "aggregate_snapshots",
     ]
     tabelas_base = ["rubricas_folha", "usuarios", "colaboradores", "empresas"]
 
@@ -87,6 +89,8 @@ def reset_ambiente():
         "convites_usuario",
         "configuracoes_sistema",
         "lotes_convite",
+        "event_store",
+        "aggregate_snapshots",
     ]
     contagens = {}
     for t in todas_tabelas:
