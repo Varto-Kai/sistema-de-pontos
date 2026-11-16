@@ -99,7 +99,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       title: 'Escalas & Plantões',
       url: '/escalas',
       icon: Calendar,
-      roles: ['colaborador', 'gestor', 'admin'],
+      roles: ['gestor', 'admin'],
     },
     {
       title: 'Colaboradores',

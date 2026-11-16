@@ -10,7 +10,7 @@ export const ROUTE_ROLES: Record<string, UserRole[]> = {
   '/': ['colaborador', 'gestor', 'admin'],
   '/dashboard': ['colaborador', 'gestor', 'admin'],
   '/espelho': ['colaborador', 'gestor', 'admin'],
-  '/escalas': ['colaborador', 'gestor', 'admin'],
+  '/escalas': ['gestor', 'admin'],
   '/colaboradores': ['gestor', 'admin'],
   '/pendencias': ['gestor', 'admin'],
   '/assinaturas': ['gestor', 'admin'],

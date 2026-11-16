@@ -57,6 +57,8 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { apiClient } from '@/core/api/client';
+import { useAuthStore } from '@/core/auth/auth-store';
+import { ColaboradorDashboardView } from '../components/ColaboradorDashboardView';
 
 // Tipagens do backend Kairós
 interface GestorSummaryResponse {
@@ -244,8 +246,13 @@ const fallbackPendingAdjustments: AjusteItem[] = [
 ];
 
 export const DashboardPage: React.FC = () => {
+  const { user } = useAuthStore();
   const queryClient = useQueryClient();
   const [feedback, setFeedback] = React.useState<string | null>(null);
+
+  if (user?.role === 'colaborador') {
+    return <ColaboradorDashboardView user={user} />;
+  }
 
   // Consulta do resumo da gestão
   const { data: summary } = useQuery<GestorSummaryResponse>({
@@ -507,17 +514,17 @@ export const DashboardPage: React.FC = () => {
 
         {/* Aba 2: Evolução de Banco de Horas (Area Chart) */}
         <TabsContent value="banco-horas" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Evolução Mensal de Banco de Horas</CardTitle>
-              <CardDescription>
-                Histórico de créditos de horas extras e débitos de compensação
+          <Card className="max-w-4xl mx-auto border-slate-200/90 dark:border-[#1E2D44]">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-bold">Evolução Mensal de Banco de Horas</CardTitle>
+              <CardDescription className="text-xs">
+                Histórico consolidado de créditos de horas extras e débitos de compensação da equipe
               </CardDescription>
             </CardHeader>
-            <CardContent className="pl-2">
+            <CardContent className="pt-2 pl-2">
               <ChartContainer
                 config={trendChartConfig}
-                className="min-h-[320px] w-full"
+                className="h-[210px] w-full"
               >
                 <AreaChart data={fallbackTrendData}>
                   <defs>

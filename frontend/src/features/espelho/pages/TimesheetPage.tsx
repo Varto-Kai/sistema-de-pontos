@@ -524,7 +524,7 @@ export const TimesheetPage: React.FC = () => {
                               </span>
                             ) : (
                               <span className="text-slate-400 italic">
-                                {d.eh_dia_util ? 'Sem batida (falta)' : 'Folga / DSR'}
+                                {d.eh_dia_util ? 'Sem registro' : 'Folga / DSR'}
                               </span>
                             )}
                           </td>
