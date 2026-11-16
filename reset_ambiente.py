@@ -20,6 +20,11 @@ def reset_ambiente():
     cursor = conn.cursor()
 
     tabelas_transacionais = [
+        "ged_auditoria_envio",
+        "ged_signatarios_read_model",
+        "ged_envelopes_read_model",
+        "ged_templates",
+        "ged_configuracoes_pastas",
         "solicitacoes_ferias",
         "periodos_aquisitivos",
         "processos_admissao",

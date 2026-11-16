@@ -803,6 +803,118 @@ def init_db():
     """)
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_snapshots_latest ON aggregate_snapshots(stream_id, version DESC);")
 
+    # ---------------------------------------------------------
+    # Tabelas GED Completo & Assinaturas Eletrônicas (TASK-100)
+    # ---------------------------------------------------------
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS ged_configuracoes_pastas (
+        id {pk_type},
+        empresa_id INTEGER NOT NULL DEFAULT 1,
+        slug VARCHAR(64) NOT NULL,
+        nome VARCHAR(128) NOT NULL,
+        descricao TEXT,
+        sigilo_nivel VARCHAR(32) NOT NULL DEFAULT 'GERAL',
+        retencao_anos INTEGER NOT NULL DEFAULT 5,
+        criptografar_em_repouso INTEGER NOT NULL DEFAULT 0,
+        criado_em {timestamp_type} NOT NULL,
+        FOREIGN KEY(empresa_id) REFERENCES empresas(id),
+        CONSTRAINT uq_ged_pasta_slug UNIQUE (empresa_id, slug)
+    );
+    """)
+
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS ged_templates (
+        id {pk_type},
+        empresa_id INTEGER NOT NULL DEFAULT 1,
+        slug VARCHAR(64) NOT NULL,
+        titulo VARCHAR(128) NOT NULL,
+        categoria VARCHAR(64) NOT NULL,
+        descricao TEXT,
+        conteudo_html TEXT NOT NULL,
+        variaveis_requeridas {json_type} NOT NULL DEFAULT '[]',
+        ativo INTEGER NOT NULL DEFAULT 1,
+        criado_por_usuario_id INTEGER,
+        criado_em {timestamp_type} NOT NULL,
+        FOREIGN KEY(empresa_id) REFERENCES empresas(id),
+        FOREIGN KEY(criado_por_usuario_id) REFERENCES usuarios(id),
+        CONSTRAINT uq_ged_template_slug UNIQUE (empresa_id, slug)
+    );
+    """)
+
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS ged_envelopes_read_model (
+        id {pk_type},
+        stream_id VARCHAR(128) NOT NULL UNIQUE,
+        empresa_id INTEGER NOT NULL DEFAULT 1,
+        titulo VARCHAR(255) NOT NULL,
+        categoria VARCHAR(64) NOT NULL,
+        status VARCHAR(32) NOT NULL DEFAULT 'CRIADO',
+        documento_original_id INTEGER,
+        documento_assinado_id INTEGER,
+        criado_por_usuario_id INTEGER NOT NULL,
+        prazo_limite {timestamp_type},
+        hash_sha256_original VARCHAR(64),
+        hash_sha256_lacrado VARCHAR(64),
+        codigo_validacao VARCHAR(64) UNIQUE,
+        versao_event_stream INTEGER NOT NULL DEFAULT 1,
+        criado_em {timestamp_type} NOT NULL,
+        concluido_em {timestamp_type},
+        cancelado_em {timestamp_type},
+        motivo_cancelamento TEXT,
+        FOREIGN KEY(empresa_id) REFERENCES empresas(id),
+        FOREIGN KEY(documento_original_id) REFERENCES documentos_prontuario(id),
+        FOREIGN KEY(documento_assinado_id) REFERENCES documentos_prontuario(id),
+        FOREIGN KEY(criado_por_usuario_id) REFERENCES usuarios(id)
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_ged_envelopes_status ON ged_envelopes_read_model(status);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_ged_envelopes_empresa ON ged_envelopes_read_model(empresa_id, criado_em DESC);")
+
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS ged_signatarios_read_model (
+        id {pk_type},
+        envelope_id INTEGER NOT NULL,
+        ordem INTEGER NOT NULL DEFAULT 1,
+        papel VARCHAR(32) NOT NULL DEFAULT 'ASSINANTE_PRINCIPAL',
+        colaborador_id INTEGER,
+        nome VARCHAR(128) NOT NULL,
+        email VARCHAR(128) NOT NULL,
+        cpf VARCHAR(14) NOT NULL,
+        status VARCHAR(32) NOT NULL DEFAULT 'PENDENTE',
+        token_jwt_hash VARCHAR(128),
+        otp_hash VARCHAR(128),
+        otp_expira_em {timestamp_type},
+        otp_tentativas INTEGER NOT NULL DEFAULT 0,
+        otp_ultimo_reenvio {timestamp_type},
+        assinado_em {timestamp_type},
+        recusado_em {timestamp_type},
+        motivo_recusa TEXT,
+        ip_assinatura VARCHAR(64),
+        user_agent_assinatura TEXT,
+        FOREIGN KEY(envelope_id) REFERENCES ged_envelopes_read_model(id) ON DELETE CASCADE,
+        FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id)
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_ged_signatarios_envelope ON ged_signatarios_read_model(envelope_id, ordem);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_ged_signatarios_token ON ged_signatarios_read_model(token_jwt_hash);")
+
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS ged_auditoria_envio (
+        id {pk_type},
+        envelope_id INTEGER NOT NULL,
+        signatario_id INTEGER,
+        canal VARCHAR(32) NOT NULL DEFAULT 'EMAIL',
+        destinatario VARCHAR(128) NOT NULL,
+        mensagem_id VARCHAR(128),
+        sucesso INTEGER NOT NULL DEFAULT 1,
+        resposta_gateway TEXT,
+        enviado_em {timestamp_type} NOT NULL,
+        FOREIGN KEY(envelope_id) REFERENCES ged_envelopes_read_model(id) ON DELETE CASCADE,
+        FOREIGN KEY(signatario_id) REFERENCES ged_signatarios_read_model(id) ON DELETE CASCADE
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_ged_auditoria_envio_envelope ON ged_auditoria_envio(envelope_id);")
+
     # Inserir dados padrão caso o banco esteja vazio (apenas em development/test via backend/seeds/seed_base.py)
     from .seeds.seed_base import seed_dados_base
     seed_dados_base(cursor, is_postgres=IS_POSTGRES)
