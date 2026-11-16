@@ -38,7 +38,7 @@ def listar_pastas(
 def criar_pasta(
     dados: dict,
     request: Request,
-    user: dict = Depends(require_role(["admin"])),
+    user: dict = Depends(require_role(["admin", "gestor"])),
     repo: DocumentosRepositoryPort = Depends(get_documentos_repo),
 ):
     return criar_pasta_dominio(
@@ -53,7 +53,7 @@ def criar_pasta(
 def excluir_pasta(
     pasta_id: int,
     request: Request,
-    user: dict = Depends(require_role(["admin"])),
+    user: dict = Depends(require_role(["admin", "gestor"])),
     repo: DocumentosRepositoryPort = Depends(get_documentos_repo),
 ):
     return excluir_pasta_dominio(
@@ -69,7 +69,7 @@ def editar_ou_mover_documento(
     doc_id: int,
     dados: dict,
     request: Request,
-    user: dict = Depends(require_role(["admin"])),
+    user: dict = Depends(require_role(["admin", "gestor"])),
     repo: DocumentosRepositoryPort = Depends(get_documentos_repo),
 ):
     return mover_ou_editar_documento_dominio(
@@ -87,7 +87,7 @@ def editar_ou_mover_documento(
 def excluir_documento(
     doc_id: int,
     request: Request,
-    user: dict = Depends(require_role(["admin"])),
+    user: dict = Depends(require_role(["admin", "gestor"])),
     repo: DocumentosRepositoryPort = Depends(get_documentos_repo),
 ):
     return excluir_documento_dominio(
@@ -145,7 +145,7 @@ async def upload_documento(
     titulo: str = Form(...),
     visivel_colaborador: bool = Form(True),
     arquivo: UploadFile = File(...),
-    user: dict = Depends(require_role(["admin"])),
+    user: dict = Depends(require_role(["admin", "gestor"])),
     repo: DocumentosRepositoryPort = Depends(get_documentos_repo),
 ):
     content = await arquivo.read()

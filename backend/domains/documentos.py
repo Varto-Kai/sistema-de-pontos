@@ -136,8 +136,8 @@ def upload_documento_prontuario_dominio(
     repo: DocumentosRepositoryPort,
     client_ip: str = "127.0.0.1",
 ) -> dict:
-    if user.get("role") != "admin":
-        raise ForbiddenError("Upload manual no Prontuário Digital restrito ao Administrador / RH.")
+    if user.get("role") not in ("admin", "gestor"):
+        raise ForbiddenError("Upload no Prontuário Digital restrito a Administradores e Gestores.")
 
     cat_norm = (categoria or "").strip().upper()
     categorias_validas = obter_categorias_permitidas(repo)
@@ -201,8 +201,8 @@ def mover_ou_editar_documento_dominio(
     visivel_colaborador: Optional[bool] = None,
     client_ip: str = "127.0.0.1",
 ) -> dict:
-    if user.get("role") != "admin":
-        raise ForbiddenError("Gerenciamento de documentos restrito ao Administrador / RH.")
+    if user.get("role") not in ("admin", "gestor"):
+        raise ForbiddenError("Gerenciamento de documentos restrito a Administradores e Gestores.")
 
     doc = repo.buscar_documento_por_id(doc_id)
     if not doc:
@@ -281,8 +281,8 @@ def criar_pasta_dominio(
     repo: DocumentosRepositoryPort,
     client_ip: str = "127.0.0.1",
 ) -> dict:
-    if user.get("role") != "admin":
-        raise ForbiddenError("Criação de pastas do GED restrita ao Administrador / RH.")
+    if user.get("role") not in ("admin", "gestor"):
+        raise ForbiddenError("Criação de pastas do GED restrita a Administradores e Gestores.")
 
     slug = (dados.get("slug") or "").strip().lower()
     nome = (dados.get("nome") or "").strip()

@@ -54,7 +54,7 @@ interface ColaboradorOpt {
 
 export const ProntuarioDigitalPage: React.FC = () => {
   const user = useAuthStore((s) => s.user);
-  const isAdmin = user?.role === 'admin';
+  const canManage = user?.role === 'admin' || user?.role === 'gestor';
   const queryClient = useQueryClient();
 
   const [pastaAtiva, setPastaAtiva] = useState<string>('TODOS');
@@ -249,7 +249,7 @@ export const ProntuarioDigitalPage: React.FC = () => {
           </div>
         </div>
 
-        {isAdmin && (
+        {canManage && (
           <div className="flex items-center gap-2">
             <button
               onClick={() => setIsNovaPastaOpen(true)}
@@ -346,7 +346,7 @@ export const ProntuarioDigitalPage: React.FC = () => {
                   <span>{p.retencao_anos}a</span>
                 </div>
 
-                {isAdmin && p.total_documentos === 0 && (
+                {canManage && p.total_documentos === 0 && (
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
@@ -428,7 +428,25 @@ export const ProntuarioDigitalPage: React.FC = () => {
               ) : docs.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-slate-500">
-                    Nenhum documento encontrado na pasta selecionada.
+                    <div className="flex flex-col items-center justify-center gap-2">
+                      <Folder className="w-8 h-8 text-slate-400 stroke-[1.5]" />
+                      <p className="font-medium text-slate-600 dark:text-slate-300">Nenhum documento encontrado na pasta selecionada.</p>
+                      {canManage && (
+                        <div className="flex items-center gap-2 mt-2">
+                          <button
+                            onClick={() => {
+                              if (colaboradores.length > 0 && !uploadColabId) setUploadColabId(String(colaboradores[0].id));
+                              if (pastaAtiva !== 'TODOS') setUploadCategoria(pastaAtiva.toLowerCase());
+                              setIsUploadOpen(true);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 font-semibold hover:bg-sky-500/20 transition-colors cursor-pointer"
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            Inserir Documento Nesta Pasta
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ) : (
@@ -491,7 +509,7 @@ export const ProntuarioDigitalPage: React.FC = () => {
                         >
                           <Download className="w-4 h-4" />
                         </button>
-                        {isAdmin && (
+                        {canManage && (
                           <>
                             <button
                               onClick={() => abrirMoverDoc(d)}
