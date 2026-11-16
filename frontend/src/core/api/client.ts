@@ -47,6 +47,29 @@ export async function apiClient<T = any>(
     throw new ApiError(errorMessage, response.status, rawDetail);
   }
 
+  if (response.status === 204) {
+    return {} as T;
+  }
+
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    const text = await response.text();
+    if (text.trim().startsWith('<')) {
+      throw new ApiError(
+        'Resposta inesperada do servidor (HTML recebido em vez de JSON). Verifique se o backend está atualizado e o endpoint existe.',
+        response.status
+      );
+    }
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new ApiError(
+        'Resposta inválida do servidor (formato JSON esperado).',
+        response.status
+      );
+    }
+  }
+
   return response.json();
 }
 

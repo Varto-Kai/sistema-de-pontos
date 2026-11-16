@@ -40,29 +40,17 @@ async def lifespan(app: FastAPI):
             init_conn.commit()
     try:
         provisionar_admin_day_zero(
-            initial_email=os.getenv("INITIAL_ADMIN_EMAIL"),
-            repo=get_identidade_repo(),
-            email_sender=get_email_sender(),
+            initial_email=os.getenv("INITIAL_ADMIN_EMAIL"), repo=get_identidade_repo(), email_sender=get_email_sender()
         )
     except Exception as exc:
         logger.error(f"Erro ao executar provisionamento Day-0 no lifespan: {exc}")
     yield
     engine.dispose()
 
-app = FastAPI(
-    title="Kairós - Sistema de Registro e Gestão de Ponto (Portaria 671 & LGPD RBAC — Clean Architecture)",
-    lifespan=lifespan
-)
+app = FastAPI(title="Kairós - Sistema de Registro e Gestão de Ponto (Portaria 671 & LGPD RBAC — Clean Architecture)", lifespan=lifespan)
 default_origins = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000,http://localhost:3000,http://127.0.0.1:3000"
 allowed_origins = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", default_origins).split(",") if o.strip()]
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=allowed_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.add_middleware(CORSMiddleware, allow_origins=allowed_origins, allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
 from .routers.infraestrutura import setup_security_hardening
 setup_security_hardening(app)
@@ -82,13 +70,12 @@ if os.path.exists(frontend_dist):
 
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):
+        normalized_path = full_path.lstrip("/")
+        if normalized_path.startswith("api/") or normalized_path == "api":
+            return JSONResponse(status_code=404, content={"detail": f"Rota de API não encontrada: /{normalized_path}"})
         abs_file = os.path.abspath(os.path.join(frontend_dist, full_path))
         try:
-            if (
-                full_path
-                and os.path.commonpath([frontend_dist, abs_file]) == frontend_dist
-                and os.path.isfile(abs_file)
-            ):
+            if full_path and os.path.commonpath([frontend_dist, abs_file]) == frontend_dist and os.path.isfile(abs_file):
                 return FileResponse(abs_file)
         except ValueError:
             pass
