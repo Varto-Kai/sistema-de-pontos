@@ -78,3 +78,15 @@ def test_lucas_silva_demo_credentials_auth(client):
     assert data["usuario"]["colaborador_id"] == 4
     assert data["usuario"]["colaborador_nome"] == "Lucas Silva"
 
+
+def test_demo_endpoints_blocked_in_production(client, monkeypatch):
+    """TASK-095: Garante que os endpoints destrutivos de demo sejam bloqueados com 403 em produção."""
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    res_reset = client.post("/api/demo/reset")
+    assert res_reset.status_code == 403
+    assert "desabilitada em ambiente de produção" in res_reset.json()["detail"]
+
+    res_run = client.post("/api/demo/run-tests")
+    assert res_run.status_code == 403
+    assert "desabilitada em ambiente de produção" in res_run.json()["detail"]
+

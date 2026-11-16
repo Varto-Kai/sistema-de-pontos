@@ -60,6 +60,11 @@ async def get_health_manifest():
 @router.post("/reset", response_model=ResetDemoResponse)
 async def reset_demo_scenario():
     """Restaura instantaneamente o cenário corporativo limpo da Vanguarda Logística."""
+    if os.getenv("ENVIRONMENT") == "production":
+        raise HTTPException(
+            status_code=403,
+            detail="Operação desabilitada em ambiente de produção."
+        )
     inicio = time.perf_counter()
     try:
         resultado = executar_seed_demo()
@@ -117,6 +122,11 @@ def _executar_suite_testes_background():
 @router.post("/run-tests")
 async def trigger_tests_execution(background_tasks: BackgroundTasks):
     """Dispara a reexecução da suíte completa de testes automatizados em background."""
+    if os.getenv("ENVIRONMENT") == "production":
+        raise HTTPException(
+            status_code=403,
+            detail="Operação desabilitada em ambiente de produção."
+        )
     background_tasks.add_task(_executar_suite_testes_background)
     return {
         "status": "queued",
