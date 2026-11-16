@@ -888,46 +888,75 @@ class SqlCltRepository:
             if should_close:
                 conn.close()
 
-    def listar_marcacoes_periodo(self, colaborador_id: int, mes_ano: str) -> List[dict]:
+    def listar_marcacoes_periodo(
+        self,
+        colaborador_id: int,
+        mes_ano: Optional[str] = None,
+        data_inicio: Optional[str] = None,
+        data_fim: Optional[str] = None,
+    ) -> List[dict]:
         conn = get_connection()
         try:
             c = conn.cursor()
-            c.execute("""
-            SELECT * FROM marcacoes 
-            WHERE colaborador_id = ? AND data_hora_marcacao LIKE ?
-            ORDER BY data_hora_marcacao ASC
-            """, (colaborador_id, f"{mes_ano}%"))
+            if data_inicio and data_fim:
+                dt_fim_obj = datetime.strptime(data_fim, "%Y-%m-%d").date() + timedelta(days=1)
+                dt_fim_limite = f"{dt_fim_obj.strftime('%Y-%m-%d')} 12:00:00"
+                c.execute("""
+                SELECT * FROM marcacoes 
+                WHERE colaborador_id = ? AND data_hora_marcacao >= ? AND data_hora_marcacao <= ?
+                ORDER BY data_hora_marcacao ASC
+                """, (colaborador_id, f"{data_inicio} 00:00:00", dt_fim_limite))
+            else:
+                c.execute("""
+                SELECT * FROM marcacoes 
+                WHERE colaborador_id = ? AND data_hora_marcacao LIKE ?
+                ORDER BY data_hora_marcacao ASC
+                """, (colaborador_id, f"{mes_ano}%"))
             return [dict(r) for r in c.fetchall()]
         finally:
             conn.close()
 
-    def listar_ajustes_periodo(self, colaborador_id: int, mes_ano: str) -> List[dict]:
+    def listar_ajustes_periodo(
+        self,
+        colaborador_id: int,
+        mes_ano: Optional[str] = None,
+        data_inicio: Optional[str] = None,
+        data_fim: Optional[str] = None,
+    ) -> List[dict]:
         from datetime import datetime, timedelta
         import calendar
         conn = get_connection()
         try:
             c = conn.cursor()
-            c.execute("""
-            SELECT * FROM ajustes 
-            WHERE colaborador_id = ? AND data_ajuste LIKE ?
-            """, (colaborador_id, f"{mes_ano}%"))
+            if data_inicio and data_fim:
+                inicio_periodo = data_inicio
+                fim_periodo = data_fim
+                c.execute("""
+                SELECT * FROM ajustes 
+                WHERE colaborador_id = ? AND data_ajuste >= ? AND data_ajuste <= ?
+                """, (colaborador_id, inicio_periodo, fim_periodo))
+            else:
+                ano, mes = [int(x) for x in (mes_ano or "").split("-")]
+                ultimo_dia = calendar.monthrange(ano, mes)[1]
+                inicio_periodo = f"{mes_ano}-01"
+                fim_periodo = f"{mes_ano}-{ultimo_dia:02d}"
+                c.execute("""
+                SELECT * FROM ajustes 
+                WHERE colaborador_id = ? AND data_ajuste LIKE ?
+                """, (colaborador_id, f"{mes_ano}%"))
             rows = [dict(r) for r in c.fetchall()]
 
             # Expande atestados multi-dia (`detalhes_atestado`) para cobrir todos os dias dentro da competência
             try:
-                ano, mes = [int(x) for x in mes_ano.split("-")]
-                ultimo_dia = calendar.monthrange(ano, mes)[1]
-                inicio_mes = f"{mes_ano}-01"
-                fim_mes = f"{mes_ano}-{ultimo_dia:02d}"
                 c.execute("""
                 SELECT a.*, d.data_inicio, d.data_fim, d.horas_abono
                 FROM ajustes a
                 JOIN detalhes_atestado d ON d.ajuste_id = a.id
                 WHERE a.colaborador_id = ? AND d.data_inicio <= ? AND d.data_fim >= ?
-                """, (colaborador_id, fim_mes, inicio_mes))
+                """, (colaborador_id, fim_periodo, inicio_periodo))
                 existentes = {(r.get("id"), r.get("data_ajuste")) for r in rows}
-                dt_inicio_mes = datetime.strptime(inicio_mes, "%Y-%m-%d").date()
-                dt_fim_mes = datetime.strptime(fim_mes, "%Y-%m-%d").date()
+                dt_inicio_mes = datetime.strptime(inicio_periodo, "%Y-%m-%d").date()
+                dt_fim_mes = datetime.strptime(fim_periodo, "%Y-%m-%d").date()
                 for at in c.fetchall():
                     at_dict = dict(at)
                     di = max(datetime.strptime(at_dict["data_inicio"], "%Y-%m-%d").date(), dt_inicio_mes)
@@ -980,15 +1009,26 @@ class SqlCltRepository:
         finally:
             conn.close()
 
-    def listar_datas_afastamento_periodo(self, colaborador_id: int, mes_ano: str) -> dict:
+    def listar_datas_afastamento_periodo(
+        self,
+        colaborador_id: int,
+        mes_ano: Optional[str] = None,
+        data_inicio: Optional[str] = None,
+        data_fim: Optional[str] = None,
+    ) -> dict:
         conn = get_connection()
         try:
-            ano, mes = [int(x) for x in mes_ano.split("-")]
-            ultimo_dia = calendar.monthrange(ano, mes)[1]
-            inicio_mes = f"{mes_ano}-01"
-            fim_mes = f"{mes_ano}-{ultimo_dia:02d}"
-            dt_inicio_mes = datetime.strptime(inicio_mes, "%Y-%m-%d").date()
-            dt_fim_mes = datetime.strptime(fim_mes, "%Y-%m-%d").date()
+            if data_inicio and data_fim:
+                inicio_periodo = data_inicio
+                fim_periodo = data_fim
+            else:
+                ano, mes = [int(x) for x in (mes_ano or "").split("-")]
+                ultimo_dia = calendar.monthrange(ano, mes)[1]
+                inicio_periodo = f"{mes_ano}-01"
+                fim_periodo = f"{mes_ano}-{ultimo_dia:02d}"
+
+            dt_inicio_mes = datetime.strptime(inicio_periodo, "%Y-%m-%d").date()
+            dt_fim_mes = datetime.strptime(fim_periodo, "%Y-%m-%d").date()
 
             datas_map: dict = {}
             c = conn.cursor()
@@ -1013,7 +1053,7 @@ class SqlCltRepository:
                 ),
             ]
             for tipo, sql in queries:
-                c.execute(sql, (colaborador_id, fim_mes, inicio_mes))
+                c.execute(sql, (colaborador_id, fim_periodo, inicio_periodo))
                 for row in c.fetchall():
                     r = dict(row)
                     di = max(datetime.strptime(str(r["data_inicio"])[:10], "%Y-%m-%d").date(), dt_inicio_mes)

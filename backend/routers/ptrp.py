@@ -1,8 +1,9 @@
 from typing import Optional
-from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile, status
 from ..core.events import EventStorePort
-from ..core.ports import AtestadosRepositoryPort, PtrpRepositoryPort, CltRepositoryPort
-from ..domains.clt import apurar_tratamento_mensal
+from ..core.ports import AtestadosRepositoryPort, PtrpRepositoryPort, CltRepositoryPort, FiscalRepositoryPort
+from ..domains.clt import apurar_tratamento_mensal, apurar_tratamento_periodo
+from ..domains.extrato_espelho import gerar_extrato_pdf, gerar_extrato_xlsx, gerar_extrato_csv
 from ..domains.atestados import (
     DecidirAtestadoRequest,
     decidir_atestado_dominio,
@@ -34,6 +35,7 @@ from .dependencies import (
     require_role,
     get_ptrp_repo,
     get_clt_repo,
+    get_fiscal_repo,
     extract_client_ip,
 )
 
@@ -53,6 +55,93 @@ def get_tratamento_mes(
         user=user,
         repo=repo
     )
+
+
+@router.get("/api/tratamento/{colaborador_id}")
+def get_tratamento_periodo(
+    colaborador_id: int,
+    mes_ano: Optional[str] = None,
+    data_inicio: Optional[str] = None,
+    data_fim: Optional[str] = None,
+    user: dict = Depends(get_current_user),
+    repo: CltRepositoryPort = Depends(get_clt_repo)
+):
+    return apurar_tratamento_periodo(
+        colaborador_id=colaborador_id,
+        user=user,
+        repo=repo,
+        mes_ano=mes_ano,
+        data_inicio=data_inicio,
+        data_fim=data_fim
+    )
+
+
+@router.get("/api/espelho/extrato")
+@router.get("/api/espelho/extrato/download")
+def download_extrato_espelho(
+    colaborador_id: Optional[int] = None,
+    mes_ano: Optional[str] = None,
+    data_inicio: Optional[str] = None,
+    data_fim: Optional[str] = None,
+    formato: str = Query("pdf", pattern="^(pdf|xlsx|csv)$"),
+    user: dict = Depends(get_current_user),
+    clt_repo: CltRepositoryPort = Depends(get_clt_repo),
+    fiscal_repo: FiscalRepositoryPort = Depends(get_fiscal_repo)
+):
+    target_id = colaborador_id or user.get("colaborador_id")
+    if not target_id:
+        target_id = 1
+
+    dados = apurar_tratamento_periodo(
+        colaborador_id=target_id,
+        user=user,
+        repo=clt_repo,
+        mes_ano=mes_ano,
+        data_inicio=data_inicio,
+        data_fim=data_fim
+    )
+
+    colab = clt_repo.buscar_colaborador_por_id(target_id)
+    empresa_id = colab.get("empresa_id") or 1 if colab else 1
+    empresa = fiscal_repo.buscar_empresa_por_id(empresa_id) or {
+        "razao_social": "EMPRESA CONTRATANTE LTDA",
+        "cnpj": "00.000.000/0001-00",
+        "local_trabalho": "Sede Principal"
+    }
+
+    periodo_str = (
+        f"{data_inicio}_a_{data_fim}"
+        if data_inicio and data_fim
+        else (mes_ano or "periodo")
+    )
+    matricula = dados.get("colaborador", {}).get("matricula", f"ID-{target_id}")
+    formato_clean = formato.lower()
+
+    if formato_clean == "pdf":
+        pdf_bytes = gerar_extrato_pdf(dados, empresa)
+        filename = f"extrato_espelho_{matricula}_{periodo_str}.pdf"
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+        )
+    elif formato_clean == "xlsx":
+        xlsx_bytes = gerar_extrato_xlsx(dados, empresa)
+        filename = f"extrato_espelho_{matricula}_{periodo_str}.xlsx"
+        return Response(
+            content=xlsx_bytes,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+        )
+    elif formato_clean == "csv":
+        csv_str = gerar_extrato_csv(dados, empresa)
+        filename = f"extrato_espelho_{matricula}_{periodo_str}.csv"
+        return Response(
+            content=csv_str.encode("utf-8-sig"),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+        )
+
 
 
 @router.post("/api/ajustes")

@@ -5,8 +5,9 @@ Domínio 2 — Motor Trabalhista CLT & Apuração Mensal (Camada Use Cases & Ent
 Depende exclusivamente de `CltRepositoryPort`, `CalculationEngine` e `SecurityEngine`.
 """
 from datetime import date, timedelta, datetime
+from typing import Optional
 
-from ..core.exceptions import ForbiddenError, ResourceNotFoundError
+from ..core.exceptions import ForbiddenError, ResourceNotFoundError, BusinessRuleError
 from ..core.ports import CltRepositoryPort
 from ..calculation_engine import CalculationEngine
 from ..security import SecurityEngine
@@ -36,6 +37,28 @@ def apurar_tratamento_mensal(
     """
     Orquestra a apuração mensal de jornada de um colaborador delegando integralmente
     as regras matemáticas/trabalhistas ao `CalculationEngine.apurar_periodo`.
+    Mantido para retrocompatibilidade com chamadas baseadas em `mes_ano`.
+    """
+    return apurar_tratamento_periodo(
+        colaborador_id=colaborador_id,
+        user=user,
+        repo=repo,
+        mes_ano=mes_ano
+    )
+
+
+def apurar_tratamento_periodo(
+    colaborador_id: int,
+    user: dict,
+    repo: CltRepositoryPort,
+    mes_ano: Optional[str] = None,
+    data_inicio: Optional[str] = None,
+    data_fim: Optional[str] = None,
+) -> dict:
+    """
+    Apura a jornada do colaborador em um período flexível (intervalo data_inicio a data_fim
+    ou competência mes_ano). Aplica regras de controle de acesso (RBAC), consolidação
+    via CalculationEngine e sanitização LGPD.
     """
     if user["role"] == "colaborador" and user.get("colaborador_id") != colaborador_id:
         raise ForbiddenError("Acesso negado: Você só pode visualizar o seu próprio espelho de ponto.")
@@ -51,19 +74,44 @@ def apurar_tratamento_mensal(
     ):
         raise ForbiddenError("Acesso negado: Este colaborador não pertence à sua equipe.")
 
-    ano, mes = map(int, mes_ano.split("-"))
-    hoje = date.today()
-    if hoje.year == ano and hoje.month == mes:
-        ultimo_dia = hoje.day
-    else:
-        if mes == 12:
-            ultimo_dia = (date(ano + 1, 1, 1) - timedelta(days=1)).day
-        else:
-            ultimo_dia = (date(ano, mes + 1, 1) - timedelta(days=1)).day
+    if data_inicio and data_fim:
+        try:
+            d_ini_obj = datetime.strptime(data_inicio, "%Y-%m-%d").date()
+            d_fim_obj = datetime.strptime(data_fim, "%Y-%m-%d").date()
+        except ValueError:
+            raise BusinessRuleError("Formato de data inválido. Utilize o formato AAAA-MM-DD.")
 
-    marcacoes = repo.listar_marcacoes_periodo(colaborador_id=colaborador_id, mes_ano=mes_ano)
-    ajustes = repo.listar_ajustes_periodo(colaborador_id=colaborador_id, mes_ano=mes_ano)
-    afastamentos_datas = repo.listar_datas_afastamento_periodo(colaborador_id=colaborador_id, mes_ano=mes_ano)
+        if d_ini_obj > d_fim_obj:
+            raise BusinessRuleError("A data inicial não pode ser superior à data final.")
+
+        dt_inicio_periodo = data_inicio
+        dt_fim_periodo = data_fim
+        if not mes_ano:
+            mes_ano = data_inicio[:7] if data_inicio[:7] == data_fim[:7] else f"{data_inicio[:7]}_{data_fim[:7]}"
+
+        marcacoes = repo.listar_marcacoes_periodo(colaborador_id=colaborador_id, data_inicio=data_inicio, data_fim=data_fim)
+        ajustes = repo.listar_ajustes_periodo(colaborador_id=colaborador_id, data_inicio=data_inicio, data_fim=data_fim)
+        afastamentos_datas = repo.listar_datas_afastamento_periodo(colaborador_id=colaborador_id, data_inicio=data_inicio, data_fim=data_fim)
+    else:
+        if not mes_ano:
+            hoje = date.today()
+            mes_ano = f"{hoje.year:04d}-{hoje.month:02d}"
+
+        ano, mes = map(int, mes_ano.split("-"))
+        hoje = date.today()
+        if hoje.year == ano and hoje.month == mes:
+            ultimo_dia = hoje.day
+        else:
+            if mes == 12:
+                ultimo_dia = (date(ano + 1, 1, 1) - timedelta(days=1)).day
+            else:
+                ultimo_dia = (date(ano, mes + 1, 1) - timedelta(days=1)).day
+
+        dt_inicio_periodo = f"{ano:04d}-{mes:02d}-01"
+        dt_fim_periodo = f"{ano:04d}-{mes:02d}-{ultimo_dia:02d}"
+        marcacoes = repo.listar_marcacoes_periodo(colaborador_id=colaborador_id, mes_ano=mes_ano)
+        ajustes = repo.listar_ajustes_periodo(colaborador_id=colaborador_id, mes_ano=mes_ano)
+        afastamentos_datas = repo.listar_datas_afastamento_periodo(colaborador_id=colaborador_id, mes_ano=mes_ano)
 
     # Sanitização LGPD de Ajustes médicos (sigilo de CID para gestores)
     if user["role"] == "gestor" and colaborador_id != user.get("colaborador_id"):
@@ -72,12 +120,10 @@ def apurar_tratamento_mensal(
                 aj["motivo_legal"] = "Sigilo Médico / Atestado Homologado (LGPD Art. 11)"
                 aj["anexo_nome"] = "[Documento Médico Restrito]"
 
-    dt_inicio_mes = f"{ano:04d}-{mes:02d}-01"
-    dt_fim_mes = f"{ano:04d}-{mes:02d}-{ultimo_dia:02d}"
     dias_apurados = CalculationEngine.apurar_periodo(
         colaborador=dict(colab),
-        data_inicio=dt_inicio_mes,
-        data_fim=dt_fim_mes,
+        data_inicio=dt_inicio_periodo,
+        data_fim=dt_fim_periodo,
         marcacoes=marcacoes,
         ajustes=ajustes
     )
@@ -135,7 +181,8 @@ def apurar_tratamento_mensal(
             "adicional_noturno_formatado": CalculationEngine.formatar_minutos_para_hhmm(apurado["adicional_noturno_minutos"]),
         })
 
-    espelho_row = repo.buscar_espelho_mensal(colaborador_id=colaborador_id, mes_ano=mes_ano)
+    comp_mes_ano = mes_ano if (mes_ano and "_" not in mes_ano) else dt_fim_periodo[:7]
+    espelho_row = repo.buscar_espelho_mensal(colaborador_id=colaborador_id, mes_ano=comp_mes_ano)
     assinado = bool(espelho_row["assinado_colaborador"]) if espelho_row else False
     dt_assinatura = espelho_row.get("data_assinatura") if espelho_row else None
     versao_espelho = espelho_row.get("versao", 1) if espelho_row else 1
@@ -159,6 +206,11 @@ def apurar_tratamento_mensal(
     return {
         "colaborador": colab_dict,
         "mes_ano": mes_ano,
+        "periodo": {
+            "data_inicio": dt_inicio_periodo,
+            "data_fim": dt_fim_periodo,
+            "mes_ano": mes_ano,
+        },
         "versao": versao_espelho,
         "assinado": assinado,
         "data_assinatura": dt_assinatura,

@@ -221,10 +221,28 @@ class RepPRepositoryPort(Protocol):
 @runtime_checkable
 class CltRepositoryPort(Protocol):
     def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]: ...
-    def listar_marcacoes_periodo(self, colaborador_id: int, mes_ano: str) -> List[dict]: ...
-    def listar_ajustes_periodo(self, colaborador_id: int, mes_ano: str) -> List[dict]: ...
+    def listar_marcacoes_periodo(
+        self,
+        colaborador_id: int,
+        mes_ano: Optional[str] = None,
+        data_inicio: Optional[str] = None,
+        data_fim: Optional[str] = None,
+    ) -> List[dict]: ...
+    def listar_ajustes_periodo(
+        self,
+        colaborador_id: int,
+        mes_ano: Optional[str] = None,
+        data_inicio: Optional[str] = None,
+        data_fim: Optional[str] = None,
+    ) -> List[dict]: ...
     def buscar_espelho_mensal(self, colaborador_id: int, mes_ano: str) -> Optional[dict]: ...
-    def listar_datas_afastamento_periodo(self, colaborador_id: int, mes_ano: str) -> dict: ...
+    def listar_datas_afastamento_periodo(
+        self,
+        colaborador_id: int,
+        mes_ano: Optional[str] = None,
+        data_inicio: Optional[str] = None,
+        data_fim: Optional[str] = None,
+    ) -> dict: ...
 
 
 @runtime_checkable

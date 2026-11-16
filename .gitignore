@@ -46,3 +46,7 @@ $RECYCLE.BIN/
 *report.md
 melhorias.txt
 
+# Storage local de arquivos
+storage/
+
+

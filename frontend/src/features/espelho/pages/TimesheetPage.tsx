@@ -6,9 +6,12 @@ import {
   ShieldCheck,
   AlertCircle,
   Calendar,
+  CalendarDays,
   User,
   Clock,
   FileCheck,
+  FileText,
+  FileSpreadsheet,
   Stethoscope,
   Plus,
   FileSignature,
@@ -17,6 +20,9 @@ import {
   History,
   Palmtree,
   X,
+  Download,
+  ChevronDown,
+  Printer,
 } from 'lucide-react';
 import { useAuthStore } from '@/core/auth/auth-store';
 import { apiClient, downloadBlob } from '@/core/api/client';
@@ -113,7 +119,12 @@ export const TimesheetPage: React.FC = () => {
   const user = useAuthStore((s) => s.user);
   const isColaborador = user?.role === 'colaborador';
 
+  const [tipoFiltro, setTipoFiltro] = useState<'mes' | 'periodo'>('mes');
   const [mesAno, setMesAno] = useState('2026-11');
+  const [dataInicio, setDataInicio] = useState('2026-11-01');
+  const [dataFim, setDataFim] = useState('2026-11-30');
+  const [isExportDropdownOpen, setIsExportDropdownOpen] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
   const [selectedColabId, setSelectedColabId] = useState<number | null>(user?.colaborador_id ?? null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -126,6 +137,7 @@ export const TimesheetPage: React.FC = () => {
   const [feriasAbono, setFeriasAbono] = useState(false);
 
   const activeColabId = isColaborador ? (user?.colaborador_id ?? 1) : (selectedColabId ?? user?.colaborador_id ?? 1);
+  const effectiveMesAno = tipoFiltro === 'periodo' ? dataInicio.slice(0, 7) : mesAno;
 
   const assinarMutation = useMutation({
     mutationFn: () =>
@@ -133,14 +145,15 @@ export const TimesheetPage: React.FC = () => {
         method: 'POST',
         body: JSON.stringify({
           colaborador_id: activeColabId,
-          mes_ano: mesAno,
+          mes_ano: effectiveMesAno,
         }),
       }),
     onSuccess: (res) => {
       setErrorMsg(null);
       setFeedbackMsg(res.mensagem || 'Espelho assinado eletronicamente.');
-      queryClient.invalidateQueries({ queryKey: ['tratamento-mes', activeColabId, mesAno] });
-      queryClient.invalidateQueries({ queryKey: ['painel-assinaturas', mesAno] });
+      queryClient.invalidateQueries({ queryKey: ['tratamento-periodo'] });
+      queryClient.invalidateQueries({ queryKey: ['tratamento-mes'] });
+      queryClient.invalidateQueries({ queryKey: ['painel-assinaturas'] });
     },
     onError: (err: Error) => {
       setErrorMsg(err.message);
@@ -153,7 +166,7 @@ export const TimesheetPage: React.FC = () => {
         method: 'POST',
         body: JSON.stringify({
           colaborador_id: activeColabId,
-          mes_ano: mesAno,
+          mes_ano: effectiveMesAno,
           motivo_contestacao: motivo,
         }),
       }),
@@ -162,8 +175,9 @@ export const TimesheetPage: React.FC = () => {
       setMotivoContestacao('');
       setIsContestarModalOpen(false);
       setFeedbackMsg(res.mensagem || 'Contestação registrada.');
-      queryClient.invalidateQueries({ queryKey: ['tratamento-mes', activeColabId, mesAno] });
-      queryClient.invalidateQueries({ queryKey: ['painel-assinaturas', mesAno] });
+      queryClient.invalidateQueries({ queryKey: ['tratamento-periodo'] });
+      queryClient.invalidateQueries({ queryKey: ['tratamento-mes'] });
+      queryClient.invalidateQueries({ queryKey: ['painel-assinaturas'] });
     },
     onError: (err: Error) => {
       setErrorMsg(err.message);
@@ -177,12 +191,52 @@ export const TimesheetPage: React.FC = () => {
     enabled: !isColaborador,
   });
 
-  // Apuração mensal do espelho de ponto via motor CLT
+  // Apuração do espelho de ponto via motor CLT (por mês ou por período customizado)
+  const queryParams = tipoFiltro === 'periodo'
+    ? `?data_inicio=${dataInicio}&data_fim=${dataFim}`
+    : `?mes_ano=${mesAno}`;
+
   const { data: tratamento, isLoading, error } = useQuery<TratamentoResponse>({
-    queryKey: ['tratamento-mes', activeColabId, mesAno],
-    queryFn: () => apiClient(`/api/tratamento/${activeColabId}/${mesAno}`),
+    queryKey: ['tratamento-periodo', activeColabId, tipoFiltro, mesAno, dataInicio, dataFim],
+    queryFn: () => apiClient(`/api/tratamento/${activeColabId}${queryParams}`),
     enabled: !!activeColabId,
   });
+
+  const handleDownload = async (formato: 'pdf' | 'xlsx' | 'csv') => {
+    try {
+      setIsDownloading(true);
+      setErrorMsg(null);
+      setIsExportDropdownOpen(false);
+
+      const params = new URLSearchParams();
+      params.set('colaborador_id', String(activeColabId));
+      params.set('formato', formato);
+
+      if (tipoFiltro === 'periodo') {
+        params.set('data_inicio', dataInicio);
+        params.set('data_fim', dataFim);
+      } else {
+        params.set('mes_ano', mesAno);
+      }
+
+      const matricula = tratamento?.colaborador?.matricula || `ID-${activeColabId}`;
+      const periodoSlug = tipoFiltro === 'periodo' ? `${dataInicio}_a_${dataFim}` : mesAno;
+      const filename = `extrato_espelho_${matricula}_${periodoSlug}.${formato}`;
+
+      await downloadBlob(`/api/espelho/extrato?${params.toString()}`, filename);
+      setFeedbackMsg(`Extrato completo (${formato.toUpperCase()}) baixado com sucesso!`);
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Falha ao baixar extrato do espelho.');
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
+  const aplicarPreset = (inicio: string, fim: string) => {
+    setDataInicio(inicio);
+    setDataFim(fim);
+  };
+
 
   const { data: meusAtestados = [] } = useQuery<AtestadoItem[]>({
     queryKey: ['meus-atestados'],
@@ -268,25 +322,13 @@ export const TimesheetPage: React.FC = () => {
           </p>
         </div>
 
-        {/* Controles de Filtro (Mês e Colaborador para Líderes) */}
+        {/* Controles de Ação e Exportação */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 text-xs">
-            <Calendar className="w-3.5 h-3.5 text-slate-400" />
-            <select
-              value={mesAno}
-              onChange={(e) => setMesAno(e.target.value)}
-              className="bg-transparent font-medium text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
-            >
-              <option value="2026-11">Novembro / 2026</option>
-              <option value="2026-10">Outubro / 2026</option>
-              <option value="2026-09">Setembro / 2026</option>
-            </select>
-          </div>
-
           {!isColaborador && colaboradores && colaboradores.length > 0 && (
             <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 text-xs">
               <User className="w-3.5 h-3.5 text-slate-400" />
               <select
+                id="select-colaborador-lider"
                 value={activeColabId}
                 onChange={(e) => setSelectedColabId(Number(e.target.value))}
                 className="bg-transparent font-medium text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer max-w-[180px] truncate"
@@ -306,6 +348,81 @@ export const TimesheetPage: React.FC = () => {
             </Badge>
           )}
 
+          {/* Botão de Download do Extrato Completo do Espelho */}
+          <div className="relative">
+            <button
+              type="button"
+              id="btn-baixar-extrato"
+              onClick={() => setIsExportDropdownOpen((prev) => !prev)}
+              disabled={isDownloading || isLoading}
+              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition disabled:opacity-50"
+            >
+              <Download className={`w-3.5 h-3.5 ${isDownloading ? 'animate-bounce' : ''}`} />
+              <span>{isDownloading ? 'Baixando...' : 'Baixar Extrato'}</span>
+              <ChevronDown className="w-3 h-3 ml-0.5 opacity-70" />
+            </button>
+
+            {isExportDropdownOpen && (
+              <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-[#1E2D44] shadow-xl p-2 z-50 space-y-1">
+                <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                  Extrato do Espelho Completo
+                </div>
+                <button
+                  type="button"
+                  id="btn-export-pdf"
+                  onClick={() => handleDownload('pdf')}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition text-left cursor-pointer"
+                >
+                  <FileText className="w-4 h-4 text-sky-500 shrink-0" />
+                  <div>
+                    <div className="font-bold">Extrato Oficial em PDF</div>
+                    <div className="text-[10px] text-slate-400">Espelho completo com cadeia SHA-256</div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  id="btn-export-xlsx"
+                  onClick={() => handleDownload('xlsx')}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition text-left cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <div>
+                    <div className="font-bold">Planilha Excel (XLSX)</div>
+                    <div className="text-[10px] text-slate-400">Dados diários e resumo apurado</div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  id="btn-export-csv"
+                  onClick={() => handleDownload('csv')}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition text-left cursor-pointer"
+                >
+                  <FileCheck className="w-4 h-4 text-indigo-500 shrink-0" />
+                  <div>
+                    <div className="font-bold">Arquivo CSV Estruturado</div>
+                    <div className="text-[10px] text-slate-400">Delimitado por ponto e vírgula</div>
+                  </div>
+                </button>
+                <div className="border-t border-slate-100 dark:border-slate-800 my-1" />
+                <button
+                  type="button"
+                  id="btn-imprimir-espelho"
+                  onClick={() => {
+                    setIsExportDropdownOpen(false);
+                    window.print();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition text-left cursor-pointer"
+                >
+                  <Printer className="w-4 h-4 text-slate-500 shrink-0" />
+                  <div>
+                    <div className="font-bold">Imprimir Espelho de Ponto</div>
+                    <div className="text-[10px] text-slate-400">Impressão direta do navegador</div>
+                  </div>
+                </button>
+              </div>
+            )}
+          </div>
+
           {user?.colaborador_id && (
             <button
               type="button"
@@ -319,6 +436,119 @@ export const TimesheetPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Barra de Filtro de Período Flexível (Mês ou Intervalo Customizado) */}
+      <Card className="p-3.5 rounded-2xl border-slate-200/80 dark:border-slate-800 bg-white/70 dark:bg-[#0D1524]/70 backdrop-blur-sm">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex items-center bg-slate-100 dark:bg-slate-900 p-0.5 rounded-xl border border-slate-200 dark:border-slate-800 text-xs">
+              <button
+                type="button"
+                id="btn-filtro-mes"
+                onClick={() => setTipoFiltro('mes')}
+                className={`px-3 py-1 rounded-lg font-bold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                  tipoFiltro === 'mes'
+                    ? 'bg-white dark:bg-slate-800 text-[#0284C7] dark:text-[#38BDF8] shadow-xs'
+                    : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                }`}
+              >
+                <Calendar className="w-3.5 h-3.5" />
+                <span>Por Mês</span>
+              </button>
+              <button
+                type="button"
+                id="btn-filtro-periodo"
+                onClick={() => setTipoFiltro('periodo')}
+                className={`px-3 py-1 rounded-lg font-bold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                  tipoFiltro === 'periodo'
+                    ? 'bg-white dark:bg-slate-800 text-[#0284C7] dark:text-[#38BDF8] shadow-xs'
+                    : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                }`}
+              >
+                <CalendarDays className="w-3.5 h-3.5" />
+                <span>Período Personalizado</span>
+              </button>
+            </div>
+
+            {tipoFiltro === 'mes' ? (
+              <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 text-xs">
+                <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                <select
+                  id="select-mes-ano"
+                  value={mesAno}
+                  onChange={(e) => setMesAno(e.target.value)}
+                  className="bg-transparent font-medium text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
+                >
+                  <option value="2026-11">Novembro / 2026</option>
+                  <option value="2026-10">Outubro / 2026</option>
+                  <option value="2026-09">Setembro / 2026</option>
+                  <option value="2026-08">Agosto / 2026</option>
+                  <option value="2026-07">Julho / 2026</option>
+                </select>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1 text-xs">
+                  <span className="text-[11px] font-mono text-slate-400">De:</span>
+                  <input
+                    type="date"
+                    id="input-data-inicio"
+                    value={dataInicio}
+                    onChange={(e) => setDataInicio(e.target.value)}
+                    className="bg-transparent font-mono text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer text-xs"
+                  />
+                </div>
+                <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1 text-xs">
+                  <span className="text-[11px] font-mono text-slate-400">Até:</span>
+                  <input
+                    type="date"
+                    id="input-data-fim"
+                    value={dataFim}
+                    onChange={(e) => setDataFim(e.target.value)}
+                    className="bg-transparent font-mono text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer text-xs"
+                  />
+                </div>
+
+                <div className="hidden lg:flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => aplicarPreset('2026-11-01', '2026-11-30')}
+                    className="px-2 py-1 rounded-lg text-[10px] font-mono font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition cursor-pointer"
+                  >
+                    Mês Atual
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => aplicarPreset('2026-10-01', '2026-10-31')}
+                    className="px-2 py-1 rounded-lg text-[10px] font-mono font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition cursor-pointer"
+                  >
+                    Mês Anterior
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => aplicarPreset('2026-10-16', '2026-11-15')}
+                    className="px-2 py-1 rounded-lg text-[10px] font-mono font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition cursor-pointer"
+                  >
+                    Ciclo 16-15
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="text-xs font-mono text-slate-500 dark:text-slate-400 flex items-center gap-2">
+            <span>Período:</span>
+            <span className="font-bold text-slate-800 dark:text-slate-200">
+              {tipoFiltro === 'periodo' ? `${formatDataBr(dataInicio)} a ${formatDataBr(dataFim)}` : mesAno}
+            </span>
+            {tratamento?.dias && (
+              <Badge variant="outline" className="text-[10px]">
+                {tratamento.dias.length} dias apurados
+              </Badge>
+            )}
+          </div>
+        </div>
+      </Card>
 
       {/* Navegação de Abas */}
       <div className="flex flex-wrap gap-2 border-b border-slate-200 dark:border-[#1E2D44] pb-2">
@@ -467,7 +697,7 @@ export const TimesheetPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Clock className="w-4 h-4 text-sky-600 dark:text-sky-400" />
                 <h3 className="font-semibold text-slate-800 dark:text-slate-200 text-sm">
-                  Detalhamento de Apuração Diária ({mesAno})
+                  Detalhamento de Apuração Diária ({tipoFiltro === 'periodo' ? `${formatDataBr(dataInicio)} a ${formatDataBr(dataFim)}` : mesAno})
                 </h3>
               </div>
               <Badge variant="secondary">Escala: {tratamento.colaborador.escala_tipo}</Badge>
