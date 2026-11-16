@@ -56,6 +56,19 @@ class FakeEmailSender:
         )
         return True
 
+    def enviar_notificacao(
+        self, destinatario: str, assunto: str, mensagem: str, dados_adicionais: Optional[dict] = None
+    ) -> bool:
+        self.sent.append(
+            {
+                "destinatario": destinatario,
+                "assunto": assunto,
+                "mensagem": mensagem,
+                "dados_adicionais": dados_adicionais or {},
+            }
+        )
+        return True
+
 
 class InMemoryIdentidadeRepository:
     def __init__(self):

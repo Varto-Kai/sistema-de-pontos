@@ -16,6 +16,7 @@ from ..core.exceptions import (
 )
 from ..core.ports import PtrpRepositoryPort, CltRepositoryPort
 from .clt import apurar_tratamento_mensal
+from .assinaturas import EspelhoAssinaturaAggregate
 
 
 # ==========================================
@@ -540,7 +541,6 @@ def assinar_espelho_dominio(
     )
 
     if event_store is not None:
-        from .assinaturas import EspelhoAssinaturaAggregate
         stream_id = f"espelho-{colab_id}-{req.mes_ano}"
         evts, ver = event_store.load_stream(stream_id)
         agg = EspelhoAssinaturaAggregate(colaborador_id=int(colab_id), mes_ano=req.mes_ano)

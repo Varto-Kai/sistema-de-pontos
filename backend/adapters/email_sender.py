@@ -48,6 +48,28 @@ class ConsoleEmailSenderAdapter:
         })
         return True
 
+    def enviar_notificacao(
+        self, destinatario: str, assunto: str, mensagem: str, dados_adicionais: Optional[Dict[str, Any]] = None
+    ) -> bool:
+        banner = (
+            "\n" + "=" * 72 + "\n"
+            "  [KAIRÓS NOTIFICAÇÃO - COMUNICAÇÃO DE RH & COMPLIANCE]\n"
+            + "-" * 72 + "\n"
+            f"  Destinatário : {destinatario}\n"
+            f"  Assunto      : {assunto}\n"
+            f"  Mensagem     : {mensagem}\n"
+            + "=" * 72
+        )
+        print(banner)
+        logger.info(banner)
+        self.sent_emails.append({
+            "destinatario": destinatario,
+            "assunto": assunto,
+            "mensagem": mensagem,
+            "dados_adicionais": dados_adicionais or {},
+        })
+        return True
+
 
 class SMTPEmailSenderAdapter:
     """
@@ -125,4 +147,34 @@ class SMTPEmailSenderAdapter:
             return True
         except Exception as exc:
             logger.error(f"Falha ao enviar e-mail SMTP para {destinatario}: {exc}")
+            return False
+
+    def enviar_notificacao(
+        self, destinatario: str, assunto: str, mensagem: str, dados_adicionais: Optional[Dict[str, Any]] = None
+    ) -> bool:
+        self._wait_throttle()
+        msg = MIMEMultipart("alternative")
+        msg["Subject"] = assunto
+        msg["From"] = self.sender_from
+        msg["To"] = destinatario
+
+        html = (
+            f"<html><body style='font-family: sans-serif; color: #0f172a;'>"
+            f"<h2 style='color: #0284C7;'>Kairós — Notificação Oficial</h2>"
+            f"<p>{mensagem}</p>"
+            f"</body></html>"
+        )
+        msg.attach(MIMEText(mensagem, "plain", "utf-8"))
+        msg.attach(MIMEText(html, "html", "utf-8"))
+
+        try:
+            with smtplib.SMTP(self.host, self.port, timeout=15) as server:
+                if self.use_tls:
+                    server.starttls()
+                if self.user and self.password:
+                    server.login(self.user, self.password)
+                server.sendmail(self.sender_from, [destinatario], msg.as_string())
+            return True
+        except Exception as exc:
+            logger.error(f"Falha ao enviar e-mail de notificação SMTP para {destinatario}: {exc}")
             return False

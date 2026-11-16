@@ -187,6 +187,9 @@ class EmailSenderPort(Protocol):
     def enviar_email_convite(
         self, destinatario: str, nome: str, link_onboarding: str, expira_em_horas: int
     ) -> bool: ...
+    def enviar_notificacao(
+        self, destinatario: str, assunto: str, mensagem: str, dados_adicionais: Optional[dict] = None
+    ) -> bool: ...
 
 
 @runtime_checkable
