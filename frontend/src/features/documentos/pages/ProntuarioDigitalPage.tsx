@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Download, FolderLock, Plus, Search, Upload, X } from 'lucide-react';
-import { apiClient } from '@/core/api/client';
+import { apiClient, downloadBlob } from '@/core/api/client';
 import { useAuthStore } from '@/core/auth/auth-store';
 
 interface DocumentoItem {
@@ -88,17 +88,11 @@ export const ProntuarioDigitalPage: React.FC = () => {
   });
 
   const baixarDocumento = async (doc: DocumentoItem) => {
-    const token = localStorage.getItem('access_token');
-    const resp = await fetch(`/api/documentos/${doc.id}/download`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    if (!resp.ok) {
+    try {
+      await downloadBlob(`/api/documentos/${doc.id}/download`, doc.arquivo_nome);
+    } catch {
       setFeedback({ tipo: 'erro', texto: 'Permissão insuficiente ou arquivo indisponível para download.' });
-      return;
     }
-    const blob = await resp.blob();
-    const url = URL.createObjectURL(blob);
-    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   return (

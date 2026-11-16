@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Download, FileCheck2 } from 'lucide-react';
-import { apiClient } from '@/core/api/client';
+import { apiClient, downloadBlob } from '@/core/api/client';
 
 interface MeuDocItem {
   id: number;
@@ -27,17 +27,11 @@ export const MeusDocumentosPage: React.FC = () => {
 
   const handleDownload = async (doc: MeuDocItem) => {
     setErroDownload(null);
-    const token = localStorage.getItem('access_token');
-    const resp = await fetch(`/api/documentos/${doc.id}/download`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    if (!resp.ok) {
+    try {
+      await downloadBlob(`/api/documentos/${doc.id}/download`, doc.arquivo_nome);
+    } catch {
       setErroDownload('Não foi possível baixar o arquivo.');
-      return;
     }
-    const blob = await resp.blob();
-    const url = URL.createObjectURL(blob);
-    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   return (

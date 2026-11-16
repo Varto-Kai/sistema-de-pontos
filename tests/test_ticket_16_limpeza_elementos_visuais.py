@@ -3,10 +3,10 @@ from pathlib import Path
 
 def test_task_064_header_sem_badge_mtp671():
     """Garante que o badge 'MTP 671' foi removido do cabeçalho da aplicação."""
-    header_path = Path("frontend/src/layouts/Header.tsx")
-    assert header_path.exists(), "Header.tsx não encontrado"
-    content = header_path.read_text(encoding="utf-8")
-    assert "MTP 671" not in content, "Badge 'MTP 671' ainda presente em Header.tsx"
+    layout_path = Path("frontend/src/layouts/AppLayout.tsx")
+    assert layout_path.exists(), "AppLayout.tsx não encontrado"
+    content = layout_path.read_text(encoding="utf-8")
+    assert "MTP 671" not in content, "Badge 'MTP 671' ainda presente no cabeçalho de AppLayout.tsx"
 
 
 def test_task_064_espelho_sem_citacao_art84_e_sem_botao_assinar():

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ShieldCheck, Download, CheckCircle, AlertTriangle, RefreshCw } from 'lucide-react';
-import { apiClient } from '@/core/api/client';
+import { apiClient, downloadBlob } from '@/core/api/client';
 
 interface IntegridadeFiscalResponse {
   status: 'INTEGRO' | 'CORROMPIDO';
@@ -20,20 +20,7 @@ export const AuditCompliancePage: React.FC = () => {
 
   const handleDownload = async (endpoint: string, filename: string) => {
     try {
-      const token = localStorage.getItem('access_token');
-      const res = await fetch(endpoint, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!res.ok) throw new Error(`Falha ao baixar arquivo fiscal (${res.status})`);
-      const blob = await res.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(url);
+      await downloadBlob(endpoint, filename);
     } catch (err: any) {
       alert(err.message);
     }

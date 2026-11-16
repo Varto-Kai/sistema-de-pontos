@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuthStore } from '@/core/auth/auth-store';
-import { apiClient } from '@/core/api/client';
+import { apiClient, downloadBlob } from '@/core/api/client';
 import { AtestadoSubmitModal } from '@/features/atestados/components/AtestadoSubmitModal';
 
 interface AtestadoItem {
@@ -857,14 +857,11 @@ export const TimesheetPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={async () => {
-                              const token = localStorage.getItem('access_token');
-                              const resp = await fetch(`/api/atestados/${at.id}/anexo`, {
-                                headers: token ? { Authorization: `Bearer ${token}` } : {},
-                              });
-                              if (!resp.ok) return;
-                              const blob = await resp.blob();
-                              const url = URL.createObjectURL(blob);
-                              window.open(url, '_blank', 'noopener,noreferrer');
+                              try {
+                                await downloadBlob(`/api/atestados/${at.id}/anexo`, at.arquivo_nome || `atestado-${at.id}`);
+                              } catch {
+                                // download falhou silenciosamente
+                              }
                             }}
                             className="text-[#0284C7] dark:text-[#38BDF8] hover:underline cursor-pointer"
                           >
