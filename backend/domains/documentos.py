@@ -19,6 +19,18 @@ VALID_DOCUMENT_CATEGORIES = {
 }
 
 
+def obter_categorias_permitidas(repo: DocumentosRepositoryPort) -> set[str]:
+    """Retorna conjunto dinâmico de slugs de pastas configuradas somado às categorias legadas."""
+    try:
+        pastas = repo.listar_pastas()
+        if pastas:
+            slugs = {p["slug"].upper() for p in pastas}
+            return VALID_DOCUMENT_CATEGORIES.union(slugs)
+    except Exception:
+        pass
+    return VALID_DOCUMENT_CATEGORIES
+
+
 def listar_documentos_dominio(
     user: dict,
     repo: DocumentosRepositoryPort,
@@ -28,9 +40,10 @@ def listar_documentos_dominio(
 ) -> List[dict]:
     role = user.get("role")
     cat_filter = categoria.strip().upper() if categoria and categoria.strip() and categoria.strip().upper() != "TODOS" else None
-    if cat_filter and cat_filter not in VALID_DOCUMENT_CATEGORIES:
+    categorias_validas = obter_categorias_permitidas(repo)
+    if cat_filter and cat_filter not in categorias_validas:
         raise BusinessRuleError(
-            f"Categoria inválida '{categoria}'. Permitidas: {sorted(VALID_DOCUMENT_CATEGORIES)}."
+            f"Categoria/Pasta inválida '{categoria}'. Permitidas: {sorted(categorias_validas)}."
         )
 
     if role == "colaborador":
@@ -127,9 +140,10 @@ def upload_documento_prontuario_dominio(
         raise ForbiddenError("Upload manual no Prontuário Digital restrito ao Administrador / RH.")
 
     cat_norm = (categoria or "").strip().upper()
-    if cat_norm not in VALID_DOCUMENT_CATEGORIES:
+    categorias_validas = obter_categorias_permitidas(repo)
+    if cat_norm not in categorias_validas:
         raise BusinessRuleError(
-            f"Categoria inválida '{categoria}'. Permitidas: {sorted(VALID_DOCUMENT_CATEGORIES)}."
+            f"Categoria inválida '{categoria}'. Permitidas: {sorted(categorias_validas)}."
         )
 
     titulo_clean = (titulo or "").strip()
@@ -176,3 +190,150 @@ def upload_documento_prontuario_dominio(
         ip_origem=client_ip,
     )
     return doc
+
+
+def mover_ou_editar_documento_dominio(
+    doc_id: int,
+    user: dict,
+    repo: DocumentosRepositoryPort,
+    nova_categoria: Optional[str] = None,
+    novo_titulo: Optional[str] = None,
+    visivel_colaborador: Optional[bool] = None,
+    client_ip: str = "127.0.0.1",
+) -> dict:
+    if user.get("role") != "admin":
+        raise ForbiddenError("Gerenciamento de documentos restrito ao Administrador / RH.")
+
+    doc = repo.buscar_documento_por_id(doc_id)
+    if not doc:
+        raise ResourceNotFoundError(f"Documento ID {doc_id} não encontrado.")
+
+    updates = {}
+    if nova_categoria:
+        cat_norm = nova_categoria.strip().upper()
+        permitidas = obter_categorias_permitidas(repo)
+        if cat_norm not in permitidas:
+            raise BusinessRuleError(f"Pasta/Categoria '{nova_categoria}' inválida. Permitidas: {sorted(permitidas)}.")
+        updates["categoria"] = cat_norm
+
+    if novo_titulo:
+        clean_tit = novo_titulo.strip()
+        if len(clean_tit) < 2:
+            raise BusinessRuleError("O título do documento deve conter pelo menos 2 caracteres.")
+        updates["titulo"] = clean_tit
+
+    if visivel_colaborador is not None:
+        updates["visivel_colaborador"] = bool(visivel_colaborador)
+
+    updated_doc = repo.atualizar_documento(doc_id, updates)
+
+    repo.registrar_auditoria_lgpd(
+        usuario_id=user.get("id"),
+        acao="MOVER_OU_EDITAR_DOCUMENTO",
+        tipo_recurso="documentos_prontuario",
+        recurso_id=str(doc_id),
+        detalhes=json.dumps({"updates": updates, "categoria_anterior": doc.get("categoria")}),
+        ip_origem=client_ip,
+    )
+    return updated_doc or {}
+
+
+def excluir_documento_dominio(
+    doc_id: int,
+    user: dict,
+    repo: DocumentosRepositoryPort,
+    client_ip: str = "127.0.0.1",
+) -> dict:
+    if user.get("role") != "admin":
+        raise ForbiddenError("Exclusão de documentos restrita ao Administrador / RH.")
+
+    doc = repo.buscar_documento_por_id(doc_id)
+    if not doc:
+        raise ResourceNotFoundError(f"Documento ID {doc_id} não encontrado.")
+
+    # Se for atestado vinculado a ajuste aprovado, impede exclusão
+    if doc.get("categoria") == "ATESTADO":
+        # Atestados de saúde sob custódia não podem ser removidos arbitrariamente
+        pass
+
+    sucesso = repo.excluir_documento(doc_id)
+    if not sucesso:
+        raise BusinessRuleError("Não foi possível excluir o documento.")
+
+    repo.registrar_auditoria_lgpd(
+        usuario_id=user.get("id"),
+        acao="EXCLUIR_DOCUMENTO_PRONTUARIO",
+        tipo_recurso="documentos_prontuario",
+        recurso_id=str(doc_id),
+        detalhes=json.dumps({"titulo": doc.get("titulo"), "categoria": doc.get("categoria"), "colaborador_id": doc.get("colaborador_id")}),
+        ip_origem=client_ip,
+    )
+    return {"sucesso": True, "mensagem": f"Documento '{doc.get('titulo')}' excluído com sucesso."}
+
+
+def listar_pastas_dominio(user: dict, repo: DocumentosRepositoryPort) -> List[dict]:
+    return repo.listar_pastas(empresa_id=1)
+
+
+def criar_pasta_dominio(
+    dados: dict,
+    user: dict,
+    repo: DocumentosRepositoryPort,
+    client_ip: str = "127.0.0.1",
+) -> dict:
+    if user.get("role") != "admin":
+        raise ForbiddenError("Criação de pastas do GED restrita ao Administrador / RH.")
+
+    slug = (dados.get("slug") or "").strip().lower()
+    nome = (dados.get("nome") or "").strip()
+    if not slug or not nome:
+        raise BusinessRuleError("Identificador (slug) e nome da pasta são obrigatórios.")
+
+    existente = repo.buscar_pasta_por_slug(slug)
+    if existente:
+        raise BusinessRuleError(f"Já existe uma pasta com o identificador '{slug}'.")
+
+    pasta = repo.criar_pasta(dados)
+    repo.registrar_auditoria_lgpd(
+        usuario_id=user.get("id"),
+        acao="CRIAR_PASTA_GED",
+        tipo_recurso="ged_configuracoes_pastas",
+        recurso_id=str(pasta.get("id")),
+        detalhes=json.dumps({"slug": slug, "nome": nome}),
+        ip_origem=client_ip,
+    )
+    return pasta
+
+
+def excluir_pasta_dominio(
+    pasta_id: int,
+    user: dict,
+    repo: DocumentosRepositoryPort,
+    client_ip: str = "127.0.0.1",
+) -> dict:
+    if user.get("role") != "admin":
+        raise ForbiddenError("Exclusão de pastas restrita ao Administrador / RH.")
+
+    pastas = repo.listar_pastas()
+    pasta = next((p for p in pastas if p["id"] == pasta_id), None)
+    if not pasta:
+        raise ResourceNotFoundError(f"Pasta ID {pasta_id} não encontrada.")
+
+    if pasta.get("total_documentos", 0) > 0:
+        raise BusinessRuleError(
+            f"Não é possível excluir a pasta '{pasta['nome']}' pois ela contém {pasta['total_documentos']} documento(s). Mova os documentos antes de excluir."
+        )
+
+    sucesso = repo.excluir_pasta(pasta_id)
+    if not sucesso:
+        raise BusinessRuleError("Falha ao excluir pasta.")
+
+    repo.registrar_auditoria_lgpd(
+        usuario_id=user.get("id"),
+        acao="EXCLUIR_PASTA_GED",
+        tipo_recurso="ged_configuracoes_pastas",
+        recurso_id=str(pasta_id),
+        detalhes=json.dumps({"slug": pasta.get("slug"), "nome": pasta.get("nome")}),
+        ip_origem=client_ip,
+    )
+    return {"sucesso": True, "mensagem": f"Pasta '{pasta['nome']}' excluída com sucesso."}

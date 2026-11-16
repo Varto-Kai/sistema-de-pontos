@@ -7,7 +7,12 @@ from fastapi.responses import FileResponse
 from ..core.exceptions import ResourceNotFoundError
 from ..core.ports import DocumentosRepositoryPort
 from ..domains.documentos import (
+    criar_pasta_dominio,
+    excluir_documento_dominio,
+    excluir_pasta_dominio,
     listar_documentos_dominio,
+    listar_pastas_dominio,
+    mover_ou_editar_documento_dominio,
     preparar_download_documento_dominio,
     upload_documento_prontuario_dominio,
 )
@@ -19,6 +24,78 @@ from .dependencies import (
 )
 
 router = APIRouter(prefix="/api/documentos", tags=["Prontuário Digital GED"])
+
+
+@router.get("/pastas")
+def listar_pastas(
+    user: dict = Depends(get_current_user),
+    repo: DocumentosRepositoryPort = Depends(get_documentos_repo),
+):
+    return listar_pastas_dominio(user=user, repo=repo)
+
+
+@router.post("/pastas", status_code=201)
+def criar_pasta(
+    dados: dict,
+    request: Request,
+    user: dict = Depends(require_role(["admin"])),
+    repo: DocumentosRepositoryPort = Depends(get_documentos_repo),
+):
+    return criar_pasta_dominio(
+        dados=dados,
+        user=user,
+        repo=repo,
+        client_ip=extract_client_ip(request),
+    )
+
+
+@router.delete("/pastas/{pasta_id}")
+def excluir_pasta(
+    pasta_id: int,
+    request: Request,
+    user: dict = Depends(require_role(["admin"])),
+    repo: DocumentosRepositoryPort = Depends(get_documentos_repo),
+):
+    return excluir_pasta_dominio(
+        pasta_id=pasta_id,
+        user=user,
+        repo=repo,
+        client_ip=extract_client_ip(request),
+    )
+
+
+@router.patch("/{doc_id}")
+def editar_ou_mover_documento(
+    doc_id: int,
+    dados: dict,
+    request: Request,
+    user: dict = Depends(require_role(["admin"])),
+    repo: DocumentosRepositoryPort = Depends(get_documentos_repo),
+):
+    return mover_ou_editar_documento_dominio(
+        doc_id=doc_id,
+        user=user,
+        repo=repo,
+        nova_categoria=dados.get("categoria"),
+        novo_titulo=dados.get("titulo"),
+        visivel_colaborador=dados.get("visivel_colaborador"),
+        client_ip=extract_client_ip(request),
+    )
+
+
+@router.delete("/{doc_id}")
+def excluir_documento(
+    doc_id: int,
+    request: Request,
+    user: dict = Depends(require_role(["admin"])),
+    repo: DocumentosRepositoryPort = Depends(get_documentos_repo),
+):
+    return excluir_documento_dominio(
+        doc_id=doc_id,
+        user=user,
+        repo=repo,
+        client_ip=extract_client_ip(request),
+    )
 
 
 @router.get("")

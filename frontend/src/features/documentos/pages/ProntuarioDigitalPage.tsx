@@ -2,7 +2,20 @@ import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Download, FolderLock, Plus, Search, Upload, X } from 'lucide-react';
+import {
+  Download,
+  FolderLock,
+  Search,
+  Upload,
+  X,
+  Folder,
+  FolderPlus,
+  Trash2,
+  MoveRight,
+  FileText,
+  Eye,
+  EyeOff,
+} from 'lucide-react';
 import { apiClient, downloadBlob } from '@/core/api/client';
 import { useAuthStore } from '@/core/auth/auth-store';
 
@@ -22,38 +35,70 @@ interface DocumentoItem {
   criado_em: string;
 }
 
+interface PastaConfig {
+  id: number;
+  slug: string;
+  nome: string;
+  descricao: string;
+  sigilo_nivel: string;
+  retencao_anos: number;
+  criptografar_em_repouso: number;
+  total_documentos: number;
+}
+
 interface ColaboradorOpt {
   id: number;
   nome: string;
   matricula: string;
 }
 
-const CATEGORIAS = ['TODOS', 'CONTRATO', 'ADMISSAO', 'ATESTADO', 'ESPELHO', 'ADVERTENCIA', 'ASO', 'TERMO_LGPD', 'OUTROS'];
-
 export const ProntuarioDigitalPage: React.FC = () => {
   const user = useAuthStore((s) => s.user);
   const isAdmin = user?.role === 'admin';
   const queryClient = useQueryClient();
 
-  const [categoria, setCategoria] = useState('TODOS');
+  const [pastaAtiva, setPastaAtiva] = useState<string>('TODOS');
   const [busca, setBusca] = useState('');
   const [colabFiltro, setColabFiltro] = useState('');
-  const [isUploadOpen, setIsUploadOpen] = useState(false);
 
+  // Modais
+  const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [isNovaPastaOpen, setIsNovaPastaOpen] = useState(false);
+  const [docParaMover, setDocParaMover] = useState<DocumentoItem | null>(null);
+
+  // Form Upload
   const [uploadColabId, setUploadColabId] = useState('');
-  const [uploadCategoria, setUploadCategoria] = useState('CONTRATO');
+  const [uploadCategoria, setUploadCategoria] = useState('contratos');
   const [uploadTitulo, setUploadTitulo] = useState('');
   const [uploadVisivel, setUploadVisivel] = useState(true);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
+
+  // Form Nova Pasta
+  const [novaPastaSlug, setNovaPastaSlug] = useState('');
+  const [novaPastaNome, setNovaPastaNome] = useState('');
+  const [novaPastaDesc, setNovaPastaDesc] = useState('');
+  const [novaPastaSigilo, setNovaPastaSigilo] = useState('GERAL');
+  const [novaPastaRetencao, setNovaPastaRetencao] = useState(5);
+
+  // Form Mover/Editar Documento
+  const [destinoPasta, setDestinoPasta] = useState('');
+  const [novoTituloDoc, setNovoTituloDoc] = useState('');
+
   const [feedback, setFeedback] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
 
+  // Queries
+  const { data: pastas = [] } = useQuery<PastaConfig[]>({
+    queryKey: ['ged-pastas'],
+    queryFn: () => apiClient<PastaConfig[]>('/api/documentos/pastas'),
+  });
+
   const queryParams = new URLSearchParams();
-  if (categoria !== 'TODOS') queryParams.set('categoria', categoria);
+  if (pastaAtiva !== 'TODOS') queryParams.set('categoria', pastaAtiva);
   if (busca.trim()) queryParams.set('busca', busca.trim());
   if (colabFiltro) queryParams.set('colaborador_id', colabFiltro);
 
   const { data: docs = [], isLoading } = useQuery<DocumentoItem[]>({
-    queryKey: ['ged-documentos', categoria, busca, colabFiltro],
+    queryKey: ['ged-documentos', pastaAtiva, busca, colabFiltro],
     queryFn: () => apiClient<DocumentoItem[]>(`/api/documentos?${queryParams.toString()}`),
   });
 
@@ -62,6 +107,7 @@ export const ProntuarioDigitalPage: React.FC = () => {
     queryFn: () => apiClient<ColaboradorOpt[]>('/api/colaboradores'),
   });
 
+  // Mutações
   const uploadMutation = useMutation({
     mutationFn: () => {
       const fd = new FormData();
@@ -81,6 +127,88 @@ export const ProntuarioDigitalPage: React.FC = () => {
       setUploadFile(null);
       setFeedback({ tipo: 'ok', texto: 'Documento armazenado com SHA-256 no Prontuário Digital.' });
       queryClient.invalidateQueries({ queryKey: ['ged-documentos'] });
+      queryClient.invalidateQueries({ queryKey: ['ged-pastas'] });
+    },
+    onError: (err: Error) => {
+      setFeedback({ tipo: 'erro', texto: err.message });
+    },
+  });
+
+  const criarPastaMutation = useMutation({
+    mutationFn: () => {
+      return apiClient<PastaConfig>('/api/documentos/pastas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          slug: novaPastaSlug,
+          nome: novaPastaNome,
+          descricao: novaPastaDesc,
+          sigilo_nivel: novaPastaSigilo,
+          retencao_anos: Number(novaPastaRetencao),
+        }),
+      });
+    },
+    onSuccess: () => {
+      setIsNovaPastaOpen(false);
+      setNovaPastaSlug('');
+      setNovaPastaNome('');
+      setNovaPastaDesc('');
+      setFeedback({ tipo: 'ok', texto: 'Nova pasta criada com sucesso!' });
+      queryClient.invalidateQueries({ queryKey: ['ged-pastas'] });
+    },
+    onError: (err: Error) => {
+      setFeedback({ tipo: 'erro', texto: err.message });
+    },
+  });
+
+  const moverDocMutation = useMutation({
+    mutationFn: () => {
+      if (!docParaMover) return Promise.reject(new Error('Nenhum documento selecionado.'));
+      return apiClient<DocumentoItem>(`/api/documentos/${docParaMover.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          categoria: destinoPasta,
+          titulo: novoTituloDoc.trim() || undefined,
+        }),
+      });
+    },
+    onSuccess: () => {
+      setDocParaMover(null);
+      setFeedback({ tipo: 'ok', texto: 'Documento movido/atualizado com sucesso!' });
+      queryClient.invalidateQueries({ queryKey: ['ged-documentos'] });
+      queryClient.invalidateQueries({ queryKey: ['ged-pastas'] });
+    },
+    onError: (err: Error) => {
+      setFeedback({ tipo: 'erro', texto: err.message });
+    },
+  });
+
+  const excluirDocMutation = useMutation({
+    mutationFn: (docId: number) => {
+      return apiClient<{ sucesso: boolean; mensagem: string }>(`/api/documentos/${docId}`, {
+        method: 'DELETE',
+      });
+    },
+    onSuccess: () => {
+      setFeedback({ tipo: 'ok', texto: 'Documento excluído com sucesso.' });
+      queryClient.invalidateQueries({ queryKey: ['ged-documentos'] });
+      queryClient.invalidateQueries({ queryKey: ['ged-pastas'] });
+    },
+    onError: (err: Error) => {
+      setFeedback({ tipo: 'erro', texto: err.message });
+    },
+  });
+
+  const excluirPastaMutation = useMutation({
+    mutationFn: (pastaId: number) => {
+      return apiClient<{ sucesso: boolean; mensagem: string }>(`/api/documentos/pastas/${pastaId}`, {
+        method: 'DELETE',
+      });
+    },
+    onSuccess: () => {
+      setFeedback({ tipo: 'ok', texto: 'Pasta excluída com sucesso.' });
+      queryClient.invalidateQueries({ queryKey: ['ged-pastas'] });
     },
     onError: (err: Error) => {
       setFeedback({ tipo: 'erro', texto: err.message });
@@ -95,163 +223,320 @@ export const ProntuarioDigitalPage: React.FC = () => {
     }
   };
 
+  const abrirMoverDoc = (doc: DocumentoItem) => {
+    setDocParaMover(doc);
+    setDestinoPasta(doc.categoria);
+    setNovoTituloDoc(doc.titulo);
+  };
+
   return (
     <div className="space-y-6">
+      {/* Top Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white font-display">
-            Prontuário Digital (GED)
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Custódia criptográfica SHA-256 de contratos, documentos admissionais e laudos com auditoria LGPD.
-          </p>
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-2xl bg-sky-500/10 dark:bg-sky-500/20 text-[#0284C7] dark:text-[#38BDF8] flex items-center justify-center">
+              <FolderLock className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white font-['Manrope']">
+                Prontuário Digital (GED)
+              </h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Custódia centralizada, pastas de governança LGPD e trilha de auditoria SHA-256.
+              </p>
+            </div>
+          </div>
         </div>
 
         {isAdmin && (
-          <button
-            type="button"
-            onClick={() => {
-              if (!uploadColabId && colaboradores.length > 0) setUploadColabId(String(colaboradores[0].id));
-              setIsUploadOpen(true);
-            }}
-            className="px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Anexar Documento</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setIsNovaPastaOpen(true)}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#131E33] transition-colors cursor-pointer"
+            >
+              <FolderPlus className="w-4 h-4 text-sky-500" />
+              Nova Pasta
+            </button>
+            <button
+              onClick={() => {
+                if (colaboradores.length > 0 && !uploadColabId) setUploadColabId(String(colaboradores[0].id));
+                setIsUploadOpen(true);
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+            >
+              <Upload className="w-4 h-4" />
+              Inserir Documento
+            </button>
+          </div>
         )}
       </div>
 
+      {/* Banner de Feedback */}
       {feedback && (
         <div
-          className={`p-3.5 rounded-2xl text-xs font-semibold flex items-center justify-between border ${
+          className={`p-3.5 rounded-2xl text-xs flex items-center justify-between border ${
             feedback.tipo === 'ok'
-              ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
-              : 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
+              : 'bg-rose-500/10 border-rose-500/30 text-rose-800 dark:text-rose-300'
           }`}
         >
-          <span>{feedback.texto}</span>
-          <button type="button" onClick={() => setFeedback(null)} className="hover:underline cursor-pointer">
-            Fechar
+          <div className="font-medium">{feedback.texto}</div>
+          <button onClick={() => setFeedback(null)} className="cursor-pointer text-slate-400 hover:text-slate-600">
+            <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
-      <Card className="p-5 rounded-3xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+      {/* Grid de Pastas / Categorias */}
+      <div>
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Pastas de Governança ({pastas.length})
+          </span>
+          <button
+            onClick={() => setPastaAtiva('TODOS')}
+            className={`text-xs font-medium cursor-pointer ${
+              pastaAtiva === 'TODOS' ? 'text-[#0284C7] underline font-bold' : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            Ver Todas ({docs.length})
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+          {pastas.map((p) => {
+            const isSelected = pastaAtiva.toUpperCase() === p.slug.toUpperCase();
+            return (
+              <div
+                key={p.id}
+                onClick={() => setPastaAtiva(isSelected ? 'TODOS' : p.slug)}
+                className={`relative group p-3 rounded-2xl border transition-all cursor-pointer ${
+                  isSelected
+                    ? 'bg-sky-50 dark:bg-sky-950/30 border-sky-500/40 shadow-sm'
+                    : 'bg-white dark:bg-[#0D1524] border-slate-200 dark:border-[#1E2D44] hover:border-slate-300 dark:hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-start justify-between mb-2">
+                  <div
+                    className={`h-8 w-8 rounded-xl flex items-center justify-center ${
+                      isSelected
+                        ? 'bg-[#0284C7] text-white'
+                        : 'bg-slate-100 dark:bg-[#131E33] text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    <Folder className="w-4 h-4" />
+                  </div>
+                  {p.sigilo_nivel === 'MEDICO_SENSIVEL' && (
+                    <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-rose-50 text-rose-600 border-rose-200">
+                      Médico
+                    </Badge>
+                  )}
+                  {p.sigilo_nivel === 'CONFIDENCIAL_RH' && (
+                    <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-amber-50 text-amber-600 border-amber-200">
+                      Sigilo
+                    </Badge>
+                  )}
+                </div>
+                <div className="font-semibold text-xs text-slate-900 dark:text-white truncate" title={p.nome}>
+                  {p.nome}
+                </div>
+                <div className="flex items-center justify-between mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  <span>{p.total_documentos || 0} docs</span>
+                  <span>{p.retencao_anos}a</span>
+                </div>
+
+                {isAdmin && p.total_documentos === 0 && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (confirm(`Deseja excluir a pasta vazia '${p.nome}'?`)) {
+                        excluirPastaMutation.mutate(p.id);
+                      }
+                    }}
+                    className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-rose-500 rounded bg-white dark:bg-[#131E33] shadow"
+                    title="Excluir Pasta Vazia"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Filtros e Busca de Arquivos */}
+      <Card className="p-4 rounded-3xl bg-white dark:bg-[#0D1524] border-slate-200 dark:border-[#1E2D44]">
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+          <div className="sm:col-span-6 relative">
+            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
-              placeholder="Buscar por título, arquivo ou colaborador..."
-              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] text-slate-900 dark:text-white"
+              placeholder="Buscar por título, nome do arquivo ou colaborador..."
+              className="w-full pl-9 pr-3.5 py-2 text-xs rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-500"
             />
           </div>
 
-          <select
-            value={categoria}
-            onChange={(e) => setCategoria(e.target.value)}
-            className="rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
-          >
-            {CATEGORIAS.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat === 'TODOS' ? 'Todas as Categorias' : cat}
-              </option>
-            ))}
-          </select>
+          <div className="sm:col-span-3">
+            <select
+              value={colabFiltro}
+              onChange={(e) => setColabFiltro(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-sky-500"
+            >
+              <option value="">Todos os Colaboradores</option>
+              {colaboradores.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nome} ({c.matricula})
+                </option>
+              ))}
+            </select>
+          </div>
 
-          <select
-            value={colabFiltro}
-            onChange={(e) => setColabFiltro(e.target.value)}
-            className="rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
-          >
-            <option value="">Todos os Colaboradores</option>
-            {colaboradores.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nome} ({c.matricula})
-              </option>
-            ))}
-          </select>
+          <div className="sm:col-span-3 flex items-center justify-end">
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              {docs.length} arquivo(s) encontrado(s)
+            </span>
+          </div>
         </div>
-
-        {isLoading ? (
-          <div className="py-12 text-center text-xs text-slate-400">Carregando documentos custodiados...</div>
-        ) : docs.length === 0 ? (
-          <div className="py-12 text-center text-xs text-slate-400 flex flex-col items-center gap-2">
-            <FolderLock className="w-8 h-8 opacity-40" />
-            <span>Nenhum documento encontrado para os filtros aplicados.</span>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-[#1E2D44] text-[11px] font-mono uppercase text-slate-400">
-                  <th className="py-2.5 px-3">Documento</th>
-                  <th className="py-2.5 px-3">Colaborador</th>
-                  <th className="py-2.5 px-3">Categoria</th>
-                  <th className="py-2.5 px-3">Hash SHA-256</th>
-                  <th className="py-2.5 px-3 text-right">Custódia</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-[#1E2D44]">
-                {docs.map((doc) => (
-                  <tr key={doc.id}>
-                    <td className="py-3 px-3">
-                      <div className="font-bold text-slate-900 dark:text-white">{doc.titulo}</div>
-                      <div className="font-mono text-[11px] text-slate-400">
-                        {doc.arquivo_nome} · {Math.max(1, Math.round(doc.arquivo_bytes / 1024))} KB
-                      </div>
-                    </td>
-                    <td className="py-3 px-3">
-                      <div>{doc.colaborador_nome || `Colab #${doc.colaborador_id}`}</div>
-                      <div className="font-mono text-[10px] text-slate-400">{doc.colaborador_departamento}</div>
-                    </td>
-                    <td className="py-3 px-3">
-                      <Badge variant="outline" className="font-mono text-[10px]">
-                        {doc.categoria}
-                      </Badge>
-                    </td>
-                    <td className="py-3 px-3 font-mono text-[10px] text-slate-500">
-                      {doc.hash_sha256.slice(0, 20)}…
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => baixarDocumento(doc)}
-                        className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-[#131E33] hover:bg-[#0284C7] hover:text-white text-slate-700 dark:text-slate-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition"
-                      >
-                        <Download className="w-3.5 h-3.5" /> Baixar
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
       </Card>
 
-      {isUploadOpen && isAdmin && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl border border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                <Upload className="w-4 h-4 text-[#0284C7]" /> Upload no Prontuário Digital
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsUploadOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-[#131E33] cursor-pointer"
-              >
+      {/* Tabela de Arquivos */}
+      <Card className="rounded-3xl border-slate-200 dark:border-[#1E2D44] overflow-hidden bg-white dark:bg-[#0D1524]">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 dark:bg-[#131E33] text-slate-600 dark:text-slate-300 font-semibold border-b border-slate-200 dark:border-[#1E2D44]">
+              <tr>
+                <th className="py-3 px-4">Documento / Título</th>
+                <th className="py-3 px-4">Colaborador</th>
+                <th className="py-3 px-4">Pasta / Categoria</th>
+                <th className="py-3 px-4">Tamanho & Hash SHA-256</th>
+                <th className="py-3 px-4">Acesso</th>
+                <th className="py-3 px-4">Data Inclusão</th>
+                <th className="py-3 px-4 text-right">Ações</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-[#1E2D44]">
+              {isLoading ? (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-slate-500">
+                    Carregando prontuário...
+                  </td>
+                </tr>
+              ) : docs.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-slate-500">
+                    Nenhum documento encontrado na pasta selecionada.
+                  </td>
+                </tr>
+              ) : (
+                docs.map((d) => (
+                  <tr key={d.id} className="hover:bg-slate-50/60 dark:hover:bg-[#131E33]/40 transition-colors">
+                    <td className="py-3 px-4">
+                      <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                        <FileText className="w-4 h-4 text-sky-500 flex-shrink-0" />
+                        <span className="truncate max-w-[200px] sm:max-w-[260px]" title={d.titulo}>
+                          {d.titulo}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+                        {d.arquivo_nome}
+                      </div>
+                    </td>
+                    <td className="py-3 px-4">
+                      {d.colaborador_nome ? (
+                        <div>
+                          <div className="font-medium text-slate-900 dark:text-slate-200">{d.colaborador_nome}</div>
+                          <div className="text-[11px] text-slate-400">
+                            Mat: {d.colaborador_matricula || '—'} · {d.colaborador_departamento || ''}
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-slate-400 italic">Corporativo / Geral</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4">
+                      <Badge variant="outline" className="font-mono text-[10px] tracking-wide">
+                        {d.categoria}
+                      </Badge>
+                    </td>
+                    <td className="py-3 px-4 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                      <div>{(d.arquivo_bytes / 1024).toFixed(1)} KB</div>
+                      <div className="text-[10px] text-slate-400 truncate max-w-[130px]" title={d.hash_sha256}>
+                        {d.hash_sha256 ? `${d.hash_sha256.slice(0, 12)}...` : '—'}
+                      </div>
+                    </td>
+                    <td className="py-3 px-4">
+                      {d.visivel_colaborador ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+                          <Eye className="w-3 h-3" /> Colaborador
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400">
+                          <EyeOff className="w-3 h-3" /> Apenas RH
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-slate-500 dark:text-slate-400 text-[11px]">
+                      {d.criado_em ? d.criado_em.split(' ')[0] : '—'}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          onClick={() => baixarDocumento(d)}
+                          className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1E2D44] cursor-pointer"
+                          title="Baixar Arquivo Auditado"
+                        >
+                          <Download className="w-4 h-4" />
+                        </button>
+                        {isAdmin && (
+                          <>
+                            <button
+                              onClick={() => abrirMoverDoc(d)}
+                              className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1E2D44] cursor-pointer"
+                              title="Mover Pasta ou Renomear"
+                            >
+                              <MoveRight className="w-4 h-4 text-sky-500" />
+                            </button>
+                            <button
+                              onClick={() => {
+                                if (confirm(`Deseja realmente excluir o documento '${d.titulo}'?`)) {
+                                  excluirDocMutation.mutate(d.id);
+                                }
+                              }}
+                              className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                              title="Excluir Documento"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      {/* Modal: Inserir/Upload de Documento */}
+      {isUploadOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-lg bg-white dark:bg-[#0D1524] rounded-3xl border border-slate-200 dark:border-[#1E2D44] p-6 shadow-2xl space-y-4">
+            <div className="flex justify-between items-center border-b border-slate-100 dark:border-[#1E2D44] pb-3">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Inserir Documento no GED</h2>
+              <button onClick={() => setIsUploadOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Colaborador</label>
+                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Colaborador Vinculado</label>
                 <select
                   value={uploadColabId}
                   onChange={(e) => setUploadColabId(e.target.value)}
@@ -266,22 +551,22 @@ export const ProntuarioDigitalPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Categoria</label>
+                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Pasta de Destino</label>
                 <select
                   value={uploadCategoria}
                   onChange={(e) => setUploadCategoria(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
                 >
-                  {CATEGORIAS.filter((c) => c !== 'TODOS').map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
+                  {pastas.map((p) => (
+                    <option key={p.id} value={p.slug}>
+                      {p.nome} ({p.sigilo_nivel})
                     </option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Título</label>
+                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Título do Documento</label>
                 <input
                   type="text"
                   value={uploadTitulo}
@@ -303,18 +588,18 @@ export const ProntuarioDigitalPage: React.FC = () => {
                 />
               </div>
 
-              <label className="inline-flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+              <label className="inline-flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-300 cursor-pointer pt-1">
                 <input
                   type="checkbox"
                   checked={uploadVisivel}
                   onChange={(e) => setUploadVisivel(e.target.checked)}
                   className="rounded border-slate-300"
                 />
-                Disponibilizar na pasta &ldquo;Meus Documentos&rdquo; do colaborador
+                Disponibilizar no portal &ldquo;Meus Documentos&rdquo; do colaborador
               </label>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-[#1E2D44]">
               <button
                 type="button"
                 onClick={() => setIsUploadOpen(false)}
@@ -329,6 +614,179 @@ export const ProntuarioDigitalPage: React.FC = () => {
                 className="px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold cursor-pointer disabled:opacity-40"
               >
                 {uploadMutation.isPending ? 'Enviando...' : 'Salvar no GED'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Criar Nova Pasta */}
+      {isNovaPastaOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white dark:bg-[#0D1524] rounded-3xl border border-slate-200 dark:border-[#1E2D44] p-6 shadow-2xl space-y-4">
+            <div className="flex justify-between items-center border-b border-slate-100 dark:border-[#1E2D44] pb-3">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <FolderPlus className="w-4 h-4 text-sky-500" />
+                Criar Nova Pasta de Documentos
+              </h2>
+              <button onClick={() => setIsNovaPastaOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Nome da Pasta</label>
+                <input
+                  type="text"
+                  value={novaPastaNome}
+                  onChange={(e) => {
+                    setNovaPastaNome(e.target.value);
+                    if (!novaPastaSlug) {
+                      setNovaPastaSlug(
+                        e.target.value
+                          .toLowerCase()
+                          .normalize('NFD')
+                          .replace(/[\u0300-\u036f]/g, '')
+                          .replace(/[^a-z0-9]/g, '_')
+                      );
+                    }
+                  }}
+                  placeholder="Ex.: Treinamentos & Certificados"
+                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Identificador Único (Slug)
+                </label>
+                <input
+                  type="text"
+                  value={novaPastaSlug}
+                  onChange={(e) => setNovaPastaSlug(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+                  placeholder="Ex.: treinamentos_certificados"
+                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Nível de Sigilo (LGPD)</label>
+                <select
+                  value={novaPastaSigilo}
+                  onChange={(e) => setNovaPastaSigilo(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                >
+                  <option value="GERAL">Geral (Visível a Gestores e RH)</option>
+                  <option value="RESTRITO_GESTOR">Restrito ao Gestor Imediato</option>
+                  <option value="CONFIDENCIAL_RH">Confidencial (Apenas RH / Admin)</option>
+                  <option value="MEDICO_SENSIVEL">Sigilo Médico Art. 11 LGPD (Estritamente RH)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Prazo de Retenção Trabalhista (Anos)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={novaPastaRetencao}
+                  onChange={(e) => setNovaPastaRetencao(Number(e.target.value))}
+                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Descrição</label>
+                <textarea
+                  value={novaPastaDesc}
+                  onChange={(e) => setNovaPastaDesc(e.target.value)}
+                  placeholder="Finalidade desta categoria de documentos..."
+                  rows={2}
+                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-[#1E2D44]">
+              <button
+                type="button"
+                onClick={() => setIsNovaPastaOpen(false)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] text-xs font-semibold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={!novaPastaNome.trim() || !novaPastaSlug.trim() || criarPastaMutation.isPending}
+                onClick={() => criarPastaMutation.mutate()}
+                className="px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold cursor-pointer disabled:opacity-40"
+              >
+                {criarPastaMutation.isPending ? 'Criando...' : 'Criar Pasta'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Mover Documento / Alterar Pasta */}
+      {docParaMover && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white dark:bg-[#0D1524] rounded-3xl border border-slate-200 dark:border-[#1E2D44] p-6 shadow-2xl space-y-4">
+            <div className="flex justify-between items-center border-b border-slate-100 dark:border-[#1E2D44] pb-3">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <MoveRight className="w-4 h-4 text-sky-500" />
+                Mover ou Editar Documento
+              </h2>
+              <button onClick={() => setDocParaMover(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Título</label>
+                <input
+                  type="text"
+                  value={novoTituloDoc}
+                  onChange={(e) => setNovoTituloDoc(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Mover para Pasta</label>
+                <select
+                  value={destinoPasta}
+                  onChange={(e) => setDestinoPasta(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white font-mono"
+                >
+                  {pastas.map((p) => (
+                    <option key={p.id} value={p.slug}>
+                      {p.nome} ({p.slug})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-[#1E2D44]">
+              <button
+                type="button"
+                onClick={() => setDocParaMover(null)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] text-xs font-semibold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={moverDocMutation.isPending}
+                onClick={() => moverDocMutation.mutate()}
+                className="px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold cursor-pointer disabled:opacity-40"
+              >
+                {moverDocMutation.isPending ? 'Salvando...' : 'Confirmar Mudança'}
               </button>
             </div>
           </div>

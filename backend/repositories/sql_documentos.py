@@ -158,6 +158,165 @@ class SqlDocumentosRepository:
             conn.close()
         return self.buscar_documento_por_id(doc_id) or {}
 
+    def atualizar_documento(self, doc_id: int, dados: dict) -> Optional[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            set_clauses = []
+            params = []
+            if "categoria" in dados:
+                set_clauses.append("categoria = ?")
+                params.append(dados["categoria"])
+            if "titulo" in dados:
+                set_clauses.append("titulo = ?")
+                params.append(dados["titulo"])
+            if "visivel_colaborador" in dados:
+                set_clauses.append("visivel_colaborador = ?")
+                params.append(1 if dados["visivel_colaborador"] else 0)
+            if "colaborador_id" in dados:
+                set_clauses.append("colaborador_id = ?")
+                params.append(dados["colaborador_id"])
+            if not set_clauses:
+                return self.buscar_documento_por_id(doc_id)
+            params.append(doc_id)
+            c.execute(f"UPDATE documentos_prontuario SET {', '.join(set_clauses)} WHERE id = ?", tuple(params))
+            conn.commit()
+            return self.buscar_documento_por_id(doc_id)
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def excluir_documento(self, doc_id: int) -> bool:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("DELETE FROM documentos_prontuario WHERE id = ?", (doc_id,))
+            deleted = c.rowcount > 0
+            conn.commit()
+            return deleted
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def listar_pastas(self, empresa_id: int = 1) -> List[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute(
+                """
+                SELECT p.*, COUNT(d.id) AS total_documentos
+                FROM ged_configuracoes_pastas p
+                LEFT JOIN documentos_prontuario d ON UPPER(d.categoria) = UPPER(p.slug) AND d.empresa_id = p.empresa_id
+                WHERE p.empresa_id = ?
+                GROUP BY p.id
+                ORDER BY p.id ASC
+                """,
+                (empresa_id,),
+            )
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            conn.close()
+
+    def buscar_pasta_por_slug(self, slug: str, empresa_id: int = 1) -> Optional[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute(
+                "SELECT * FROM ged_configuracoes_pastas WHERE empresa_id = ? AND LOWER(slug) = LOWER(?)",
+                (empresa_id, slug.strip()),
+            )
+            row = c.fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
+
+    def criar_pasta(self, dados: dict) -> dict:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            now_iso = dados.get("criado_em") or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            c.execute(
+                """
+                INSERT INTO ged_configuracoes_pastas (
+                    empresa_id, slug, nome, descricao, sigilo_nivel, retencao_anos, criptografar_em_repouso, criado_em
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    dados.get("empresa_id", 1),
+                    dados["slug"].strip().lower(),
+                    dados["nome"].strip(),
+                    dados.get("descricao", ""),
+                    dados.get("sigilo_nivel", "GERAL").upper(),
+                    int(dados.get("retencao_anos", 5)),
+                    1 if dados.get("criptografar_em_repouso") else 0,
+                    now_iso,
+                ),
+            )
+            pasta_id = int(c.lastrowid or 0)
+            conn.commit()
+            c.execute("SELECT * FROM ged_configuracoes_pastas WHERE id = ?", (pasta_id,))
+            return dict(c.fetchone() or {})
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def atualizar_pasta(self, pasta_id: int, dados: dict) -> Optional[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            set_clauses = []
+            params = []
+            if "nome" in dados:
+                set_clauses.append("nome = ?")
+                params.append(dados["nome"].strip())
+            if "descricao" in dados:
+                set_clauses.append("descricao = ?")
+                params.append(dados["descricao"])
+            if "sigilo_nivel" in dados:
+                set_clauses.append("sigilo_nivel = ?")
+                params.append(dados["sigilo_nivel"].upper())
+            if "retencao_anos" in dados:
+                set_clauses.append("retencao_anos = ?")
+                params.append(int(dados["retencao_anos"]))
+            if "criptografar_em_repouso" in dados:
+                set_clauses.append("criptografar_em_repouso = ?")
+                params.append(1 if dados["criptografar_em_repouso"] else 0)
+            if not set_clauses:
+                c.execute("SELECT * FROM ged_configuracoes_pastas WHERE id = ?", (pasta_id,))
+                row = c.fetchone()
+                return dict(row) if row else None
+            params.append(pasta_id)
+            c.execute(f"UPDATE ged_configuracoes_pastas SET {', '.join(set_clauses)} WHERE id = ?", tuple(params))
+            conn.commit()
+            c.execute("SELECT * FROM ged_configuracoes_pastas WHERE id = ?", (pasta_id,))
+            row = c.fetchone()
+            return dict(row) if row else None
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def excluir_pasta(self, pasta_id: int) -> bool:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("DELETE FROM ged_configuracoes_pastas WHERE id = ?", (pasta_id,))
+            deleted = c.rowcount > 0
+            conn.commit()
+            return deleted
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
     def registrar_auditoria_lgpd(
         self,
         usuario_id: Optional[int],
