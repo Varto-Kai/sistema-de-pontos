@@ -3,18 +3,26 @@ from datetime import datetime
 from typing import List, Optional
 
 from ..database import get_connection
+from .shared_queries import registrar_auditoria_lgpd_sql, buscar_colaborador_por_id_sql
 
 
 class SqlAtestadosRepository:
+    def __init__(self, conn=None):
+        self._conn = conn
+        self._in_tx = False
+
+    def _acquire_conn(self):
+        if self._conn is not None:
+            return self._conn, False
+        return get_connection(), True
+
     def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
-        conn = get_connection()
+        conn, should_close = self._acquire_conn()
         try:
-            c = conn.cursor()
-            c.execute("SELECT * FROM colaboradores WHERE id = ?", (colaborador_id,))
-            row = c.fetchone()
-            return dict(row) if row else None
+            return buscar_colaborador_por_id_sql(conn, colaborador_id)
         finally:
-            conn.close()
+            if should_close:
+                conn.close()
 
     def inserir_documento_prontuario(self, doc: dict) -> int:
         conn = get_connection()
@@ -245,24 +253,17 @@ class SqlAtestadosRepository:
         detalhes: Optional[str] = None,
         ip_origem: str = "127.0.0.1",
     ) -> None:
-        conn = get_connection()
+        conn, should_close = self._acquire_conn()
         try:
-            c = conn.cursor()
-            c.execute(
-                """
-                INSERT INTO auditoria_lgpd (usuario_id, acao, tipo_recurso, recurso_id, detalhes, ip_origem, criado_em)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    usuario_id,
-                    acao,
-                    tipo_recurso,
-                    recurso_id,
-                    detalhes,
-                    ip_origem,
-                    datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                ),
+            registrar_auditoria_lgpd_sql(
+                conn=conn,
+                usuario_id=usuario_id,
+                acao=acao,
+                tipo_recurso=tipo_recurso,
+                recurso_id=recurso_id,
+                detalhes=detalhes,
+                ip_origem=ip_origem,
             )
-            conn.commit()
         finally:
-            conn.close()
+            if should_close:
+                conn.close()

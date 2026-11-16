@@ -63,11 +63,7 @@ def apurar_tratamento_mensal(
 
     marcacoes = repo.listar_marcacoes_periodo(colaborador_id=colaborador_id, mes_ano=mes_ano)
     ajustes = repo.listar_ajustes_periodo(colaborador_id=colaborador_id, mes_ano=mes_ano)
-    afastamentos_datas = (
-        repo.listar_datas_afastamento_periodo(colaborador_id=colaborador_id, mes_ano=mes_ano)
-        if hasattr(repo, "listar_datas_afastamento_periodo")
-        else {}
-    )
+    afastamentos_datas = repo.listar_datas_afastamento_periodo(colaborador_id=colaborador_id, mes_ano=mes_ano)
 
     # Sanitização LGPD de Ajustes médicos (sigilo de CID para gestores)
     if user["role"] == "gestor" and colaborador_id != user.get("colaborador_id"):

@@ -104,6 +104,9 @@ class PendenciasRepositoryPort(Protocol):
     def listar_solicitacoes_escala_pendentes(
         self, liderados_ids: Optional[List[int]] = None, limit: int = 50, offset: int = 0
     ) -> List[dict]: ...
+    def listar_ferias_pendentes(
+        self, liderados_ids: Optional[List[int]] = None, limit: int = 50, offset: int = 0
+    ) -> List[dict]: ...
     def buscar_inconsistencia_por_id(self, inconsistencia_id: int) -> Optional[dict]: ...
     def resolver_inconsistencia(self, inconsistencia_id: int, resolvido_em: str) -> Optional[dict]: ...
 
@@ -218,6 +221,7 @@ class CltRepositoryPort(Protocol):
     def listar_marcacoes_periodo(self, colaborador_id: int, mes_ano: str) -> List[dict]: ...
     def listar_ajustes_periodo(self, colaborador_id: int, mes_ano: str) -> List[dict]: ...
     def buscar_espelho_mensal(self, colaborador_id: int, mes_ano: str) -> Optional[dict]: ...
+    def listar_datas_afastamento_periodo(self, colaborador_id: int, mes_ano: str) -> dict: ...
 
 
 @runtime_checkable
@@ -437,6 +441,29 @@ class AdmissoesRepositoryPort(Protocol):
         periodo_aquisitivo_dados: dict,
         efetivado_em: str,
     ) -> dict: ...
+    def registrar_auditoria_lgpd(
+        self,
+        usuario_id: Optional[int],
+        acao: str,
+        tipo_recurso: str,
+        recurso_id: Optional[str] = None,
+        detalhes: Optional[str] = None,
+        ip_origem: str = "127.0.0.1",
+    ) -> None: ...
+
+
+@runtime_checkable
+class UnitOfWorkPort(Protocol):
+    """Porta de Saída para gerenciamento transacional atômico (Unit of Work)."""
+    def __enter__(self) -> "UnitOfWorkPort": ...
+    def __exit__(self, exc_type, exc_val, exc_tb) -> None: ...
+    def commit(self) -> None: ...
+    def rollback(self) -> None: ...
+
+
+@runtime_checkable
+class AuditLoggerPort(Protocol):
+    """Porta de Saída unificada para registros de conformidade LGPD."""
     def registrar_auditoria_lgpd(
         self,
         usuario_id: Optional[int],

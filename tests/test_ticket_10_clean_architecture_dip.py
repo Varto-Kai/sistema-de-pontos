@@ -290,6 +290,9 @@ class InMemoryCltRepository:
     def buscar_espelho_mensal(self, colaborador_id: int, mes_ano: str) -> Optional[dict]:
         return None
 
+    def listar_datas_afastamento_periodo(self, colaborador_id: int, mes_ano: str) -> dict:
+        return {}
+
 
 class InMemoryFiscalRepository:
     """Fake Repository em memória aderente ao protocolo `FiscalRepositoryPort`."""

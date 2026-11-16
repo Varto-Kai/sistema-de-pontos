@@ -13,6 +13,11 @@ import calendar
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Any
 from ..database import get_connection
+from .shared_queries import (
+    registrar_auditoria_lgpd_sql,
+    buscar_colaborador_por_id_sql,
+    listar_liderados_gestor_sql,
+)
 
 
 class SqlIdentidadeRepository:
@@ -152,21 +157,16 @@ class SqlIdentidadeRepository:
     ) -> None:
         conn, should_close = self._acquire_conn()
         try:
-            c = conn.cursor()
-            now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            c.execute("""
-            INSERT INTO auditoria_lgpd (usuario_id, acao, tipo_recurso, recurso_id, ip_origem, detalhes, criado_em)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """, (
-                usuario_id,
-                acao,
-                tipo_recurso,
-                str(recurso_id) if recurso_id is not None else None,
-                ip_origem,
-                detalhes,
-                now_str
-            ))
-            if not self._in_tx:
+            registrar_auditoria_lgpd_sql(
+                conn=conn,
+                usuario_id=usuario_id,
+                acao=acao,
+                tipo_recurso=tipo_recurso,
+                recurso_id=recurso_id,
+                detalhes=detalhes,
+                ip_origem=ip_origem,
+            )
+            if not self._in_tx and should_close:
                 conn.commit()
         finally:
             if should_close:
@@ -627,10 +627,7 @@ class SqlRepPRepository:
         
 
     def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
-        c = self._get_conn().cursor()
-        c.execute("SELECT * FROM colaboradores WHERE id = ?", (colaborador_id,))
-        row = c.fetchone()
-        return dict(row) if row else None
+        return buscar_colaborador_por_id_sql(self._get_conn(), colaborador_id)
 
     def buscar_empresa_por_id(self, empresa_id: int) -> dict:
         c = self._get_conn().cursor()
@@ -883,15 +880,22 @@ class SqlRepPRepository:
 class SqlCltRepository:
     """Implementação SQL concreta de `CltRepositoryPort`."""
 
+    def __init__(self, conn=None):
+        self._conn = conn
+        self._in_tx = False
+
+    def _acquire_conn(self):
+        if self._conn is not None:
+            return self._conn, False
+        return get_connection(), True
+
     def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
-        conn = get_connection()
+        conn, should_close = self._acquire_conn()
         try:
-            c = conn.cursor()
-            c.execute("SELECT * FROM colaboradores WHERE id = ?", (colaborador_id,))
-            row = c.fetchone()
-            return dict(row) if row else None
+            return buscar_colaborador_por_id_sql(conn, colaborador_id)
         finally:
-            conn.close()
+            if should_close:
+                conn.close()
 
     def listar_marcacoes_periodo(self, colaborador_id: int, mes_ano: str) -> List[dict]:
         conn = get_connection()
@@ -1038,15 +1042,22 @@ class SqlCltRepository:
 class SqlPtrpRepository:
     """Implementação SQL concreta de `PtrpRepositoryPort`."""
 
+    def __init__(self, conn=None):
+        self._conn = conn
+        self._in_tx = False
+
+    def _acquire_conn(self):
+        if self._conn is not None:
+            return self._conn, False
+        return get_connection(), True
+
     def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
-        conn = get_connection()
+        conn, should_close = self._acquire_conn()
         try:
-            c = conn.cursor()
-            c.execute("SELECT * FROM colaboradores WHERE id = ?", (colaborador_id,))
-            row = c.fetchone()
-            return dict(row) if row else None
+            return buscar_colaborador_por_id_sql(conn, colaborador_id)
         finally:
-            conn.close()
+            if should_close:
+                conn.close()
 
 
     def obter_competencia(self, mes_ano: str) -> Optional[dict]:
@@ -1173,27 +1184,12 @@ class SqlPtrpRepository:
             conn.close()
 
     def listar_liderados_gestor(self, role: str, colaborador_id: Optional[int]) -> List[dict]:
-        conn = get_connection()
+        conn, should_close = self._acquire_conn()
         try:
-            c = conn.cursor()
-            if role == "admin":
-                c.execute("SELECT * FROM colaboradores ORDER BY nome ASC")
-                return [dict(r) for r in c.fetchall()]
-            else:
-                c.execute(
-                    "SELECT * FROM colaboradores WHERE gestor_id = ? ORDER BY nome ASC",
-                    (colaborador_id,)
-                )
-                rows = c.fetchall()
-                if not rows:
-                    c.execute(
-                        "SELECT * FROM colaboradores WHERE id != ? ORDER BY nome ASC",
-                        (colaborador_id or 0,)
-                    )
-                    rows = c.fetchall()
-                return [dict(r) for r in rows]
+            return listar_liderados_gestor_sql(conn, role, colaborador_id)
         finally:
-            conn.close()
+            if should_close:
+                conn.close()
 
     def listar_ajustes_pendentes_equipe(self, liderados_ids: List[int]) -> List[dict]:
         if not liderados_ids:
@@ -1430,18 +1426,33 @@ class SqlPtrpRepository:
         detalhes: Optional[str] = None,
         ip_origem: str = "127.0.0.1"
     ) -> None:
-        SqlIdentidadeRepository().registrar_auditoria_lgpd(
-            usuario_id=usuario_id,
-            acao=acao,
-            tipo_recurso=tipo_recurso,
-            recurso_id=recurso_id,
-            detalhes=detalhes,
-            ip_origem=ip_origem
-        )
+        conn, should_close = self._acquire_conn()
+        try:
+            registrar_auditoria_lgpd_sql(
+                conn=conn,
+                usuario_id=usuario_id,
+                acao=acao,
+                tipo_recurso=tipo_recurso,
+                recurso_id=recurso_id,
+                detalhes=detalhes,
+                ip_origem=ip_origem,
+            )
+        finally:
+            if should_close:
+                conn.close()
 
 
 class SqlFiscalRepository:
     """Implementação SQL concreta de `FiscalRepositoryPort`."""
+
+    def __init__(self, conn=None):
+        self._conn = conn
+        self._in_tx = False
+
+    def _acquire_conn(self):
+        if self._conn is not None:
+            return self._conn, False
+        return get_connection(), True
 
     def listar_todas_marcacoes_ordenadas(self) -> List[dict]:
         conn = get_connection()
@@ -1593,14 +1604,20 @@ class SqlFiscalRepository:
         detalhes: Optional[str] = None,
         ip_origem: str = "127.0.0.1"
     ) -> None:
-        SqlIdentidadeRepository().registrar_auditoria_lgpd(
-            usuario_id=usuario_id,
-            acao=acao,
-            tipo_recurso=tipo_recurso,
-            recurso_id=recurso_id,
-            detalhes=detalhes,
-            ip_origem=ip_origem
-        )
+        conn, should_close = self._acquire_conn()
+        try:
+            registrar_auditoria_lgpd_sql(
+                conn=conn,
+                usuario_id=usuario_id,
+                acao=acao,
+                tipo_recurso=tipo_recurso,
+                recurso_id=recurso_id,
+                detalhes=detalhes,
+                ip_origem=ip_origem,
+            )
+        finally:
+            if should_close:
+                conn.close()
 
 
 class SqlEscalasProjectionRepository:

@@ -260,7 +260,7 @@ def _gravar_ponto_core(
 
     # Verificação passiva de batida em folga compensatória planejada — Portaria 671 / TASK-085
     try:
-        if hasattr(repo, "verificar_folga_compensatoria") and repo.verificar_folga_compensatoria(colab["id"], data_marcacao_iso):
+        if repo.verificar_folga_compensatoria(colab["id"], data_marcacao_iso):
             alertas_lista.append("BATIDA_EM_FOLGA_COMPENSATORIA")
     except Exception:
         pass
@@ -324,8 +324,7 @@ def _gravar_ponto_core(
     # Se a marcação ocorreu em folga compensatória planejada, emite evento de invalidação na stream do colaborador (TASK-085)
     if "BATIDA_EM_FOLGA_COMPENSATORIA" in alertas_lista:
         try:
-            if hasattr(repo, "registrar_invalidacao_folga"):
-                repo.registrar_invalidacao_folga(colab["id"], data_marcacao_iso, novo_nsr)
+            repo.registrar_invalidacao_folga(colab["id"], data_marcacao_iso, novo_nsr)
         except Exception:
             pass
 

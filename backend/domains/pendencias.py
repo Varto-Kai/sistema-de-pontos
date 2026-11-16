@@ -158,16 +158,15 @@ def listar_pendencias_dominio(
             "sigilo_medico": False,
         })
 
-    if hasattr(repo, "listar_ferias_pendentes"):
-        for fer in repo.listar_ferias_pendentes(liderados_ids=liderados_ids, limit=fetch_cap, offset=0):
-            if dept_filter and (fer.get("departamento") or "").strip().lower() != dept_filter:
-                continue
-            itens.append({
-                "tipo": "FERIAS",
-                "id": int(fer["id"]),
-                "colaborador_id": int(fer["colaborador_id"]),
-                "colaborador_nome": fer.get("colaborador_nome"),
-                "colaborador_matricula": fer.get("colaborador_matricula"),
+    for fer in repo.listar_ferias_pendentes(liderados_ids=liderados_ids, limit=fetch_cap, offset=0):
+        if dept_filter and (fer.get("departamento") or "").strip().lower() != dept_filter:
+            continue
+        itens.append({
+            "tipo": "FERIAS",
+            "id": int(fer["id"]),
+            "colaborador_id": int(fer["colaborador_id"]),
+            "colaborador_nome": fer.get("colaborador_nome"),
+            "colaborador_matricula": fer.get("colaborador_matricula"),
                 "departamento": fer.get("departamento"),
                 "cargo": fer.get("cargo"),
                 "titulo": f"Férias CLT ({fer['data_inicio']} a {fer['data_fim']} · {fer['dias_solicitados']}d)",

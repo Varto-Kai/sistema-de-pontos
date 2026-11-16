@@ -2,6 +2,7 @@
 from typing import List, Optional
 
 from ..database import get_connection
+from .shared_queries import listar_liderados_gestor_sql
 
 
 def _build_in_filter(column: str, ids: Optional[List[int]], params: List[object]) -> str:
@@ -15,27 +16,22 @@ def _build_in_filter(column: str, ids: Optional[List[int]], params: List[object]
 
 
 class SqlPendenciasRepository:
+    def __init__(self, conn=None):
+        self._conn = conn
+        self._in_tx = False
+
+    def _acquire_conn(self):
+        if self._conn is not None:
+            return self._conn, False
+        return get_connection(), True
+
     def listar_liderados_gestor(self, role: str, colaborador_id: Optional[int]) -> List[dict]:
-        conn = get_connection()
+        conn, should_close = self._acquire_conn()
         try:
-            c = conn.cursor()
-            if role == "admin":
-                c.execute(
-                    "SELECT id, nome, cpf, matricula, cargo, departamento FROM colaboradores ORDER BY nome"
-                )
-            elif role == "gestor":
-                c.execute(
-                    "SELECT id, nome, cpf, matricula, cargo, departamento FROM colaboradores WHERE gestor_id = ? OR id = ? ORDER BY nome",
-                    (colaborador_id, colaborador_id),
-                )
-            else:
-                c.execute(
-                    "SELECT id, nome, cpf, matricula, cargo, departamento FROM colaboradores WHERE id = ?",
-                    (colaborador_id,),
-                )
-            return [dict(r) for r in c.fetchall()]
+            return listar_liderados_gestor_sql(conn, role, colaborador_id)
         finally:
-            conn.close()
+            if should_close:
+                conn.close()
 
     def listar_ajustes_pendentes(
         self, liderados_ids: Optional[List[int]] = None, limit: int = 50, offset: int = 0

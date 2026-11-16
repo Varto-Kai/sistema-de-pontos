@@ -40,6 +40,7 @@ from ..repositories import (
     SqlAdmissoesRepository,
     SqlEscalasProjectionRepository,
     SqlEventStoreRepository,
+    SqlUnitOfWork,
 )
 from ..adapters import ConsoleEmailSenderAdapter, SMTPEmailSenderAdapter
 from ..domains.identidade import validar_sessao_token, verificar_permissao_rbac
@@ -108,6 +109,10 @@ def get_escalas_projection_repo() -> EscalasProjectionPort:
 
 def get_event_store_repo() -> EventStorePort:
     return SqlEventStoreRepository()
+
+
+def get_uow() -> SqlUnitOfWork:
+    return SqlUnitOfWork()
 
 
 TRUSTED_PROXIES = set(filter(None, [

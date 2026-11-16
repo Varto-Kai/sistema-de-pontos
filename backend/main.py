@@ -9,12 +9,8 @@ from sqlalchemy import text
 from .core.exceptions import DomainError
 from .database import init_db, engine, IS_POSTGRES
 from .routers import ALL_ROUTERS
-from .routers.dependencies import get_current_user, require_role, get_identidade_repo, get_email_sender
-from .domains.identidade import LoginRequest, ConsentimentoLGPDRequest, provisionar_admin_day_zero
-from .domains.rep_p import RegistroPontoRequest, SincronizarPontosRequest, calcular_distancia_haversine
-from .domains.clt import apurar_tratamento_mensal as get_tratamento_mes
-from .domains.ptrp import AjusteRequest, DecisaoAjusteRequest, AcaoAjusteRequest, ReabrirCompetenciaRequest, AssinarEspelhoRequest
-from .domains.fiscal import ExportarFolhaRequest
+from .routers.dependencies import get_identidade_repo, get_email_sender
+from .domains.identidade import provisionar_admin_day_zero
 
 logger = logging.getLogger("kairos.main")
 
