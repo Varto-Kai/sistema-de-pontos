@@ -18,6 +18,8 @@ import { EscalaHeatmap } from '../components/EscalaHeatmap';
 import { HomologacaoDrawer } from '../components/HomologacaoDrawer';
 import { EmergenciaModal } from '../components/EmergenciaModal';
 import { NovaSolicitacaoModal } from '../components/NovaSolicitacaoModal';
+import { NovoTurnoModal } from '../components/NovoTurnoModal';
+import { ElaborarEscalaModal } from '../components/ElaborarEscalaModal';
 import type {
   HeatmapResponse,
   TurnoTrabalho,
@@ -57,6 +59,9 @@ export const EscalasPage: React.FC = () => {
   const [emergenciaPreload, setEmergenciaPreload] = useState<{ dia: string; turnoId: number }>({ dia: '', turnoId: 1 });
   const [novaSolicitacaoModalOpen, setNovaSolicitacaoModalOpen] = useState(false);
   const [solicitacaoPreload, setSolicitacaoPreload] = useState<{ dia: string; turnoId: number }>({ dia: '', turnoId: 1 });
+  const [novoTurnoModalOpen, setNovoTurnoModalOpen] = useState(false);
+  const [turnoParaEditar, setTurnoParaEditar] = useState<TurnoTrabalho | null>(null);
+  const [elaborarEscalaModalOpen, setElaborarEscalaModalOpen] = useState(false);
 
   // Carregar dados principais
   const carregarDados = async () => {
@@ -147,6 +152,16 @@ export const EscalasPage: React.FC = () => {
               <Plus className="w-4 h-4" />
               Solicitar Permuta / Folga
             </button>
+
+            {isGestor && (
+              <button
+                onClick={() => setElaborarEscalaModalOpen(true)}
+                className="btn-pressable flex-1 sm:flex-initial px-4 py-2.5 text-xs font-bold rounded-xl bg-sky-600 hover:bg-sky-500 text-white shadow-xs shadow-sky-600/20 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+              >
+                <Calendar className="w-4 h-4" />
+                Elaborar Escala do Time
+              </button>
+            )}
 
             {isGestor && (
               <button
@@ -423,72 +438,110 @@ export const EscalasPage: React.FC = () => {
           )}
 
           {activeTab === 'turnos' && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {turnos.map((t) => (
-                <div
-                  key={t.id}
-                  className="card-taste bg-white dark:bg-[#0D1524] rounded-3xl border border-slate-200/90 dark:border-[#1E2D44] p-6 shadow-xs flex flex-col justify-between group"
-                >
-                  <div className="space-y-4">
-                    {/* Header do Turno */}
-                    <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#1E2D44]">
-                      <div className="flex items-center gap-2.5">
-                        <span
-                          className="w-3.5 h-3.5 rounded-full ring-2 ring-white dark:ring-[#0D1524] shadow-2xs"
-                          style={{ backgroundColor: t.cor_identificadora || '#0284C7' }}
-                        />
-                        <h3 className="text-base font-display font-bold text-slate-900 dark:text-white">
-                          {t.nome}
-                        </h3>
-                      </div>
-                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                        ATIVO
-                      </span>
-                    </div>
-
-                    {/* Especificações de Telemetria */}
-                    <div className="space-y-2.5 text-xs">
-                      <div className="flex items-center justify-between py-1 border-b border-slate-100/80 dark:border-slate-800/80">
-                        <span className="text-slate-500 dark:text-slate-400">Horário Previsto:</span>
-                        <span className="font-mono font-bold text-slate-900 dark:text-white">
-                          {t.horario_inicio} às {t.horario_fim}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between py-1 border-b border-slate-100/80 dark:border-slate-800/80">
-                        <span className="text-slate-500 dark:text-slate-400">Duração / Intervalo:</span>
-                        <span className="font-mono text-slate-700 dark:text-slate-300">
-                          {Math.floor(t.duracao_minutos / 60)}h ({t.intervalo_minutos} min pausa CLT)
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between py-1 border-b border-slate-100/80 dark:border-slate-800/80">
-                        <span className="text-slate-500 dark:text-slate-400">Quórum Mínimo Requerido:</span>
-                        <span className="font-mono font-bold text-sky-600 dark:text-sky-400">
-                          {t.quorum_minimo} operadores
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Mini Gauge de Capacidade */}
-                    <div className="pt-2">
-                      <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 dark:text-slate-400 mb-1">
-                        <span>Capacidade Operacional</span>
-                        <span className="font-bold text-sky-600 dark:text-sky-400">100% Coberto</span>
-                      </div>
-                      <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                        <div
-                          className="bg-sky-600 dark:bg-sky-400 h-full rounded-full transition-all"
-                          style={{ width: '100%' }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-4 mt-4 border-t border-slate-100 dark:border-[#1E2D44] text-[11px] text-slate-400 font-sans flex items-center justify-between">
-                    <span>Call Center / Suporte ISP</span>
-                    <span className="font-mono text-[10px]">CLT Art. 71</span>
-                  </div>
+            <div className="space-y-6">
+              {/* Barra de Ações de Gestão de Turnos & Quórum */}
+              <div className="card-taste bg-white dark:bg-[#0D1524] rounded-3xl border border-slate-200/90 dark:border-[#1E2D44] p-6 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div>
+                  <h3 className="text-base font-display font-bold text-slate-900 dark:text-white">
+                    Gestão de Turnos & Quórum do Time
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-sans mt-0.5">
+                    Configure os horários de trabalho, pausas intrajornada (Art. 71 CLT) e o quórum mínimo de operadores por equipe.
+                  </p>
                 </div>
-              ))}
+                {isGestor && (
+                  <button
+                    onClick={() => {
+                      setTurnoParaEditar(null);
+                      setNovoTurnoModalOpen(true);
+                    }}
+                    className="btn-pressable px-4 py-2 text-xs font-bold rounded-xl bg-sky-600 hover:bg-sky-500 text-white shadow-xs shadow-sky-600/20 flex items-center gap-1.5 transition-all cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Novo Turno / Definir Quórum
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {turnos.map((t) => (
+                  <div
+                    key={t.id}
+                    className="card-taste bg-white dark:bg-[#0D1524] rounded-3xl border border-slate-200/90 dark:border-[#1E2D44] p-6 shadow-xs flex flex-col justify-between group"
+                  >
+                    <div className="space-y-4">
+                      {/* Header do Turno */}
+                      <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#1E2D44]">
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className="w-3.5 h-3.5 rounded-full ring-2 ring-white dark:ring-[#0D1524] shadow-2xs"
+                            style={{ backgroundColor: t.cor_identificadora || '#0284C7' }}
+                          />
+                          <h3 className="text-base font-display font-bold text-slate-900 dark:text-white">
+                            {t.nome}
+                          </h3>
+                        </div>
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                          ATIVO
+                        </span>
+                      </div>
+
+                      {/* Especificações de Telemetria */}
+                      <div className="space-y-2.5 text-xs">
+                        <div className="flex items-center justify-between py-1 border-b border-slate-100/80 dark:border-slate-800/80">
+                          <span className="text-slate-500 dark:text-slate-400">Horário Previsto:</span>
+                          <span className="font-mono font-bold text-slate-900 dark:text-white">
+                            {t.horario_inicio} às {t.horario_fim}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between py-1 border-b border-slate-100/80 dark:border-slate-800/80">
+                          <span className="text-slate-500 dark:text-slate-400">Duração / Intervalo:</span>
+                          <span className="font-mono text-slate-700 dark:text-slate-300">
+                            {Math.floor(t.duracao_minutos / 60)}h ({t.intervalo_minutos} min pausa CLT)
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between py-1 border-b border-slate-100/80 dark:border-slate-800/80">
+                          <span className="text-slate-500 dark:text-slate-400">Quórum Mínimo Requerido:</span>
+                          <span className="font-mono font-bold text-sky-600 dark:text-sky-400">
+                            {t.quorum_minimo} operadores
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Mini Gauge de Capacidade */}
+                      <div className="pt-2">
+                        <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 dark:text-slate-400 mb-1">
+                          <span>Capacidade Operacional</span>
+                          <span className="font-bold text-sky-600 dark:text-sky-400">100% Coberto</span>
+                        </div>
+                        <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+                          <div
+                            className="bg-sky-600 dark:bg-sky-400 h-full rounded-full transition-all"
+                            style={{ width: '100%' }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-4 mt-4 border-t border-slate-100 dark:border-[#1E2D44] text-[11px] text-slate-400 font-sans flex items-center justify-between">
+                      {isGestor ? (
+                        <button
+                          onClick={() => {
+                            setTurnoParaEditar(t);
+                            setNovoTurnoModalOpen(true);
+                          }}
+                          className="font-bold text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
+                        >
+                          Editar Quórum / Horário
+                        </button>
+                      ) : (
+                        <span>Call Center / Suporte ISP</span>
+                      )}
+                      <span className="font-mono text-[10px]">CLT Art. 71</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </>
@@ -530,6 +583,33 @@ export const EscalasPage: React.FC = () => {
         initialData={solicitacaoPreload.dia}
         initialTurnoId={solicitacaoPreload.turnoId}
         turnos={turnos}
+      />
+
+      {/* Modal de Novo Turno & Definição de Quórum do Time (TASK-098) */}
+      <NovoTurnoModal
+        isOpen={novoTurnoModalOpen}
+        onClose={() => {
+          setNovoTurnoModalOpen(false);
+          setTurnoParaEditar(null);
+        }}
+        onSuccess={() => {
+          setNovoTurnoModalOpen(false);
+          setTurnoParaEditar(null);
+          carregarDados();
+        }}
+        turnoParaEditar={turnoParaEditar}
+      />
+
+      {/* Modal de Elaboração de Escala do Time pelo Gestor (TASK-098) */}
+      <ElaborarEscalaModal
+        isOpen={elaborarEscalaModalOpen}
+        onClose={() => setElaborarEscalaModalOpen(false)}
+        onSuccess={() => {
+          setElaborarEscalaModalOpen(false);
+          carregarDados();
+        }}
+        turnos={turnos}
+        colaboradores={colaboradoresMock}
       />
     </div>
   );

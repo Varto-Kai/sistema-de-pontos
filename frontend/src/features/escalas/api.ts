@@ -89,4 +89,33 @@ export const escalasApi = {
       body: JSON.stringify(payload),
     });
   },
+
+  async salvarTurno(payload: {
+    id?: number;
+    nome: string;
+    horario_inicio: string;
+    horario_fim: string;
+    duracao_minutos?: number;
+    intervalo_minutos?: number;
+    quorum_minimo: number;
+    cor_identificadora?: string;
+    ativo?: number;
+  }): Promise<{ mensagem: string; turno_id: number }> {
+    return apiClient('/api/escalas/turnos', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async planejarEscala(payload: {
+    colaborador_id: number;
+    turno_id: number;
+    datas: string[];
+    tipo_dia?: 'TRABALHO' | 'FOLGA_COMPENSATORIA' | 'DSR';
+  }): Promise<{ mensagem: string; dias_escalados: number }> {
+    return apiClient('/api/escalas/planejar', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
 };

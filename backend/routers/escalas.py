@@ -3,15 +3,16 @@ Controlador HTTP FastAPI para o Módulo de Escalas Operacionais & Troca de Plant
 Em conformidade com a CLT, Portaria MTP nº 671/2021, ADR-006 (Event Sourcing & CQRS) e AGENTS.md.
 """
 import logging
-from typing import Optional
+from typing import Optional, List
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, HTTPException, status
 from pydantic import BaseModel, Field
 
 from ..core.events import EventStorePort
 from ..core.ports import EscalasProjectionPort, IdentidadeRepositoryPort
 from ..domains.escalas import (
     TEXTOS_LEGAIS,
+    EscalaColaboradorAggregate,
     alocar_plantao_emergencial_dominio,
     buscar_substitutos_elegiveis_dominio,
     homologar_solicitacao_escala_dominio,
@@ -59,6 +60,25 @@ class AlocarEmergenciaRequest(BaseModel):
     motivo: str = Field(..., min_length=3)
     data_folga_compensatoria: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     turno_folga_id: Optional[int] = None
+
+
+class SalvarTurnoRequest(BaseModel):
+    id: Optional[int] = None
+    nome: str = Field(..., min_length=2)
+    horario_inicio: str = Field(..., pattern=r"^\d{2}:\d{2}$")
+    horario_fim: str = Field(..., pattern=r"^\d{2}:\d{2}$")
+    duracao_minutos: int = Field(default=480, ge=60, le=1440)
+    intervalo_minutos: int = Field(default=60, ge=15, le=120)
+    quorum_minimo: int = Field(default=4, ge=1)
+    cor_identificadora: str = Field(default="#0284C7")
+    ativo: int = Field(default=1)
+
+
+class PlanejarEscalaRequest(BaseModel):
+    colaborador_id: int
+    turno_id: int
+    datas: List[str]
+    tipo_dia: str = Field(default="TRABALHO", pattern=r"^(TRABALHO|FOLGA_COMPENSATORIA|DSR)$")
 
 
 # ==============================================================================
@@ -209,3 +229,77 @@ def alocar_plantao_emergencial(
         proj_repo=proj_repo,
         event_store=event_store,
     )
+
+
+@router.post("/turnos", status_code=status.HTTP_201_CREATED)
+def criar_ou_atualizar_turno(
+    req: SalvarTurnoRequest,
+    user: dict = Depends(require_role(["gestor", "admin"])),
+    proj_repo: EscalasProjectionPort = Depends(get_escalas_projection_repo),
+):
+    """Cria ou atualiza um turno de trabalho e define o quórum mínimo exigido para a equipe (TASK-098)."""
+    empresa_id = user.get("empresa_id") or 1
+    turno_data = {
+        "id": req.id,
+        "empresa_id": empresa_id,
+        "nome": req.nome,
+        "horario_inicio": req.horario_inicio,
+        "horario_fim": req.horario_fim,
+        "duracao_minutos": req.duracao_minutos,
+        "intervalo_minutos": req.intervalo_minutos,
+        "quorum_minimo": req.quorum_minimo,
+        "cor_identificadora": req.cor_identificadora,
+        "ativo": req.ativo,
+    }
+    turno_id = proj_repo.salvar_turno(turno_data)
+    return {"mensagem": "Turno e quórum salvos com sucesso", "turno_id": turno_id}
+
+
+@router.post("/planejar", status_code=status.HTTP_201_CREATED)
+def planejar_escala_colaborador(
+    req: PlanejarEscalaRequest,
+    user: dict = Depends(require_role(["gestor", "admin"])),
+    proj_repo: EscalasProjectionPort = Depends(get_escalas_projection_repo),
+    event_store: EventStorePort = Depends(get_event_store_repo),
+):
+    """
+    Atribui escala para o colaborador nos dias especificados, emitindo eventos imutáveis (TASK-098).
+    """
+    turno = proj_repo.obter_turno_por_id(req.turno_id)
+    if not turno:
+        raise HTTPException(status_code=404, detail="Turno não encontrado")
+
+    stream_id = f"escala-{req.colaborador_id}"
+    events, ver = event_store.load_stream(stream_id)
+    agregado = EscalaColaboradorAggregate(colaborador_id=req.colaborador_id)
+    if events:
+        agregado.load_from_history(events)
+
+    for data_str in req.datas:
+        if req.tipo_dia == "TRABALHO":
+            inicio_p = f"{data_str} {turno['horario_inicio']}:00"
+            fim_p = f"{data_str} {turno['horario_fim']}:00"
+            agregado.atribuir_escala_diaria(
+                data=data_str,
+                turno_id=req.turno_id,
+                inicio_previsto=inicio_p,
+                fim_previsto=fim_p,
+                tipo_dia="TRABALHO",
+                origem_escala="PLANEJADO_GESTOR"
+            )
+        else:
+            agregado.agendar_folga_compensatoria(
+                data=data_str,
+                turno_id=req.turno_id,
+                inicio_previsto=f"{data_str} 00:00:00",
+                fim_previsto=f"{data_str} 23:59:59"
+            )
+
+    uncommitted = agregado.get_uncommitted_events()
+    event_store.append_to_stream(stream_id, uncommitted, expected_version=ver)
+    agregado.mark_changes_as_committed()
+    for ev in uncommitted:
+        proj_repo.projetar_evento_escala(ev)
+
+    return {"mensagem": f"Escala planejada para {len(req.datas)} dia(s) com sucesso.", "dias_escalados": len(req.datas)}
+
