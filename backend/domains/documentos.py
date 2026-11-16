@@ -5,7 +5,9 @@ from typing import List, Optional
 
 from ..core.exceptions import BusinessRuleError, ForbiddenError, ResourceNotFoundError
 from ..core.ports import DocumentosRepositoryPort
+from ..core.events import EventStorePort
 from ..core.storage import resolve_storage_path, save_file
+from .ged import EnvelopeAssinaturaAggregate
 
 VALID_DOCUMENT_CATEGORIES = {
     "CONTRATO",
@@ -251,10 +253,17 @@ def excluir_documento_dominio(
     if not doc:
         raise ResourceNotFoundError(f"Documento ID {doc_id} não encontrado.")
 
-    # Se for atestado vinculado a ajuste aprovado, impede exclusão
-    if doc.get("categoria") == "ATESTADO":
-        # Atestados de saúde sob custódia não podem ser removidos arbitrariamente
-        pass
+    # Bloqueio estrito de custódia médica e histórico probatório (LGPD Art. 11 / Portaria 671)
+    if (doc.get("categoria") or "").upper() == "ATESTADO":
+        repo.registrar_auditoria_lgpd(
+            usuario_id=user.get("id"),
+            acao="TENTATIVA_EXCLUSAO_ATESTADO_BLOQUEADA",
+            tipo_recurso="documentos_prontuario",
+            recurso_id=str(doc_id),
+            detalhes=json.dumps({"titulo": doc.get("titulo"), "motivo": "Bloqueio estrito de custódia médica LGPD Art. 11"}),
+            ip_origem=client_ip,
+        )
+        raise BusinessRuleError("Documentos de saúde e atestados médicos sob custódia legal não podem ser excluídos fisicamente.")
 
     sucesso = repo.excluir_documento(doc_id)
     if not sucesso:
@@ -346,6 +355,7 @@ def criar_envelope_para_documento_dominio(
     prazo_limite: Optional[str],
     user: dict,
     repo: DocumentosRepositoryPort,
+    event_store: Optional[EventStorePort] = None,
     client_ip: str = "127.0.0.1",
 ) -> dict:
     if user.get("role") not in ("admin", "gestor"):
@@ -364,6 +374,30 @@ def criar_envelope_para_documento_dominio(
     envelope_uuid = f"env-{uuid.uuid4().hex[:12]}"
     stream_id = f"ged_envelope-{envelope_uuid}"
 
+    # 1. Validação de regras e emissão de evento no Aggregate Root (Event Sourcing ADR-006)
+    agregado = EnvelopeAssinaturaAggregate(envelope_id=envelope_uuid)
+    agregado.criar_envelope(
+        titulo=titulo.strip(),
+        categoria=doc.get("categoria", "GERAL"),
+        empresa_id=doc.get("empresa_id", 1),
+        criado_por_usuario_id=user.get("id", 1),
+        documento_original_id=doc_id,
+        hash_sha256_original=doc.get("hash_sha256") or "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        signatarios=signatarios,
+        prazo_limite=prazo_limite,
+        metadata={"ip_origem": client_ip, "criado_por_role": user.get("role")},
+    )
+
+    uncommitted = agregado.get_uncommitted_events()
+    if event_store is not None and uncommitted:
+        event_store.append_to_stream(
+            stream_id=stream_id,
+            events=uncommitted,
+            expected_version=0,
+        )
+        agregado.mark_changes_as_committed()
+
+    # 2. Projeção Relacional CQRS
     dados_envelope = {
         "stream_id": stream_id,
         "empresa_id": doc.get("empresa_id", 1),
@@ -388,6 +422,7 @@ def criar_envelope_para_documento_dominio(
             "documento_id": doc_id,
             "titulo": titulo,
             "total_signatarios": len(signatarios),
+            "stream_id": stream_id,
         }),
         ip_origem=client_ip,
     )

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
@@ -128,52 +128,8 @@ export const ColaboradorDashboardView: React.FC<ColaboradorDashboardViewProps> =
   const horasTrabalhadasMes = apuracao?.totais?.horas_trabalhadas_formatadas || '154h 20m';
   const horasPrevistasMes = apuracao?.totais?.horas_previstas_formatadas || '160h 00m';
 
-  // Fallback de marcações caso a API ainda não tenha histórico
-  const marcacoes: MarcacaoItem[] =
-    rawMarcacoes && rawMarcacoes.length > 0
-      ? rawMarcacoes
-      : [
-          {
-            id: 1,
-            nsr: 1042,
-            data_hora: '2026-11-16 08:02:14',
-            tipo: 'ENTRADA',
-            status: 'TEMPO REGULAR',
-            hash: '4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a',
-          },
-          {
-            id: 2,
-            nsr: 1038,
-            data_hora: '2026-11-13 17:05:32',
-            tipo: 'SAIDA',
-            status: 'TEMPO REGULAR',
-            hash: 'a591a6d40bf420404a011733cfb7b190d62c65bf0bcda32b57b277d9ad9f146e',
-          },
-          {
-            id: 3,
-            nsr: 1035,
-            data_hora: '2026-11-13 13:02:11',
-            tipo: 'RETORNO_INTERVALO',
-            status: 'TEMPO REGULAR',
-            hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-          },
-          {
-            id: 4,
-            nsr: 1031,
-            data_hora: '2026-11-13 12:01:45',
-            tipo: 'SAIDA_INTERVALO',
-            status: 'TEMPO REGULAR',
-            hash: '8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4',
-          },
-          {
-            id: 5,
-            nsr: 1027,
-            data_hora: '2026-11-13 08:00:19',
-            tipo: 'ENTRADA',
-            status: 'TEMPO REGULAR',
-            hash: 'ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d',
-          },
-        ];
+  // Marcações reais do colaborador (sem mock fallback de dados artificiais)
+  const marcacoes: MarcacaoItem[] = rawMarcacoes || [];
 
   // Turno designado do colaborador
   const turnoDesignado =
@@ -190,16 +146,64 @@ export const ColaboradorDashboardView: React.FC<ColaboradorDashboardViewProps> =
           quorum_minimo: 8,
         };
 
-  // Dias da semana corrente para visualização simplificada da escala do time
-  const diasSemana = [
-    { dia: 'Seg', data: '16/Nov', turno: turnoDesignado.nome, horario: `${turnoDesignado.horario_inicio} - ${turnoDesignado.horario_fim}`, status: 'Trabalho Previsto', ehFolga: false },
-    { dia: 'Ter', data: '17/Nov', turno: turnoDesignado.nome, horario: `${turnoDesignado.horario_inicio} - ${turnoDesignado.horario_fim}`, status: 'Trabalho Previsto', ehFolga: false },
-    { dia: 'Qua', data: '18/Nov', turno: turnoDesignado.nome, horario: `${turnoDesignado.horario_inicio} - ${turnoDesignado.horario_fim}`, status: 'Trabalho Previsto', ehFolga: false },
-    { dia: 'Qui', data: '19/Nov', turno: turnoDesignado.nome, horario: `${turnoDesignado.horario_inicio} - ${turnoDesignado.horario_fim}`, status: 'Trabalho Previsto', ehFolga: false },
-    { dia: 'Sex', data: '20/Nov', turno: turnoDesignado.nome, horario: `${turnoDesignado.horario_inicio} - ${turnoDesignado.horario_fim}`, status: 'Trabalho Previsto', ehFolga: false },
-    { dia: 'Sáb', data: '21/Nov', turno: 'Folga Semanal', horario: 'Compensado', status: 'Folga / DSR', ehFolga: true },
-    { dia: 'Dom', data: '22/Nov', turno: 'DSR Constitucional', horario: 'Repouso', status: 'DSR CLT Art. 386', ehFolga: true },
-  ];
+  // Dias da semana corrente calculados dinamicamente com base na escala real
+  const diasSemana = useMemo(() => {
+    const hoje = new Date();
+    const currentDay = hoje.getDay(); // 0 = Domingo, 1 = Segunda
+    const distanceToMonday = currentDay === 0 ? -6 : 1 - currentDay;
+    const monday = new Date(hoje);
+    monday.setDate(hoje.getDate() + distanceToMonday);
+
+    const nomesDias = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+    const meses = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(monday);
+      d.setDate(monday.getDate() + i);
+      const diaStr = `${String(d.getDate()).padStart(2, '0')}/${meses[d.getMonth()]}`;
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const isoData = `${yyyy}-${mm}-${dd}`;
+      const ehFimDeSemana = i >= 5;
+
+      const escalaDoDia = heatmapData?.dias?.find((item) => item.data === isoData);
+      const turnoDoColaborador = escalaDoDia?.turnos?.find((t) =>
+        t.colaboradores?.some((c) => c.colaborador_id === user?.colaborador_id)
+      );
+
+      if (turnoDoColaborador) {
+        return {
+          dia: nomesDias[i],
+          data: diaStr,
+          turno: turnoDoColaborador.turno_nome,
+          horario: `${turnoDoColaborador.horario_inicio} - ${turnoDoColaborador.horario_fim}`,
+          status: 'Trabalho Previsto',
+          ehFolga: false,
+        };
+      }
+
+      if (escalaDoDia && !ehFimDeSemana && turnoDesignado) {
+        return {
+          dia: nomesDias[i],
+          data: diaStr,
+          turno: turnoDesignado.nome,
+          horario: `${turnoDesignado.horario_inicio} - ${turnoDesignado.horario_fim}`,
+          status: 'Trabalho Previsto',
+          ehFolga: false,
+        };
+      }
+
+      return {
+        dia: nomesDias[i],
+        data: diaStr,
+        turno: ehFimDeSemana ? (i === 6 ? 'DSR Constitucional' : 'Folga Semanal') : turnoDesignado.nome,
+        horario: ehFimDeSemana ? (i === 6 ? 'Repouso' : 'Compensado') : `${turnoDesignado.horario_inicio} - ${turnoDesignado.horario_fim}`,
+        status: ehFimDeSemana ? (i === 6 ? 'DSR CLT Art. 386' : 'Folga / DSR') : 'Trabalho Previsto',
+        ehFolga: ehFimDeSemana,
+      };
+    });
+  }, [heatmapData, turnoDesignado]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -397,7 +401,17 @@ export const ColaboradorDashboardView: React.FC<ColaboradorDashboardViewProps> =
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {marcacoes.map((item, idx) => {
+                {marcacoes.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="py-8 text-center text-slate-500 dark:text-slate-400 text-xs">
+                      <div className="flex flex-col items-center justify-center gap-2">
+                        <Clock className="w-6 h-6 text-slate-400 opacity-60" />
+                        <span>Nenhum registro de ponto encontrado para este período.</span>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  marcacoes.map((item, idx) => {
                   const nsrDisplay = item.nsr || 1040 - idx;
                   const dataHoraDisplay = item.data_hora;
                   const tipoDisplay = item.tipo_marcacao || item.tipo || 'ENTRADA';
@@ -454,7 +468,8 @@ export const ColaboradorDashboardView: React.FC<ColaboradorDashboardViewProps> =
                       </TableCell>
                     </TableRow>
                   );
-                })}
+                })
+              )}
               </TableBody>
             </Table>
           </div>

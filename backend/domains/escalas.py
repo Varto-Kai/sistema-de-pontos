@@ -16,7 +16,7 @@ from ..core.exceptions import (
     ResourceNotFoundError,
     UnprocessableDomainError,
 )
-from ..core.ports import EscalasProjectionPort, IdentidadeRepositoryPort
+from ..core.ports import ColaboradoresRepositoryPort, EscalasProjectionPort, IdentidadeRepositoryPort
 
 
 # ==============================================================================
@@ -1108,4 +1108,80 @@ def invalidar_folga_por_comparecimento_dominio(
         agg.mark_changes_as_committed()
         for evt in uncommitted:
             proj_repo.projetar_evento_escala(evt)
+
+
+def planejar_escala_colaborador_dominio(
+    colaborador_id: int,
+    datas: List[str],
+    turno_id: int,
+    tipo_dia: str,
+    user: dict,
+    proj_repo: EscalasProjectionPort,
+    event_store: EventStorePort,
+    colaboradores_repo: Optional[ColaboradoresRepositoryPort] = None,
+) -> dict:
+    """
+    Atribui escala para o colaborador nos dias especificados, emitindo eventos imutáveis
+    com controle de concorrência e validação estrita de subordinação (TASK-098 / TASK-106).
+    """
+    if user.get("role") not in ("admin", "gestor"):
+        raise ForbiddenError("Apenas Gestores e Administradores podem planejar escalas.")
+
+    if colaboradores_repo is not None:
+        colab = colaboradores_repo.buscar_colaborador_detalhe(colaborador_id)
+        if not colab:
+            raise ResourceNotFoundError(f"Colaborador ID {colaborador_id} não encontrado.")
+
+        if user.get("role") == "gestor":
+            gestor_cid = user.get("colaborador_id") or user.get("id")
+            liderados = colaboradores_repo.listar_colaboradores_filtrados(
+                role="gestor",
+                usuario_colaborador_id=gestor_cid,
+            )
+            ids_permitidos = {c["id"] for c in liderados}
+            if colaborador_id not in ids_permitidos:
+                raise ForbiddenError("Gestor só tem permissão para planejar escalas dos colaboradores de sua equipe.")
+
+    turno = proj_repo.obter_turno_por_id(turno_id)
+    if not turno:
+        raise ResourceNotFoundError("Turno não encontrado.")
+
+    stream_id = f"escala-{colaborador_id}"
+    events, ver = event_store.load_stream(stream_id)
+    agregado = EscalaColaboradorAggregate(colaborador_id=colaborador_id)
+    if events:
+        agregado.load_from_history(events)
+
+    for data_str in datas:
+        if tipo_dia == "TRABALHO":
+            inicio_p = f"{data_str} {turno['horario_inicio']}:00"
+            fim_p = f"{data_str} {turno['horario_fim']}:00"
+            agregado.atribuir_escala_diaria(
+                data=data_str,
+                turno_id=turno_id,
+                inicio_previsto=inicio_p,
+                fim_previsto=fim_p,
+                tipo_dia="TRABALHO",
+                origem_escala="PLANEJADO_GESTOR",
+            )
+        else:
+            agregado.agendar_folga_compensatoria(
+                data=data_str,
+                turno_id=turno_id,
+                inicio_previsto=f"{data_str} 00:00:00",
+                fim_previsto=f"{data_str} 23:59:59",
+            )
+
+    uncommitted = agregado.get_uncommitted_events()
+    if uncommitted:
+        event_store.append_to_stream(stream_id, uncommitted, expected_version=ver)
+        agregado.mark_changes_as_committed()
+        for ev in uncommitted:
+            proj_repo.projetar_evento_escala(ev)
+
+    return {
+        "mensagem": f"Escala planejada para {len(datas)} dia(s) com sucesso.",
+        "dias_escalados": len(datas),
+        "colaborador_id": colaborador_id,
+    }
 

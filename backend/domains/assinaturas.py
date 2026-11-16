@@ -455,20 +455,12 @@ def enviar_lembretes_assinatura_dominio(
     enviados = 0
     for item in pendentes:
         try:
-            if hasattr(email_sender, "enviar_notificacao"):
-                email_sender.enviar_notificacao(
-                    destinatario=item["email"],
-                    assunto=f"Lembrete de assinatura eletrônica do espelho ({mes_ano})",
-                    mensagem=f"Prezado(a) {item['nome']}, seu espelho de ponto referente ao período {mes_ano} está disponível para conferência e assinatura eletrônica.",
-                    dados_adicionais={"colaborador_id": item["colaborador_id"], "mes_ano": mes_ano},
-                )
-            else:
-                email_sender.enviar_email_convite(
-                    destinatario=item["email"],
-                    nome=item["nome"],
-                    link_onboarding=f"Lembrete de assinatura eletrônica do espelho ({mes_ano})",
-                    expira_em_horas=72,
-                )
+            email_sender.enviar_notificacao(
+                destinatario=item["email"],
+                assunto=f"Lembrete de assinatura eletrônica do espelho ({mes_ano})",
+                mensagem=f"Prezado(a) {item['nome']}, seu espelho de ponto referente ao período {mes_ano} está disponível para conferência e assinatura eletrônica.",
+                dados_adicionais={"colaborador_id": item["colaborador_id"], "mes_ano": mes_ano},
+            )
             enviados += 1
         except Exception:
             pass

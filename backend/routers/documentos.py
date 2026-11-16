@@ -6,6 +6,7 @@ from fastapi.responses import FileResponse
 
 from ..core.exceptions import ResourceNotFoundError
 from ..core.ports import DocumentosRepositoryPort
+from ..core.events import EventStorePort
 from ..domains.documentos import (
     criar_envelope_para_documento_dominio,
     criar_pasta_dominio,
@@ -22,6 +23,7 @@ from .dependencies import (
     extract_client_ip,
     get_current_user,
     get_documentos_repo,
+    get_event_store_repo,
     require_role,
 )
 
@@ -73,6 +75,7 @@ def enviar_documento_para_assinatura(
     request: Request,
     user: dict = Depends(require_role(["admin", "gestor"])),
     repo: DocumentosRepositoryPort = Depends(get_documentos_repo),
+    event_store: EventStorePort = Depends(get_event_store_repo),
 ):
     return criar_envelope_para_documento_dominio(
         doc_id=doc_id,
@@ -81,6 +84,7 @@ def enviar_documento_para_assinatura(
         prazo_limite=dados.get("prazo_limite"),
         user=user,
         repo=repo,
+        event_store=event_store,
         client_ip=extract_client_ip(request),
     )
 

@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Query, HTTPException, status
 from pydantic import BaseModel, Field
 
 from ..core.events import EventStorePort
-from ..core.ports import EscalasProjectionPort, IdentidadeRepositoryPort
+from ..core.ports import ColaboradoresRepositoryPort, EscalasProjectionPort, IdentidadeRepositoryPort
 from ..domains.escalas import (
     TEXTOS_LEGAIS,
     EscalaColaboradorAggregate,
@@ -17,9 +17,11 @@ from ..domains.escalas import (
     buscar_substitutos_elegiveis_dominio,
     homologar_solicitacao_escala_dominio,
     obter_heatmap_mensal_dominio,
+    planejar_escala_colaborador_dominio,
     submeter_solicitacao_escala_dominio,
 )
 from .dependencies import (
+    get_colaboradores_repo,
     get_current_user,
     get_escalas_projection_repo,
     get_event_store_repo,
@@ -261,45 +263,19 @@ def planejar_escala_colaborador(
     user: dict = Depends(require_role(["gestor", "admin"])),
     proj_repo: EscalasProjectionPort = Depends(get_escalas_projection_repo),
     event_store: EventStorePort = Depends(get_event_store_repo),
+    colab_repo: ColaboradoresRepositoryPort = Depends(get_colaboradores_repo),
 ):
     """
-    Atribui escala para o colaborador nos dias especificados, emitindo eventos imutáveis (TASK-098).
+    Atribui escala para o colaborador nos dias especificados, emitindo eventos imutáveis (TASK-098 / TASK-106).
     """
-    turno = proj_repo.obter_turno_por_id(req.turno_id)
-    if not turno:
-        raise HTTPException(status_code=404, detail="Turno não encontrado")
-
-    stream_id = f"escala-{req.colaborador_id}"
-    events, ver = event_store.load_stream(stream_id)
-    agregado = EscalaColaboradorAggregate(colaborador_id=req.colaborador_id)
-    if events:
-        agregado.load_from_history(events)
-
-    for data_str in req.datas:
-        if req.tipo_dia == "TRABALHO":
-            inicio_p = f"{data_str} {turno['horario_inicio']}:00"
-            fim_p = f"{data_str} {turno['horario_fim']}:00"
-            agregado.atribuir_escala_diaria(
-                data=data_str,
-                turno_id=req.turno_id,
-                inicio_previsto=inicio_p,
-                fim_previsto=fim_p,
-                tipo_dia="TRABALHO",
-                origem_escala="PLANEJADO_GESTOR"
-            )
-        else:
-            agregado.agendar_folga_compensatoria(
-                data=data_str,
-                turno_id=req.turno_id,
-                inicio_previsto=f"{data_str} 00:00:00",
-                fim_previsto=f"{data_str} 23:59:59"
-            )
-
-    uncommitted = agregado.get_uncommitted_events()
-    event_store.append_to_stream(stream_id, uncommitted, expected_version=ver)
-    agregado.mark_changes_as_committed()
-    for ev in uncommitted:
-        proj_repo.projetar_evento_escala(ev)
-
-    return {"mensagem": f"Escala planejada para {len(req.datas)} dia(s) com sucesso.", "dias_escalados": len(req.datas)}
+    return planejar_escala_colaborador_dominio(
+        colaborador_id=req.colaborador_id,
+        datas=req.datas,
+        turno_id=req.turno_id,
+        tipo_dia=req.tipo_dia,
+        user=user,
+        proj_repo=proj_repo,
+        event_store=event_store,
+        colaboradores_repo=colab_repo,
+    )
 
