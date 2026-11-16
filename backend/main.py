@@ -64,6 +64,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+from .routers.infraestrutura import setup_security_hardening
+setup_security_hardening(app)
+
 @app.exception_handler(DomainError)
 async def domain_error_handler(request: Request, exc: DomainError):
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail}, headers=exc.headers or None)

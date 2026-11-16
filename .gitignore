@@ -41,3 +41,8 @@ $RECYCLE.BIN/
 .codex/
 
 .impeccable/
+
+# Auditorias & Scratch temporários
+*report.md
+melhorias.txt
+

@@ -12,6 +12,7 @@ from . import (
     ferias,
     documentos,
     admissoes,
+    infraestrutura,
 )
 
 ALL_ROUTERS = (
@@ -27,6 +28,7 @@ ALL_ROUTERS = (
     fiscal.router,
     demo.router,
     escalas.router,
+    infraestrutura.router,
 )
 
 __all__ = [
