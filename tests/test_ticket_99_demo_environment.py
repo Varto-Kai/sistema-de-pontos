@@ -65,3 +65,16 @@ def test_demo_run_tests_endpoint(client):
     assert res.status_code == 200
     data = res.json()
     assert data["status"] == "queued"
+
+
+def test_lucas_silva_demo_credentials_auth(client):
+    """TASK-091: Valida que as credenciais do perfil demo Lucas Silva da LoginPage autenticam com sucesso."""
+    res = client.post("/api/auth/login", json={"email": "lucas.silva@vanguardalog.com.br", "senha": "demo123"})
+    assert res.status_code == 200
+    data = res.json()
+    assert "access_token" in data
+    assert data["usuario"]["email"] == "lucas.silva@vanguardalog.com.br"
+    assert data["usuario"]["role"] == "colaborador"
+    assert data["usuario"]["colaborador_id"] == 4
+    assert data["usuario"]["colaborador_nome"] == "Lucas Silva"
+

@@ -69,7 +69,7 @@ def reset_ambiente():
         """
         UPDATE usuarios
         SET termo_lgpd_aceito = 1, termo_lgpd_data = ?
-        WHERE email IN ('admin@tangerino.com.br', 'gestor@tangerino.com.br', 'colaborador@tangerino.com.br');
+        WHERE email IN ('admin@tangerino.com.br', 'gestor@tangerino.com.br', 'colaborador@tangerino.com.br', 'lucas.silva@vanguardalog.com.br');
         """,
         (now_iso,),
     )
