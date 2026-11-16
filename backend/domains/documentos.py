@@ -337,3 +337,66 @@ def excluir_pasta_dominio(
         ip_origem=client_ip,
     )
     return {"sucesso": True, "mensagem": f"Pasta '{pasta['nome']}' excluída com sucesso."}
+
+
+def criar_envelope_para_documento_dominio(
+    doc_id: int,
+    titulo: str,
+    signatarios: List[dict],
+    prazo_limite: Optional[str],
+    user: dict,
+    repo: DocumentosRepositoryPort,
+    client_ip: str = "127.0.0.1",
+) -> dict:
+    if user.get("role") not in ("admin", "gestor"):
+        raise ForbiddenError("Apenas Administradores e Gestores podem enviar documentos para assinatura.")
+
+    doc = repo.buscar_documento_por_id(doc_id)
+    if not doc:
+        raise ResourceNotFoundError(f"Documento ID {doc_id} não encontrado no GED.")
+
+    if not titulo or not titulo.strip():
+        raise BusinessRuleError("O título do envelope é obrigatório.")
+    if not signatarios:
+        raise BusinessRuleError("Informe pelo menos um signatário para a coleta de assinaturas.")
+
+    import uuid
+    envelope_uuid = f"env-{uuid.uuid4().hex[:12]}"
+    stream_id = f"ged_envelope-{envelope_uuid}"
+
+    dados_envelope = {
+        "stream_id": stream_id,
+        "empresa_id": doc.get("empresa_id", 1),
+        "titulo": titulo.strip(),
+        "categoria": doc.get("categoria", "GERAL"),
+        "status": "PENDENTE",
+        "documento_original_id": doc_id,
+        "criado_por_usuario_id": user.get("id", 1),
+        "prazo_limite": prazo_limite,
+        "hash_sha256_original": doc.get("hash_sha256"),
+        "codigo_validacao": f"VAL-{uuid.uuid4().hex[:8].upper()}",
+    }
+
+    envelope = repo.criar_envelope(dados_envelope, signatarios)
+
+    repo.registrar_auditoria_lgpd(
+        usuario_id=user.get("id"),
+        acao="ENVIAR_DOCUMENTO_ASSINATURA",
+        tipo_recurso="ged_envelopes_read_model",
+        recurso_id=str(envelope.get("id")),
+        detalhes=json.dumps({
+            "documento_id": doc_id,
+            "titulo": titulo,
+            "total_signatarios": len(signatarios),
+        }),
+        ip_origem=client_ip,
+    )
+    return envelope
+
+
+def listar_envelopes_dominio(
+    user: dict,
+    repo: DocumentosRepositoryPort,
+    status: Optional[str] = None,
+) -> List[dict]:
+    return repo.listar_envelopes(empresa_id=1, status=status)

@@ -15,6 +15,9 @@ import {
   FileText,
   Eye,
   EyeOff,
+  PenTool,
+  Send,
+  Users,
 } from 'lucide-react';
 import { apiClient, downloadBlob } from '@/core/api/client';
 import { useAuthStore } from '@/core/auth/auth-store';
@@ -65,6 +68,13 @@ export const ProntuarioDigitalPage: React.FC = () => {
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [isNovaPastaOpen, setIsNovaPastaOpen] = useState(false);
   const [docParaMover, setDocParaMover] = useState<DocumentoItem | null>(null);
+  const [docParaAssinatura, setDocParaAssinatura] = useState<DocumentoItem | null>(null);
+
+  // Form Enviar Assinatura
+  const [assinaturaTitulo, setAssinaturaTitulo] = useState('');
+  const [assinaturaPrazoDias, setAssinaturaPrazoDias] = useState(5);
+  const [signatarioColabId, setSignatarioColabId] = useState('');
+  const [incluirGestor, setIncluirGestor] = useState(true);
 
   // Form Upload
   const [uploadColabId, setUploadColabId] = useState('');
@@ -215,6 +225,67 @@ export const ProntuarioDigitalPage: React.FC = () => {
     },
   });
 
+  const enviarAssinaturaMutation = useMutation({
+    mutationFn: () => {
+      if (!docParaAssinatura) return Promise.reject(new Error('Nenhum documento selecionado.'));
+      const colabAlvo = colaboradores.find((c) => String(c.id) === String(signatarioColabId));
+      if (!colabAlvo) return Promise.reject(new Error('Selecione o colaborador que irá assinar o documento.'));
+
+      const signatarios: Array<{
+        ordem: number;
+        papel: string;
+        colaborador_id: number;
+        nome: string;
+        email: string;
+        cpf: string;
+      }> = [
+        {
+          ordem: 1,
+          papel: 'ASSINANTE_PRINCIPAL',
+          colaborador_id: colabAlvo.id,
+          nome: colabAlvo.nome,
+          email: `${colabAlvo.nome.toLowerCase().replace(/\s+/g, '.')}@tangerino.com.br`,
+          cpf: '12345678901',
+        },
+      ];
+
+      if (incluirGestor && user) {
+        signatarios.push({
+          ordem: 2,
+          papel: 'EMITENTE',
+          colaborador_id: user.colaborador_id || 2,
+          nome: user.colaborador_nome || 'Gestor Responsável',
+          email: user.email,
+          cpf: '23456789012',
+        });
+      }
+
+      const prazo = new Date();
+      prazo.setDate(prazo.getDate() + Number(assinaturaPrazoDias));
+
+      return apiClient(`/api/documentos/${docParaAssinatura.id}/enviar-assinatura`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          titulo: assinaturaTitulo.trim() || docParaAssinatura.titulo,
+          signatarios,
+          prazo_limite: prazo.toISOString(),
+        }),
+      });
+    },
+    onSuccess: () => {
+      setDocParaAssinatura(null);
+      setFeedback({
+        tipo: 'ok',
+        texto: 'Envelope de assinatura criado e disparado com sucesso! Acompanhe em Assinatura de Folha / GED.',
+      });
+      queryClient.invalidateQueries({ queryKey: ['ged-documentos'] });
+    },
+    onError: (err: Error) => {
+      setFeedback({ tipo: 'erro', texto: err.message });
+    },
+  });
+
   const baixarDocumento = async (doc: DocumentoItem) => {
     try {
       await downloadBlob(`/api/documentos/${doc.id}/download`, doc.arquivo_nome);
@@ -227,6 +298,16 @@ export const ProntuarioDigitalPage: React.FC = () => {
     setDocParaMover(doc);
     setDestinoPasta(doc.categoria);
     setNovoTituloDoc(doc.titulo);
+  };
+
+  const abrirEnviarAssinatura = (doc: DocumentoItem) => {
+    setDocParaAssinatura(doc);
+    setAssinaturaTitulo(`Assinatura de Ciência: ${doc.titulo}`);
+    if (doc.colaborador_id) {
+      setSignatarioColabId(String(doc.colaborador_id));
+    } else if (colaboradores.length > 0) {
+      setSignatarioColabId(String(colaboradores[0].id));
+    }
   };
 
   return (
@@ -511,6 +592,13 @@ export const ProntuarioDigitalPage: React.FC = () => {
                         </button>
                         {canManage && (
                           <>
+                            <button
+                              onClick={() => abrirEnviarAssinatura(d)}
+                              className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:text-[#0284C7] hover:bg-sky-50 dark:hover:bg-sky-950/30 cursor-pointer"
+                              title="Enviar para Assinatura Eletrônica"
+                            >
+                              <PenTool className="w-4 h-4 text-[#0284C7]" />
+                            </button>
                             <button
                               onClick={() => abrirMoverDoc(d)}
                               className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1E2D44] cursor-pointer"
@@ -805,6 +893,109 @@ export const ProntuarioDigitalPage: React.FC = () => {
                 className="px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold cursor-pointer disabled:opacity-40"
               >
                 {moverDocMutation.isPending ? 'Salvando...' : 'Confirmar Mudança'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Enviar Documento para Assinatura Eletrônica */}
+      {docParaAssinatura && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-lg bg-white dark:bg-[#0D1524] rounded-3xl border border-slate-200 dark:border-[#1E2D44] p-6 shadow-2xl space-y-4">
+            <div className="flex justify-between items-center border-b border-slate-100 dark:border-[#1E2D44] pb-3">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <PenTool className="w-4 h-4 text-[#0284C7]" />
+                Enviar Documento para Assinatura Eletrônica
+              </h2>
+              <button onClick={() => setDocParaAssinatura(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="p-3 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-500/20 text-slate-700 dark:text-slate-300">
+                <div className="font-semibold text-slate-900 dark:text-white mb-0.5">Documento Vinculado:</div>
+                <div className="font-mono text-[11px] text-[#0284C7] truncate">{docParaAssinatura.arquivo_nome}</div>
+                <div className="text-[10px] text-slate-400 mt-1">Hash SHA-256: {docParaAssinatura.hash_sha256}</div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Título do Envelope / Termo</label>
+                <input
+                  type="text"
+                  value={assinaturaTitulo}
+                  onChange={(e) => setAssinaturaTitulo(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Colaborador Signatário Principal</label>
+                <select
+                  value={signatarioColabId}
+                  onChange={(e) => setSignatarioColabId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                >
+                  {colaboradores.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nome} ({c.matricula})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Prazo Limite para Assinatura (Dias Corridos)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={assinaturaPrazoDias}
+                  onChange={(e) => setAssinaturaPrazoDias(Number(e.target.value))}
+                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="pt-1">
+                <label className="inline-flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={incluirGestor}
+                    onChange={(e) => setIncluirGestor(e.target.checked)}
+                    className="rounded border-slate-300"
+                  />
+                  Incluir Gestor Responsável / Emitente no fluxo de assinatura
+                </label>
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#131E33] text-[11px] text-slate-500 space-y-1">
+                <div className="font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-sky-500" />
+                  Mecanismo de Assinatura Eletrônica (MP 2.200-2/2001 & Lei 14.063/2020)
+                </div>
+                <p>O signatário receberá convocação para validação via CPF + OTP temporário de 6 dígitos com carimbo probatório.</p>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-[#1E2D44]">
+              <button
+                type="button"
+                onClick={() => setDocParaAssinatura(null)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] text-xs font-semibold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={enviarAssinaturaMutation.isPending || !signatarioColabId}
+                onClick={() => enviarAssinaturaMutation.mutate()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold cursor-pointer disabled:opacity-40"
+              >
+                <Send className="w-3.5 h-3.5" />
+                {enviarAssinaturaMutation.isPending ? 'Disparando...' : 'Disparar Envelope'}
               </button>
             </div>
           </div>

@@ -317,6 +317,119 @@ class SqlDocumentosRepository:
         finally:
             conn.close()
 
+    def criar_envelope(self, dados: dict, signatarios: List[dict]) -> dict:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            now_iso = dados.get("criado_em") or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            c.execute(
+                """
+                INSERT INTO ged_envelopes_read_model (
+                    stream_id, empresa_id, titulo, categoria, status,
+                    documento_original_id, criado_por_usuario_id, prazo_limite,
+                    hash_sha256_original, codigo_validacao, versao_event_stream, criado_em
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    dados["stream_id"],
+                    dados.get("empresa_id", 1),
+                    dados["titulo"],
+                    dados.get("categoria", "GERAL"),
+                    dados.get("status", "PENDENTE"),
+                    dados.get("documento_original_id"),
+                    dados["criado_por_usuario_id"],
+                    dados.get("prazo_limite"),
+                    dados.get("hash_sha256_original"),
+                    dados.get("codigo_validacao"),
+                    1,
+                    now_iso,
+                ),
+            )
+            envelope_id = int(c.lastrowid or 0)
+
+            for s in signatarios:
+                c.execute(
+                    """
+                    INSERT INTO ged_signatarios_read_model (
+                        envelope_id, ordem, papel, colaborador_id, nome, email, cpf, status
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        envelope_id,
+                        int(s.get("ordem", 1)),
+                        s.get("papel", "ASSINANTE_PRINCIPAL"),
+                        s.get("colaborador_id"),
+                        s["nome"],
+                        s["email"],
+                        s["cpf"],
+                        "PENDENTE",
+                    ),
+                )
+            conn.commit()
+            return self.buscar_envelope_por_id(envelope_id) or {}
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def buscar_envelope_por_id(self, envelope_id: int) -> Optional[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT * FROM ged_envelopes_read_model WHERE id = ?", (envelope_id,))
+            row = c.fetchone()
+            if not row:
+                return None
+            env = dict(row)
+            c.execute(
+                "SELECT * FROM ged_signatarios_read_model WHERE envelope_id = ? ORDER BY ordem ASC",
+                (envelope_id,),
+            )
+            env["signatarios"] = [dict(r) for r in c.fetchall()]
+            return env
+        finally:
+            conn.close()
+
+    def listar_envelopes(self, empresa_id: int = 1, status: Optional[str] = None) -> List[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            if status:
+                c.execute(
+                    """
+                    SELECT e.*, d.arquivo_nome, u.email as criador_email
+                    FROM ged_envelopes_read_model e
+                    LEFT JOIN documentos_prontuario d ON e.documento_original_id = d.id
+                    LEFT JOIN usuarios u ON e.criado_por_usuario_id = u.id
+                    WHERE e.empresa_id = ? AND UPPER(e.status) = UPPER(?)
+                    ORDER BY e.id DESC
+                    """,
+                    (empresa_id, status.strip()),
+                )
+            else:
+                c.execute(
+                    """
+                    SELECT e.*, d.arquivo_nome, u.email as criador_email
+                    FROM ged_envelopes_read_model e
+                    LEFT JOIN documentos_prontuario d ON e.documento_original_id = d.id
+                    LEFT JOIN usuarios u ON e.criado_por_usuario_id = u.id
+                    WHERE e.empresa_id = ?
+                    ORDER BY e.id DESC
+                    """,
+                    (empresa_id,),
+                )
+            envelopes = [dict(r) for r in c.fetchall()]
+            for env in envelopes:
+                c.execute(
+                    "SELECT id, nome, email, cpf, papel, status, ordem FROM ged_signatarios_read_model WHERE envelope_id = ? ORDER BY ordem ASC",
+                    (env["id"],),
+                )
+                env["signatarios"] = [dict(s) for s in c.fetchall()]
+            return envelopes
+        finally:
+            conn.close()
+
     def registrar_auditoria_lgpd(
         self,
         usuario_id: Optional[int],

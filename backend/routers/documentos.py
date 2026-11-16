@@ -7,10 +7,12 @@ from fastapi.responses import FileResponse
 from ..core.exceptions import ResourceNotFoundError
 from ..core.ports import DocumentosRepositoryPort
 from ..domains.documentos import (
+    criar_envelope_para_documento_dominio,
     criar_pasta_dominio,
     excluir_documento_dominio,
     excluir_pasta_dominio,
     listar_documentos_dominio,
+    listar_envelopes_dominio,
     listar_pastas_dominio,
     mover_ou_editar_documento_dominio,
     preparar_download_documento_dominio,
@@ -62,6 +64,34 @@ def excluir_pasta(
         repo=repo,
         client_ip=extract_client_ip(request),
     )
+
+
+@router.post("/{doc_id}/enviar-assinatura", status_code=201)
+def enviar_documento_para_assinatura(
+    doc_id: int,
+    dados: dict,
+    request: Request,
+    user: dict = Depends(require_role(["admin", "gestor"])),
+    repo: DocumentosRepositoryPort = Depends(get_documentos_repo),
+):
+    return criar_envelope_para_documento_dominio(
+        doc_id=doc_id,
+        titulo=dados.get("titulo", ""),
+        signatarios=dados.get("signatarios", []),
+        prazo_limite=dados.get("prazo_limite"),
+        user=user,
+        repo=repo,
+        client_ip=extract_client_ip(request),
+    )
+
+
+@router.get("/envelopes")
+def listar_envelopes_ged(
+    status: Optional[str] = Query(None),
+    user: dict = Depends(get_current_user),
+    repo: DocumentosRepositoryPort = Depends(get_documentos_repo),
+):
+    return listar_envelopes_dominio(user=user, repo=repo, status=status)
 
 
 @router.patch("/{doc_id}")
