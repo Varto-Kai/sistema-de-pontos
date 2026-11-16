@@ -14,7 +14,7 @@ from ..core.ports import (
     PtrpRepositoryPort,
 )
 from .atestados import DecidirAtestadoRequest, decidir_atestado_dominio
-from .escalas import SolicitacaoEscalaAggregate
+from .escalas import SolicitacaoEscalaAggregate, homologar_solicitacao_escala_dominio
 from .ferias import DecidirFeriasRequest, decidir_ferias_dominio
 from .ptrp import processar_decisao_ajuste
 
@@ -268,27 +268,15 @@ def aprovar_pendencias_em_lote_dominio(
                     raise BusinessRuleError(
                         "Aprovação de permuta de escala requer indicação de substituto na tela de Escalas."
                     )
-                stream_id = f"solicitacao-{item.id}"
-                events, version = event_store.load_stream(stream_id)
-                if not events:
-                    raise BusinessRuleError(f"Solicitação de escala #{item.id} não encontrada.")
-                solic_agg = SolicitacaoEscalaAggregate(solicitacao_id=item.id)
-                solic_agg.load_from_history(events)
-                if solic_agg.status != "PENDENTE":
-                    raise BusinessRuleError(f"Solicitação #{item.id} já concluída ({solic_agg.status}).")
-                solic_agg.recusar(
-                    aprovado_por_usuario_id=int(user["id"]),
-                    justificativa=just_texto,
+                homologar_solicitacao_escala_dominio(
+                    solicitacao_id=item.id,
+                    status="RECUSADA",
+                    aprovador_usuario_id=int(user["id"]),
+                    expected_version=None,
+                    proj_repo=escalas_repo,
+                    event_store=event_store,
+                    justificativa_supervisor=just_texto,
                 )
-                try:
-                    event_store.append_to_stream(
-                        stream_id, solic_agg.get_uncommitted_events(), expected_version=version
-                    )
-                except OptimisticConcurrencyError as err:
-                    raise BusinessRuleError("Conflito de concorrência na solicitação de escala.") from err
-                for evt in solic_agg.get_uncommitted_events():
-                    escalas_repo.projetar_evento_escala(evt)
-                solic_agg.mark_changes_as_committed()
                 processados.append({"tipo": tipo_u, "id": item.id, "status": "RECUSADO"})
 
             elif tipo_u == "FERIAS":

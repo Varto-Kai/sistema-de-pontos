@@ -105,7 +105,7 @@ def test_short_interval_punches_flagged_as_possible_duplicity(client, auth_heade
     assert alerta is not None
     assert "POSSIVEL_DUPLICIDADE" in alerta
 
-def test_concurrent_punches_receive_strictly_consecutive_nsrs(client, auth_headers, clean_environment):
+def test_concurrent_punches_receive_strictly_consecutive_nsrs(client, clean_environment, auth_headers):
     """
     Cenário 1.6 / FR-002: Atribuição de NSR atômica e consecutiva sob concorrência
     """

@@ -815,25 +815,16 @@ class SqlRepPRepository:
     def registrar_invalidacao_folga(self, colaborador_id: int, data_iso: str, novo_nsr: int) -> None:
         try:
             from .sql_event_store import SqlEventStoreRepository
-            from ..domains.escalas import EscalaColaboradorAggregate
-            es_repo = SqlEventStoreRepository()
-            stream_id = f"escala-{colaborador_id}"
-            events, current_ver = es_repo.load_stream(stream_id)
-            agg = EscalaColaboradorAggregate(colaborador_id=colaborador_id)
-            if events:
-                agg.load_from_history(events)
-            agg.invalidar_folga_por_comparecimento(
-                data=data_iso,
-                nsr=novo_nsr,
-                metadata={"origem": "rep_p_punch"}
+            from ..domains.escalas import invalidar_folga_por_comparecimento_dominio
+            es_repo = SqlEventStoreRepository(conn=self._conn)
+            proj_repo = SqlEscalasProjectionRepository(conn=self._conn)
+            invalidar_folga_por_comparecimento_dominio(
+                colaborador_id=colaborador_id,
+                data_iso=data_iso,
+                novo_nsr=novo_nsr,
+                event_store=es_repo,
+                proj_repo=proj_repo,
             )
-            uncommitted = agg.get_uncommitted_events()
-            if uncommitted:
-                es_repo.append_to_stream(stream_id, uncommitted, expected_version=current_ver)
-                agg.mark_changes_as_committed()
-                proj_repo = SqlEscalasProjectionRepository()
-                for evt in uncommitted:
-                    proj_repo.projetar_evento_escala(evt)
         except Exception:
             pass
 
