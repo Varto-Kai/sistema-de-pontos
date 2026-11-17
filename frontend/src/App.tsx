@@ -10,6 +10,7 @@ import { TimesheetPage } from '@/features/espelho/pages/TimesheetPage';
 import { EscalasPage } from '@/features/escalas/pages/EscalasPage';
 import { AuditCompliancePage } from '@/features/admin/pages/AuditCompliancePage';
 import { UserInviteManagement } from '@/features/admin/pages/UserInviteManagement';
+import { TotensFleetPage } from '@/features/admin/pages/TotensFleetPage';
 import { ColaboradoresPage } from '@/features/colaboradores/pages/ColaboradoresPage';
 import { CentralPendenciasPage } from '@/features/pendencias/pages/CentralPendenciasPage';
 import { PainelAssinaturasPage } from '@/features/assinaturas/pages/PainelAssinaturasPage';
@@ -146,6 +147,14 @@ export const App: React.FC = () => {
             element={
               <RequireRole roles={ROUTE_ROLES['/admin/convites']}>
                 <UserInviteManagement />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/admin/totens"
+            element={
+              <RequireRole roles={['admin', 'gestor']}>
+                <TotensFleetPage />
               </RequireRole>
             }
           />

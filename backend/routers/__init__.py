@@ -13,11 +13,13 @@ from . import (
     documentos,
     admissoes,
     infraestrutura,
+    totens,
 )
 
 ALL_ROUTERS = (
     auth_lgpd.router,
     colaboradores.router,
+    totens.router,
     rep_p.router,
     ptrp.router,
     assinaturas.router,

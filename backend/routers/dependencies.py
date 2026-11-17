@@ -158,3 +158,18 @@ _biometria_adapter = LocalBiometriaAdapter()
 def get_biometria_port() -> BiometriaFacialPort:
     return _biometria_adapter
 
+
+from ..core.ports import TotensRepositoryPort
+from ..repositories.sql_totens import SqlTotensRepository
+from ..domains.totens import autenticar_estacao_totem
+
+def get_totens_repo() -> TotensRepositoryPort:
+    return SqlTotensRepository()
+
+def get_current_totem(
+    x_totem_token: Optional[str] = Header(None, alias="X-Totem-Token"),
+    repo: TotensRepositoryPort = Depends(get_totens_repo),
+) -> dict:
+    return autenticar_estacao_totem(token=x_totem_token, repo=repo)
+
+
