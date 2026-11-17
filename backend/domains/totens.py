@@ -358,3 +358,96 @@ def processar_reconhecimento_e_registro_totem_dominio(
         "alerta_auditoria": res_core.get("alerta_auditoria"),
         "comprovante": comprovante
     }
+
+
+class TotemBatidaOfflineItem(BaseModel):
+    identificador: str = Field(..., description="Matrícula ou CPF")
+    pin: str = Field(..., min_length=4, max_length=10)
+    foto_base64: Optional[str] = None
+    idempotency_key: str = Field(..., description="Chave de idempotência")
+    data_hora_marcacao: str = Field(..., description="Timestamp ISO gerado localmente")
+
+
+class TotemSincronizarRequest(BaseModel):
+    batidas: List[TotemBatidaOfflineItem]
+
+
+def sincronizar_batidas_offline_totem_dominio(
+    req: TotemSincronizarRequest,
+    totem: dict,
+    rep_p_repo: RepPRepositoryPort,
+    colab_repo: ColaboradoresRepositoryPort,
+) -> dict:
+    empresa = rep_p_repo.buscar_empresa_por_id(totem.get("empresa_id"))
+    if not empresa:
+        empresa = colab_repo.obter_empresa_padrao()
+
+    detalhes = []
+    qtd_sucesso = 0
+
+    for item in req.batidas:
+        ident = item.identificador.strip()
+        ident_limpo = re.sub(r"\D", "", ident)
+
+        colab = colab_repo.buscar_colaborador_por_matricula(ident)
+        if not colab:
+            colab = colab_repo.buscar_colaborador_por_cpf(ident)
+        if not colab and ident_limpo:
+            colab = colab_repo.buscar_colaborador_por_cpf(ident_limpo)
+
+        if not colab:
+            continue
+
+        if colab.get("status_contratual") and colab["status_contratual"].lower() != "ativo":
+            continue
+
+        if not colab.get("pin_ponto_hash"):
+            continue
+
+        if not SecurityEngine.verify_password(item.pin, colab["pin_ponto_hash"]):
+            continue
+
+        ponto_req = RegistroPontoRequest(
+            colaborador_id=colab["id"],
+            senha="TOTEM_OFFLINE_SYNC",
+            tipo_coletor="05",
+            indicador_conexao="1",
+            latitude=empresa.get("lat_sede"),
+            longitude=empresa.get("lng_sede"),
+            precisao_gps=5.0,
+            foto_base64=item.foto_base64,
+            idempotency_key=item.idempotency_key,
+            data_hora_marcacao=item.data_hora_marcacao,
+            device_id=totem.get("identificador_dispositivo")
+        )
+
+        res_core = _gravar_ponto_core(
+            repo=rep_p_repo,
+            colab=colab,
+            empresa=empresa,
+            req=ponto_req,
+            default_indicador_conexao="1",
+            alerta_extra="BIOMETRIA_FALLBACK_PIN"
+        )
+
+        comprovante = res_core["comprovante"]
+        detalhes.append({
+            "colaborador_id": colab["id"],
+            "colaborador_nome": colab["nome"],
+            "nsr": comprovante["nsr"],
+            "data_hora_marcacao": comprovante["data_hora_marcacao"],
+            "hash_sha256": comprovante["hash_sha256"],
+            "hash_anterior": comprovante.get("hash_anterior"),
+            "tipo_coletor": "05",
+            "coletor": comprovante.get("coletor", "Totem Compartilhado"),
+            "indicador_conexao": comprovante.get("indicador_conexao", "1"),
+            "idempotency_key": item.idempotency_key
+        })
+        qtd_sucesso += 1
+
+    return {
+        "sucesso": True,
+        "total_enviadas": len(req.batidas),
+        "sincronizadas": qtd_sucesso,
+        "detalhes": detalhes
+    }

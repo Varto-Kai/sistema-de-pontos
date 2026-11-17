@@ -15,10 +15,12 @@ from ..domains.totens import (
     HeartbeatTotemRequest,
     TotemFallbackPinRequest,
     TotemReconhecerRegistrarRequest,
+    TotemSincronizarRequest,
     parear_novo_totem_dominio,
     processar_heartbeat_totem_dominio,
     processar_fallback_pin_totem_dominio,
     processar_reconhecimento_e_registro_totem_dominio,
+    sincronizar_batidas_offline_totem_dominio,
     listar_frota_totens_dominio,
     revogar_totem_dominio,
 )
@@ -94,6 +96,21 @@ def reconhecer_e_registrar_totem(
         rep_p_repo=rep_p_repo,
         colab_repo=colab_repo,
         biometria_port=biometria_port,
+    )
+
+
+@router.post("/api/totem/sincronizar")
+def sincronizar_totem(
+    req: TotemSincronizarRequest,
+    totem: dict = Depends(get_current_totem),
+    rep_p_repo: RepPRepositoryPort = Depends(get_rep_p_repo),
+    colab_repo: ColaboradoresRepositoryPort = Depends(get_colaboradores_repo),
+):
+    return sincronizar_batidas_offline_totem_dominio(
+        req=req,
+        totem=totem,
+        rep_p_repo=rep_p_repo,
+        colab_repo=colab_repo,
     )
 
 

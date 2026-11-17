@@ -37,6 +37,14 @@ export const TotemKioskPage: React.FC = () => {
 
   // Status de Conectividade
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
+  const [pendingOfflineCount, setPendingOfflineCount] = useState<number>(() => {
+    try {
+      const q = JSON.parse(localStorage.getItem('kairos_totem_offline_queue') || '[]');
+      return Array.isArray(q) ? q.length : 0;
+    } catch {
+      return 0;
+    }
+  });
 
   // Relógio Atômico
   const [currentTime, setCurrentTime] = useState<Date>(new Date());
@@ -74,10 +82,43 @@ export const TotemKioskPage: React.FC = () => {
     return () => clearInterval(timer);
   }, []);
 
+  // Função para sincronizar a fila offline acumulada no tablet
+  const sincronizarFilaOffline = useCallback(async () => {
+    if (!stationToken) return;
+    try {
+      const filaRaw = localStorage.getItem('kairos_totem_offline_queue');
+      if (!filaRaw) return;
+      const batidas = JSON.parse(filaRaw);
+      if (!Array.isArray(batidas) || batidas.length === 0) return;
+
+      const res = await fetch('/api/totem/sincronizar', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Totem-Token': stationToken
+        },
+        body: JSON.stringify({ batidas })
+      });
+
+      if (res.ok) {
+        localStorage.removeItem('kairos_totem_offline_queue');
+        setPendingOfflineCount(0);
+      }
+    } catch (err) {
+      console.warn('Falha ao tentar sincronizar batidas offline:', err);
+    }
+  }, [stationToken]);
+
   // Monitoramento de Conexão e Heartbeat Periódico (60s)
   useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
+    const handleOnline = () => {
+      setIsOnline(true);
+      sincronizarFilaOffline();
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      setColetaMode('pin');
+    };
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -96,9 +137,14 @@ export const TotemKioskPage: React.FC = () => {
             versao_app: '1.0.0'
           })
         });
-        setIsOnline(res.ok);
+        const onlineAgora = res.ok;
+        setIsOnline(onlineAgora);
+        if (onlineAgora) {
+          sincronizarFilaOffline();
+        }
       } catch {
         setIsOnline(false);
+        setColetaMode('pin');
       }
     };
 
@@ -110,7 +156,7 @@ export const TotemKioskPage: React.FC = () => {
       window.removeEventListener('offline', handleOffline);
       clearInterval(hbInterval);
     };
-  }, [stationToken]);
+  }, [stationToken, sincronizarFilaOffline]);
 
   // Inicialização da Câmera do Totem
   useEffect(() => {
@@ -303,6 +349,39 @@ export const TotemKioskPage: React.FC = () => {
 
     const fotoBase64 = captureFrame();
 
+    const salvarOffline = () => {
+      const itemOffline = {
+        identificador: identificador.trim(),
+        pin: pin.trim(),
+        foto_base64: fotoBase64,
+        idempotency_key: `totem-pin-off-${Date.now()}`,
+        data_hora_marcacao: new Date().toISOString()
+      };
+      try {
+        const filaAtual = JSON.parse(localStorage.getItem('kairos_totem_offline_queue') || '[]');
+        filaAtual.push(itemOffline);
+        localStorage.setItem('kairos_totem_offline_queue', JSON.stringify(filaAtual));
+        setPendingOfflineCount(filaAtual.length);
+      } catch (e) {
+        console.error('Erro salvando offline:', e);
+      }
+
+      setConfirmation({
+        colaboradorNome: identificador,
+        primeiroNome: identificador,
+        nsr: 0,
+        dataHora: itemOffline.data_hora_marcacao,
+        hashSha256: 'Sincronização pendente',
+        modo: 'Contingência Offline (Salvo no Tablet)'
+      });
+      setIsSubmitting(false);
+    };
+
+    if (!isOnline) {
+      salvarOffline();
+      return;
+    }
+
     try {
       const res = await fetch('/api/totem/fallback-pin', {
         method: 'POST',
@@ -337,8 +416,8 @@ export const TotemKioskPage: React.FC = () => {
       });
       setIsSubmitting(false);
     } catch {
-      setErrorMessage('Erro de comunicação com o servidor. Tente novamente.');
-      setIsSubmitting(false);
+      // Falha de rede: fallback gracioso para salvar offline garantindo Portaria 671
+      salvarOffline();
     }
   };
 
@@ -497,7 +576,13 @@ export const TotemKioskPage: React.FC = () => {
         </div>
 
         {/* Telemetria e Conectividade */}
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3">
+          {pendingOfflineCount > 0 && (
+            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-300 text-[11px] font-bold">
+              <span>{pendingOfflineCount} offline</span>
+            </div>
+          )}
+
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#0D1524] border border-[#1E2D44]">
             {isOnline ? (
               <>
@@ -521,6 +606,21 @@ export const TotemKioskPage: React.FC = () => {
           </button>
         </div>
       </header>
+
+      {/* Banner de Contingência Offline quando sem internet */}
+      {!isOnline && (
+        <div className="mt-3 py-2 px-4 bg-amber-500/10 border border-amber-500/20 rounded-2xl flex items-center justify-between text-xs text-amber-300 max-w-4xl mx-auto w-full">
+          <div className="flex items-center gap-2">
+            <WifiOff className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>
+              <strong>Modo de Contingência Offline:</strong> As batidas serão gravadas com segurança no tablet e sincronizadas assim que a conexão retornar.
+            </span>
+          </div>
+          {pendingOfflineCount > 0 && (
+            <span className="font-semibold text-[11px]">{pendingOfflineCount} na fila</span>
+          )}
+        </div>
+      )}
 
       {/* Área Central / Conteúdo Principal */}
       <main className="flex-1 flex flex-col lg:flex-row items-center justify-center gap-8 py-4 max-w-6xl mx-auto w-full">
