@@ -361,3 +361,71 @@ class SqlFeriasRepository:
         finally:
             if should_close:
                 conn.close()
+
+    def listar_periodos_para_regua(self) -> List[dict]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("""
+                SELECT p.id as periodo_id, p.colaborador_id, p.dias_direito, p.dias_gozados, p.dias_vendidos,
+                       p.data_limite_concessao, p.status as status_periodo,
+                       c.nome as colaborador_nome, c.email as colaborador_email, c.gestor_id,
+                       g.nome as gestor_nome, g.email as gestor_email
+                FROM periodos_aquisitivos p
+                JOIN colaboradores c ON c.id = p.colaborador_id
+                LEFT JOIN colaboradores g ON g.id = c.gestor_id
+                WHERE COALESCE(c.status_contratual, 'ATIVO') != 'DESLIGADO'
+                  AND p.status != 'QUITADO';
+            """)
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            if should_close:
+                conn.close()
+
+    def listar_solicitacoes_ativas_periodo(self, periodo_id: int) -> List[dict]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute(
+                "SELECT id, status, dias_solicitados, dias_abono FROM solicitacoes_ferias WHERE periodo_aquisitivo_id = ? AND status IN ('PENDENTE_GESTOR', 'APROVADA');",
+                (periodo_id,)
+            )
+            return [dict(r) for r in c.fetchall()]
+        finally:
+            if should_close:
+                conn.close()
+
+    def buscar_marcos_notificacao_enviados(self, periodo_id: int, marco_dias: int) -> set[str]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute(
+                "SELECT destinatario_tipo FROM ferias_notificacoes_enviadas WHERE periodo_aquisitivo_id = ? AND marco_dias = ?;",
+                (periodo_id, marco_dias)
+            )
+            return {r["destinatario_tipo"] if isinstance(r, dict) else r[0] for r in c.fetchall()}
+        finally:
+            if should_close:
+                conn.close()
+
+    def registrar_marco_notificacao_enviado(self, dados: dict) -> None:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute(
+                "INSERT INTO ferias_notificacoes_enviadas (colaborador_id, periodo_aquisitivo_id, marco_dias, destinatario_tipo, destinatario_email, enviado_em) VALUES (?, ?, ?, ?, ?, ?);",
+                (
+                    dados["colaborador_id"],
+                    dados["periodo_aquisitivo_id"],
+                    dados["marco_dias"],
+                    dados["destinatario_tipo"],
+                    dados["destinatario_email"],
+                    dados["enviado_em"],
+                ),
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()

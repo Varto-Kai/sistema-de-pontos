@@ -15,6 +15,7 @@ import { ColaboradoresPage } from '@/features/colaboradores/pages/ColaboradoresP
 import { CentralPendenciasPage } from '@/features/pendencias/pages/CentralPendenciasPage';
 import { PainelAssinaturasPage } from '@/features/assinaturas/pages/PainelAssinaturasPage';
 import { GestaoFeriasPage } from '@/features/ferias/pages/GestaoFeriasPage';
+import { RelatoriosGerenciaisPage } from '@/features/relatorios/pages/RelatoriosGerenciaisPage';
 import { ProntuarioDigitalPage } from '@/features/documentos/pages/ProntuarioDigitalPage';
 import { MeusDocumentosPage } from '@/features/documentos/pages/MeusDocumentosPage';
 import { AdmissaoDigitalPage } from '@/features/admissoes/pages/AdmissaoDigitalPage';
@@ -117,6 +118,14 @@ export const App: React.FC = () => {
             element={
               <RequireRole roles={ROUTE_ROLES['/ferias']}>
                 <GestaoFeriasPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/relatorios"
+            element={
+              <RequireRole roles={ROUTE_ROLES['/relatorios']}>
+                <RelatoriosGerenciaisPage />
               </RequireRole>
             }
           />

@@ -138,15 +138,8 @@ def upload_documento_prontuario_dominio(
     repo: DocumentosRepositoryPort,
     client_ip: str = "127.0.0.1",
 ) -> dict:
-    role = user.get("role")
-    colab_id_user = user.get("colaborador_id")
-    if role not in ("admin", "gestor"):
-        if role == "colaborador" and colab_id_user is not None and int(colaborador_id) == int(colab_id_user):
-            pass
-        else:
-            raise ForbiddenError("Upload no Prontuário Digital restrito a Administradores, Gestores e ao próprio titular.")
-
-    status_auditoria = "PENDENTE_RH" if role == "colaborador" else "APROVADO"
+    if user.get("role") not in ("admin", "gestor"):
+        raise ForbiddenError("Upload no Prontuário Digital restrito a Administradores e Gestores.")
 
     cat_norm = (categoria or "").strip().upper()
     categorias_validas = obter_categorias_permitidas(repo)
@@ -171,6 +164,7 @@ def upload_documento_prontuario_dominio(
     )
 
     now_iso = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    status_auditoria = "APROVADO"
     doc = repo.criar_documento({
         "empresa_id": colab.get("empresa_id", 1),
         "colaborador_id": int(colaborador_id),

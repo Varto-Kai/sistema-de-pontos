@@ -30,6 +30,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/pendencias': 'Central de Pendências',
   '/assinaturas': 'Assinatura Eletrônica de Folha',
   '/ferias': 'Gestão de Férias CLT',
+  '/relatorios': 'Relatórios Gerenciais (DP)',
   '/gestao/documentos': 'Prontuário Digital (GED)',
   '/meus-documentos': 'Meus Documentos',
   '/admissoes': 'Admissão Digital',

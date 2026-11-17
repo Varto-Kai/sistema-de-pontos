@@ -7,10 +7,10 @@ Padronizar a organização documental no GED de forma canônica por Unidade > Se
 
 **Blocked by:** 01 (TASK-123)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] DDL em `backend/database.py` adicionando `status_auditoria` em `documentos_prontuario`.
-- [ ] Projeção de árvore canônica `GET /api/documentos/arvore` e bloqueio de criação arbitrária de pastas em `backend/domains/documentos.py`.
-- [ ] Restrição estrita de homologação médica para o papel `admin` / `rh` e mascaramento de CID e anexo clínico para supervisores em `backend/domains/atestados.py`.
-- [ ] Modal unificado dinâmico em `MeusDocumentosPage.tsx` e visualizador de árvore estruturada em `ProntuarioDigitalPage.tsx`.
-- [ ] Testes automatizados em `tests/test_ged_arvore_e_atestados.py`.
+- [x] DDL em `backend/database.py` adicionando `status_auditoria` em `documentos_prontuario`.
+- [x] Projeção de árvore canônica `GET /api/documentos/arvore` e bloqueio de criação arbitrária de pastas em `backend/domains/documentos.py`.
+- [x] Restrição estrita de homologação médica para o papel `admin` / `rh` e mascaramento de CID e anexo clínico para supervisores em `backend/domains/atestados.py`.
+- [x] Modal unificado dinâmico em `MeusDocumentosPage.tsx` e visualizador de árvore estruturada em `ProntuarioDigitalPage.tsx`.
+- [x] Testes automatizados em `tests/test_ged_arvore_e_atestados.py`.

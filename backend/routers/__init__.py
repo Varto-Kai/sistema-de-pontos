@@ -15,6 +15,7 @@ from . import (
     infraestrutura,
     totens,
     organograma,
+    relatorios,
 )
 
 ALL_ROUTERS = (
@@ -29,6 +30,7 @@ ALL_ROUTERS = (
     ferias.router,
     documentos.router,
     admissoes.router,
+    relatorios.router,
     fiscal.router,
     demo.router,
     escalas.router,

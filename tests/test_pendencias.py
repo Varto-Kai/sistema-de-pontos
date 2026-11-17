@@ -88,10 +88,10 @@ def test_central_pendencias_bff_rbacs_e_lote(tmp_path, monkeypatch):
     item_at_a = next(i for i in pa["itens"] if i["id"] == atestado_id)
     assert item_at_a["cid"] == "H52.1"
 
-    # Gestor aprova/resolve as 3 pendências em lote!
+    # Admin (DP/RH) aprova/resolve as 3 pendências em lote (alçada exclusiva de atestados pelo DP)!
     r_lote = client.post(
         "/api/pendencias/aprovar-lote",
-        headers=gestor_hdrs,
+        headers=admin_hdrs,
         json={
             "acao": "APROVAR",
             "justificativa_decisao": "Homologado em lote",
@@ -109,7 +109,7 @@ def test_central_pendencias_bff_rbacs_e_lote(tmp_path, monkeypatch):
     assert lote_data["total_erros"] == 0
 
     # Fila filtrada não retorna mais nenhum desses 3 itens
-    r_pend_after = client.get("/api/pendencias", headers=gestor_hdrs)
+    r_pend_after = client.get("/api/pendencias", headers=admin_hdrs)
     assert r_pend_after.status_code == 200
     remaining_keys = {(i["tipo"], i["id"]) for i in r_pend_after.json()["itens"]}
     assert ("AJUSTE", ajuste_id) not in remaining_keys

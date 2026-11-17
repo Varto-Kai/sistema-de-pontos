@@ -189,7 +189,7 @@ async def upload_documento(
     titulo: str = Form(...),
     visivel_colaborador: bool = Form(True),
     arquivo: UploadFile = File(...),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_role(["admin", "gestor"])),
     repo: DocumentosRepositoryPort = Depends(get_documentos_repo),
 ):
     content = await arquivo.read()

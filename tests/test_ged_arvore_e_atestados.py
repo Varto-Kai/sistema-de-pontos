@@ -17,6 +17,8 @@ def setup_test_db():
     c.execute("DELETE FROM equipes;")
     c.execute("DELETE FROM setores;")
     c.execute("DELETE FROM unidades;")
+    c.execute("DELETE FROM usuarios WHERE colaborador_id >= 10;")
+    c.execute("DELETE FROM colaboradores WHERE id >= 10;")
     conn.commit()
     conn.close()
 
@@ -209,7 +211,7 @@ def test_upload_atestado_meus_documentos_cria_pendencia_ptrp():
 
     c.execute("""
         INSERT INTO colaboradores (id, empresa_id, gestor_id, nome, cpf, matricula, cargo, departamento)
-        VALUES (30, 1, NULL, 'Colab Upload Teste', '11122233344', 'MAT-UPL-30', 'Analista', 'RH')
+        VALUES (30, 1, NULL, 'Colab Upload Teste', '33344455588', 'MAT-UPL-30', 'Analista', 'RH')
     """)
     c.execute("""
         INSERT INTO usuarios (colaborador_id, email, senha_hash, role, token_version, ativo, criado_em)

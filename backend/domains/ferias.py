@@ -531,21 +531,7 @@ def executar_regua_notificacoes_ferias_dominio(
     ref_date: Optional[date] = None,
 ) -> dict:
     hoje = ref_date or date.today()
-    from ..database import get_connection
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("""
-        SELECT p.id as periodo_id, p.colaborador_id, p.dias_direito, p.dias_gozados, p.dias_vendidos,
-               p.data_limite_concessao, p.status as status_periodo,
-               c.nome as colaborador_nome, c.email as colaborador_email, c.gestor_id,
-               g.nome as gestor_nome, g.email as gestor_email
-        FROM periodos_aquisitivos p
-        JOIN colaboradores c ON c.id = p.colaborador_id
-        LEFT JOIN colaboradores g ON g.id = c.gestor_id
-        WHERE COALESCE(c.status_contratual, 'ATIVO') != 'DESLIGADO'
-          AND p.status != 'FINALIZADO';
-    """)
-    linhas = [dict(r) for r in c.fetchall()]
+    linhas = repo.listar_periodos_para_regua()
 
     total_notificados = 0
     detalhes = []
@@ -553,11 +539,7 @@ def executar_regua_notificacoes_ferias_dominio(
 
     for row in linhas:
         periodo_id = row["periodo_id"]
-        c.execute(
-            "SELECT id, status, dias_solicitados, dias_abono FROM solicitacoes_ferias WHERE periodo_aquisitivo_id = ? AND status IN ('PENDENTE_GESTOR', 'APROVADA');",
-            (periodo_id,)
-        )
-        sols = [dict(r) for r in c.fetchall()]
+        sols = repo.listar_solicitacoes_ativas_periodo(periodo_id)
         enriquecido = enriquecer_periodo_aquisitivo(row, solicitacoes_ativas=sols, ref_date=hoje)
 
         if enriquecido.get("notificacao_suprimida") or enriquecido.get("saldo_disponivel", 0) <= 0:
@@ -575,11 +557,7 @@ def executar_regua_notificacoes_ferias_dominio(
         if marco is None:
             continue
 
-        c.execute(
-            "SELECT destinatario_tipo FROM ferias_notificacoes_enviadas WHERE periodo_aquisitivo_id = ? AND marco_dias = ?;",
-            (periodo_id, marco)
-        )
-        enviados = {r["destinatario_tipo"] if isinstance(r, dict) else r[0] for r in c.fetchall()}
+        enviados = repo.buscar_marcos_notificacao_enviados(periodo_id, marco)
 
         notificado_neste = False
         # Notificar Colaborador
@@ -594,10 +572,14 @@ def executar_regua_notificacoes_ferias_dominio(
                     mensagem=msg,
                     dados_adicionais={"colaborador_id": row["colaborador_id"], "marco": marco}
                 )
-            c.execute(
-                "INSERT INTO ferias_notificacoes_enviadas (colaborador_id, periodo_aquisitivo_id, marco_dias, destinatario_tipo, destinatario_email, enviado_em) VALUES (?, ?, ?, 'COLABORADOR', ?, ?);",
-                (row["colaborador_id"], periodo_id, marco, colab_email, now_iso)
-            )
+            repo.registrar_marco_notificacao_enviado({
+                "colaborador_id": row["colaborador_id"],
+                "periodo_aquisitivo_id": periodo_id,
+                "marco_dias": marco,
+                "destinatario_tipo": "COLABORADOR",
+                "destinatario_email": colab_email,
+                "enviado_em": now_iso,
+            })
             notificado_neste = True
 
         # Notificar Gestor
@@ -612,10 +594,14 @@ def executar_regua_notificacoes_ferias_dominio(
                     mensagem=msg,
                     dados_adicionais={"colaborador_id": row["colaborador_id"], "gestor_id": row.get("gestor_id"), "marco": marco}
                 )
-            c.execute(
-                "INSERT INTO ferias_notificacoes_enviadas (colaborador_id, periodo_aquisitivo_id, marco_dias, destinatario_tipo, destinatario_email, enviado_em) VALUES (?, ?, ?, 'GESTOR', ?, ?);",
-                (row["colaborador_id"], periodo_id, marco, gestor_email, now_iso)
-            )
+            repo.registrar_marco_notificacao_enviado({
+                "colaborador_id": row["colaborador_id"],
+                "periodo_aquisitivo_id": periodo_id,
+                "marco_dias": marco,
+                "destinatario_tipo": "GESTOR",
+                "destinatario_email": gestor_email,
+                "enviado_em": now_iso,
+            })
             notificado_neste = True
 
         if notificado_neste:
@@ -627,8 +613,6 @@ def executar_regua_notificacoes_ferias_dominio(
                 "dias_restantes": dias,
             })
 
-    conn.commit()
-    conn.close()
     return {
         "sucesso": True,
         "total_notificados": total_notificados,
