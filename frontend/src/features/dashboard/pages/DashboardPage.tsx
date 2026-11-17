@@ -59,6 +59,7 @@ import {
 import { apiClient } from '@/core/api/client';
 import { useAuthStore } from '@/core/auth/auth-store';
 import { ColaboradorDashboardView } from '../components/ColaboradorDashboardView';
+import { EscalaModalidadeDrawer } from '@/features/escalas/components/EscalaModalidadeDrawer';
 
 // Tipagens do backend Kairós
 interface GestorSummaryResponse {
@@ -249,6 +250,7 @@ export const DashboardPage: React.FC = () => {
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
   const [feedback, setFeedback] = React.useState<string | null>(null);
+  const [selectedModalidade, setSelectedModalidade] = React.useState<string | null>(null);
 
   if (user?.role === 'colaborador') {
     return <ColaboradorDashboardView user={user} />;
@@ -507,9 +509,15 @@ export const DashboardPage: React.FC = () => {
                       nameKey="turno"
                       innerRadius={55}
                       strokeWidth={4}
+                      className="cursor-pointer"
+                      onClick={(entry: any) => {
+                        const turnoNome = entry?.turno || '';
+                        const mod = turnoNome.includes('12x36') ? '12x36' : turnoNome.includes('6x1') || turnoNome.includes('6h') ? '6x1' : '5x2';
+                        setSelectedModalidade(mod);
+                      }}
                     >
                       {fallbackShiftData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.fill} />
+                        <Cell key={`cell-${index}`} fill={entry.fill} className="cursor-pointer hover:opacity-85 transition-opacity" />
                       ))}
                     </Pie>
                     <ChartLegend content={<ChartLegendContent />} />
@@ -602,14 +610,21 @@ export const DashboardPage: React.FC = () => {
                 {fallbackShiftData.map((shift) => (
                   <div
                     key={shift.turno}
-                    className="flex flex-col rounded-lg border p-4 space-y-1"
+                    onClick={() => {
+                      const mod = shift.turno.includes('12x36') ? '12x36' : shift.turno.includes('6x1') || shift.turno.includes('6h') ? '6x1' : '5x2';
+                      setSelectedModalidade(mod);
+                    }}
+                    className="flex flex-col rounded-xl border p-4 space-y-1 cursor-pointer hover:border-sky-500/60 hover:bg-sky-500/5 transition-all group"
                   >
-                    <span className="text-sm font-semibold">{shift.turno}</span>
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-semibold group-hover:text-sky-500 transition-colors">{shift.turno}</span>
+                      <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-sky-500 transition-colors" />
+                    </div>
                     <span className="text-2xl font-bold text-primary">
                       {shift.colaboradores}
                     </span>
                     <span className="text-xs text-muted-foreground">
-                      colaboradores alocados
+                      colaboradores alocados (clique para detalhar)
                     </span>
                   </div>
                 ))}
@@ -756,6 +771,12 @@ export const DashboardPage: React.FC = () => {
           </CardContent>
         </Card>
       </div>
+
+      <EscalaModalidadeDrawer
+        modalidade={selectedModalidade}
+        isOpen={!!selectedModalidade}
+        onClose={() => setSelectedModalidade(null)}
+      />
     </div>
   );
 };

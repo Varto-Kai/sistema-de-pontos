@@ -5,6 +5,7 @@ import type {
   SubstitutosResponse,
   SolicitacaoEscala,
   TextoLegal,
+  ColaboradoresModalidadeResponse,
 } from './types';
 
 export const escalasApi = {
@@ -117,5 +118,12 @@ export const escalasApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+
+  async getColaboradoresModalidade(modalidade?: string): Promise<ColaboradoresModalidadeResponse> {
+    const params = new URLSearchParams();
+    if (modalidade) params.append('modalidade', modalidade);
+    const query = params.toString() ? `?${params.toString()}` : '';
+    return apiClient<ColaboradoresModalidadeResponse>(`/api/escalas/colaboradores${query}`);
   },
 };

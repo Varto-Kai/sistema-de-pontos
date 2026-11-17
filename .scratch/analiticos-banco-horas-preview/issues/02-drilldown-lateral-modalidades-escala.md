@@ -5,12 +5,12 @@ Permitir que o gestor inspecione imediatamente quais colaboradores estão associ
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Endpoint `/api/escalas/colaboradores?modalidade={tipo}` retornando lista filtrada com dados contratuais e status diário em tempo real.
-- [ ] Componente Drawer lateral (Sheet) deslizante reutilizável (`EscalaModalidadeDrawer.tsx`).
-- [ ] Disparo do Drawer ao clicar nos cards de modalidade e no gráfico Donut em `DashboardPage.tsx`.
-- [ ] Disparo do Drawer ao clicar nos turnos em `EscalasPage.tsx`.
-- [ ] Campo de busca instantânea inline por nome e matrícula dentro do Drawer.
-- [ ] Indicador do status do colaborador no dia atual (`Trabalhando`, `Folga`, `Férias`, `Atestado`).
-- [ ] Testes automatizados cobrindo a rota de consulta por modalidade e a integridade dos dados retornados.
+- [x] Endpoint `/api/escalas/colaboradores?modalidade={tipo}` retornando lista filtrada com dados contratuais e status diário em tempo real.
+- [x] Componente Drawer lateral (Sheet) deslizante reutilizável (`EscalaModalidadeDrawer.tsx`).
+- [x] Disparo do Drawer ao clicar nos cards de modalidade e no gráfico Donut em `DashboardPage.tsx`.
+- [x] Disparo do Drawer ao clicar nos turnos em `EscalasPage.tsx`.
+- [x] Campo de busca instantânea inline por nome e matrícula dentro do Drawer.
+- [x] Indicador do status do colaborador no dia atual (`Trabalhando`, `Folga`, `Férias`, `Atestado`).
+- [x] Testes automatizados cobrindo a rota de consulta por modalidade e a integridade dos dados retornados.

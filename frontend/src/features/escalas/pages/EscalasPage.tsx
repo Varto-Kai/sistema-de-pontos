@@ -20,6 +20,7 @@ import { EmergenciaModal } from '../components/EmergenciaModal';
 import { NovaSolicitacaoModal } from '../components/NovaSolicitacaoModal';
 import { NovoTurnoModal } from '../components/NovoTurnoModal';
 import { ElaborarEscalaModal } from '../components/ElaborarEscalaModal';
+import { EscalaModalidadeDrawer } from '../components/EscalaModalidadeDrawer';
 import type {
   HeatmapResponse,
   TurnoTrabalho,
@@ -62,6 +63,7 @@ export const EscalasPage: React.FC = () => {
   const [novoTurnoModalOpen, setNovoTurnoModalOpen] = useState(false);
   const [turnoParaEditar, setTurnoParaEditar] = useState<TurnoTrabalho | null>(null);
   const [elaborarEscalaModalOpen, setElaborarEscalaModalOpen] = useState(false);
+  const [selectedModalidadeDrawer, setSelectedModalidadeDrawer] = useState<string | null>(null);
 
   // Carregar dados principais
   const carregarDados = async () => {
@@ -225,6 +227,26 @@ export const EscalasPage: React.FC = () => {
             </div>
             <div className="text-xl font-mono font-bold text-slate-900 dark:text-white mt-1 tabular-nums">
               {totalPendentes} pendentes
+            </div>
+          </div>
+        </div>
+
+        {/* Filtros Rápidos de Modalidades (Drilldown TASK-119) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-[#1E2D44]">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Drilldown por Modalidade:</span>
+            <div className="inline-flex items-center gap-1.5 flex-wrap">
+              {['5x2', '6x1', '12x36'].map((mod) => (
+                <button
+                  key={mod}
+                  type="button"
+                  onClick={() => setSelectedModalidadeDrawer(mod)}
+                  className="btn-pressable inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-mono font-bold bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 hover:bg-sky-500/20 hover:border-sky-500/40 transition-colors"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>Escala {mod}</span>
+                </button>
+              ))}
             </div>
           </div>
         </div>
@@ -610,6 +632,13 @@ export const EscalasPage: React.FC = () => {
         }}
         turnos={turnos}
         colaboradores={colaboradoresMock}
+      />
+
+      {/* Drawer Lateral de Detalhamento por Modalidade (TASK-119) */}
+      <EscalaModalidadeDrawer
+        modalidade={selectedModalidadeDrawer}
+        isOpen={!!selectedModalidadeDrawer}
+        onClose={() => setSelectedModalidadeDrawer(null)}
       />
     </div>
   );

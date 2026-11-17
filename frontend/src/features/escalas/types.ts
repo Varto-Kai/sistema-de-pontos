@@ -93,3 +93,22 @@ export interface SolicitacaoEscala {
   aprovado_em?: string | null;
   justificativa_decisao?: string | null;
 }
+
+export interface ColaboradorModalidadeItem {
+  id: number;
+  nome: string;
+  matricula?: string;
+  cargo?: string;
+  departamento?: string;
+  escala_tipo: string;
+  horario_entrada?: string;
+  horario_saida?: string;
+  carga_horaria_diaria?: number;
+  status_hoje: 'TRABALHANDO' | 'FOLGA' | 'FERIAS' | 'ATESTADO';
+}
+
+export interface ColaboradoresModalidadeResponse {
+  modalidade: string;
+  total: number;
+  colaboradores: ColaboradorModalidadeItem[];
+}

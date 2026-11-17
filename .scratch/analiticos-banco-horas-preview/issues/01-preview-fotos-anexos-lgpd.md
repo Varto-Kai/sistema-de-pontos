@@ -5,11 +5,11 @@ Na Central de Pendências (`/pendencias`) e no resumo de liderança da PTRP (`/p
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Endpoint `/api/pendencias` retorna metadados leves de mídia (`tem_anexo: bool`, `tipo_anexo: "FOTO_FACIAL" | "COMPROVANTE" | "NENHUM"`, `miniatura_url: str | null`).
-- [ ] Endpoint `/api/marcacoes/{id}/comprovante-visual` e `/api/atestados/{id}/anexo` integrados para entrega segura de mídia sob demanda (lazy loading).
-- [ ] Regra de sigilo médico LGPD Art. 11 validada: atestados médicos com CID e arquivo ocultos para gestor sem perfil médico/RH.
-- [ ] Componente visual de miniatura inline (40x40px) com badge semântico (azul para batida facial, esmeralda para comprovante).
-- [ ] Popover flutuante no hover e modal Lightbox com zoom no clique renderizados com tema claro e escuro Deep Oceanic Cyan.
-- [ ] Testes automatizados cobrindo contrato de dados, segregação de perfil e renderização de preview.
+- [x] Endpoint `/api/pendencias` retorna metadados leves de mídia (`tem_anexo: bool`, `tipo_anexo: "FOTO_FACIAL" | "COMPROVANTE" | "NENHUM"`, `miniatura_url: str | null`).
+- [x] Endpoint `/api/marcacoes/{id}/comprovante-visual` e `/api/atestados/{id}/anexo` integrados para entrega segura de mídia sob demanda (lazy loading).
+- [x] Regra de sigilo médico LGPD Art. 11 validada: atestados médicos com CID e arquivo ocultos para gestor sem perfil médico/RH.
+- [x] Componente visual de miniatura inline (40x40px) com badge semântico (azul para batida facial, esmeralda para comprovante).
+- [x] Popover flutuante no hover e modal Lightbox com zoom no clique renderizados com tema claro e escuro Deep Oceanic Cyan.
+- [x] Testes automatizados cobrindo contrato de dados, segregação de perfil e renderização de preview.

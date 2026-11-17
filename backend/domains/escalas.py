@@ -1185,3 +1185,111 @@ def planejar_escala_colaborador_dominio(
         "colaborador_id": colaborador_id,
     }
 
+
+
+def listar_colaboradores_modalidade_dominio(
+    modalidade: Optional[str],
+    user: dict,
+    conn = None,
+) -> dict:
+    """Consulta de drilldown de colaboradores por modalidade de escala com status do dia atual (TASK-119)."""
+    from datetime import date
+    from ..database import get_connection
+
+    hoje = date.today().strftime("%Y-%m-%d")
+    weekday = date.today().weekday()
+    should_close = False
+    if conn is None:
+        conn = get_connection()
+        should_close = True
+
+    try:
+        c = conn.cursor()
+        query = """
+            SELECT
+                id, nome, matricula, email, cargo, departamento, escala_tipo,
+                horario_entrada, horario_saida, jornada_diaria_minutos
+            FROM colaboradores
+            WHERE status_contratual = 'ATIVO'
+        """
+        params = []
+        if modalidade and modalidade.strip() and modalidade.strip().upper() != "TODAS":
+            query += " AND (escala_tipo = ? OR (? = '12x36' AND escala_tipo LIKE '%12x36%') OR (? = '5x2' AND escala_tipo LIKE '%5x2%') OR (? = '6x1' AND escala_tipo LIKE '%6x1%'))"
+            mod = modalidade.strip()
+            params.extend([mod, mod, mod, mod])
+
+        query += " ORDER BY nome ASC"
+        c.execute(query, tuple(params))
+        rows = [dict(r) for r in c.fetchall()]
+
+        colabs_res = []
+        for r in rows:
+            cid = r["id"]
+            # 1. Verifica se está de férias aprovadas hoje
+            c.execute(
+                """
+                SELECT 1 FROM solicitacoes_ferias
+                WHERE colaborador_id = ? AND status = 'APROVADA'
+                  AND ? BETWEEN data_inicio AND data_fim
+                LIMIT 1
+                """,
+                (cid, hoje),
+            )
+            is_ferias = c.fetchone() is not None
+
+            # 2. Verifica se tem atestado médico abonado hoje
+            c.execute(
+                """
+                SELECT 1 FROM detalhes_atestado da
+                JOIN ajustes a ON da.ajuste_id = a.id
+                WHERE a.colaborador_id = ? AND a.status = 'APROVADO'
+                  AND ? BETWEEN da.data_inicio AND da.data_fim
+                LIMIT 1
+                """,
+                (cid, hoje),
+            )
+            is_atestado = c.fetchone() is not None
+
+            # 3. Verifica escalas planejadas
+            c.execute(
+                """
+                SELECT tipo_dia FROM escalas_planejadas
+                WHERE colaborador_id = ? AND data = ?
+                LIMIT 1
+                """,
+                (cid, hoje),
+            )
+            escala_row = c.fetchone()
+
+            if is_ferias:
+                status_hoje = "FERIAS"
+            elif is_atestado:
+                status_hoje = "ATESTADO"
+            elif escala_row:
+                tipo_dia = escala_row["tipo_dia"]
+                if tipo_dia in ("DSR_DOMINGO", "FOLGA_COMPENSATORIA", "FOLGA_SABADO_COMPENSADA", "FOLGA_CONCEDIDA", "FOLGA_SEMANAL", "FOLGA_DOMINICAL"):
+                    status_hoje = "FOLGA"
+                else:
+                    status_hoje = "TRABALHANDO"
+            else:
+                esc = (r.get("escala_tipo") or "5x2").lower()
+                if "5x2" in esc:
+                    status_hoje = "TRABALHANDO" if weekday < 5 else "FOLGA"
+                elif "6x1" in esc:
+                    status_hoje = "TRABALHANDO" if weekday < 6 else "FOLGA"
+                else:
+                    status_hoje = "TRABALHANDO"
+
+            colabs_res.append({
+                **r,
+                "status_hoje": status_hoje,
+            })
+
+        return {
+            "modalidade": modalidade or "TODAS",
+            "total": len(colabs_res),
+            "colaboradores": colabs_res,
+        }
+    finally:
+        if should_close:
+            conn.close()

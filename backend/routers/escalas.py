@@ -19,6 +19,7 @@ from ..domains.escalas import (
     obter_heatmap_mensal_dominio,
     planejar_escala_colaborador_dominio,
     submeter_solicitacao_escala_dominio,
+    listar_colaboradores_modalidade_dominio,
 )
 from .dependencies import (
     get_colaboradores_repo,
@@ -278,4 +279,17 @@ def planejar_escala_colaborador(
         event_store=event_store,
         colaboradores_repo=colab_repo,
     )
+
+
+@router.get("/colaboradores")
+def listar_colaboradores_escala(
+    modalidade: Optional[str] = Query(None),
+    user: dict = Depends(require_role(["gestor", "admin"])),
+):
+    """
+    Retorna os colaboradores vinculados à modalidade de escala (5x2, 6x1, 12x36)
+    com telemetria de status atual (TRABALHANDO, FOLGA, FERIAS, ATESTADO) (TASK-119).
+    """
+    return listar_colaboradores_modalidade_dominio(modalidade=modalidade, user=user)
+
 
