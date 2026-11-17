@@ -113,7 +113,7 @@ export const BalanceHistoryCard: React.FC = () => {
           {/* Linha principal com tom Nordic Cyan */}
           <path d={pathD} fill="none" stroke="#0284C7" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
 
-          {/* Pontos de dados com prevenção ativa contra jitter/flicker */}
+          {/* Pontos de dados com geometria SVG pura (sem CSS transform/scale para garantir ancoragem absoluta em cx/cy) */}
           {points.map((p, idx) => {
             const cx = getX(idx);
             const cy = getY(p.saldo);
@@ -121,8 +121,17 @@ export const BalanceHistoryCard: React.FC = () => {
 
             return (
               <g key={p.mes} className="cursor-pointer group">
-                {/* Hit area invisível estável para ancorar o cursor e eliminar tremor de hover */}
+                {/* Hit area invisível estável para ancorar o cursor */}
                 <circle cx={cx} cy={cy} r="14" fill="transparent" />
+                {/* Halo concêntrico de hover ancorado na mesma coordenada (cx, cy) */}
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={isLast ? 8 : 6.5}
+                  fill="#0284C7"
+                  className="opacity-0 group-hover:opacity-15 transition-opacity duration-150 pointer-events-none"
+                />
+                {/* Ponto principal sem CSS transform/scale para nunca deslocar do eixo */}
                 <circle
                   cx={cx}
                   cy={cy}
@@ -130,8 +139,7 @@ export const BalanceHistoryCard: React.FC = () => {
                   fill={isLast ? '#0284C7' : '#FFFFFF'}
                   stroke="#0284C7"
                   strokeWidth="2"
-                  style={{ transformOrigin: `${cx}px ${cy}px`, transformBox: 'fill-box' }}
-                  className="transition-transform duration-150 group-hover:scale-125 pointer-events-none"
+                  className="transition-[stroke-width] duration-150 group-hover:stroke-[3px] pointer-events-none"
                 />
                 <text
                   x={cx}
