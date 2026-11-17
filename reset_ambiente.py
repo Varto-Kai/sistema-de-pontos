@@ -25,6 +25,8 @@ def reset_ambiente():
         "ged_envelopes_read_model",
         "ged_templates",
         "ged_configuracoes_pastas",
+        "colaboradores_biometria_facial",
+        "totens",
         "solicitacoes_ferias",
         "periodos_aquisitivos",
         "processos_admissao",

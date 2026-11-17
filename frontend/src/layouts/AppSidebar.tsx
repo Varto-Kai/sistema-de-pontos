@@ -21,6 +21,7 @@ import {
   ShieldAlert,
   SlidersHorizontal,
   KeyRound,
+  Tablet,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -196,6 +197,12 @@ export const NAVIGATION_CONFIG: NavGroupConfig[] = [
         url: '/admin/convites',
         icon: KeyRound,
         roles: ['admin'],
+      },
+      {
+        title: 'Frota de Totens',
+        url: '/admin/totens',
+        icon: Tablet,
+        roles: ['gestor', 'admin'],
       },
     ],
   },

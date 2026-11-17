@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { LogIn, LogOut, Coffee, Clock, ArrowRight, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { MarcacaoAuditoriaModal } from '@/features/ponto/components/MarcacaoAuditoriaModal';
 
 export interface PunchRecord {
   id: string | number;
@@ -36,6 +37,8 @@ const TIPO_CONFIG: Record<string, { label: string; icon: any }> = {
 };
 
 export const RecentPunchesCard: React.FC<RecentPunchesCardProps> = ({ punches }) => {
+  const [selectedMarcacaoId, setSelectedMarcacaoId] = useState<number | null>(null);
+
   const items: PunchRecord[] = punches && punches.length > 0 ? punches : [
     {
       id: 1,
@@ -89,7 +92,9 @@ export const RecentPunchesCard: React.FC<RecentPunchesCardProps> = ({ punches })
           return (
             <div
               key={item.id}
-              className="flex items-center justify-between py-1.5 px-2.5 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors border border-transparent hover:border-slate-200/60 dark:hover:border-slate-700/50"
+              onClick={() => typeof item.id === 'number' && setSelectedMarcacaoId(item.id)}
+              className="flex items-center justify-between py-1.5 px-2.5 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors border border-transparent hover:border-slate-200/60 dark:hover:border-slate-700/50 cursor-pointer"
+              title="Clique para auditar comprovante e foto"
             >
               <div className="flex items-center gap-2.5">
                 <div className="p-1.5 rounded-lg border bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/70">
@@ -118,6 +123,11 @@ export const RecentPunchesCard: React.FC<RecentPunchesCardProps> = ({ punches })
           );
         })}
       </div>
+
+      <MarcacaoAuditoriaModal
+        marcacaoId={selectedMarcacaoId}
+        onClose={() => setSelectedMarcacaoId(null)}
+      />
     </div>
   );
 };

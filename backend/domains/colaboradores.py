@@ -389,3 +389,133 @@ def alterar_status_colaborador_dominio(
     if revogacao:
         res["revogacao_acessos"] = revogacao
     return res
+
+
+class PinPontoUpdateRequest(BaseModel):
+    pin: str = Field(..., min_length=4, max_length=6, description="PIN numérico de 4 a 6 dígitos")
+
+
+class CadastrarBiometriaRequest(BaseModel):
+    foto_base64: str = Field(..., min_length=10, description="Imagem em base64 da selfie de referência")
+    consentimento_lgpd: bool = Field(..., description="Consentimento explícito para tratamento biométrico (LGPD Art. 11)")
+
+
+def _validar_permissao_colaborador_ou_admin(colaborador_id: int, user: dict) -> None:
+    role = user.get("role")
+    if role in ("admin", "gestor"):
+        return
+    if user.get("colaborador_id") != colaborador_id:
+        raise ForbiddenError("Acesso negado: você não tem permissão para alterar credenciais de outro colaborador.")
+
+
+def obter_status_biometria_dominio(
+    colaborador_id: int,
+    user: dict,
+    repo: ColaboradoresRepositoryPort
+) -> dict:
+    _validar_permissao_colaborador_ou_admin(colaborador_id, user)
+    colab = repo.buscar_colaborador_detalhe(colaborador_id)
+    if not colab:
+        raise ResourceNotFoundError(f"Colaborador {colaborador_id} não encontrado.")
+
+    bio = repo.buscar_biometria_colaborador(colaborador_id)
+    tem_biometria = bool(bio and bio.get("embedding_vetor"))
+    tem_pin = bool(colab.get("pin_ponto_hash"))
+
+    return {
+        "colaborador_id": colaborador_id,
+        "tem_biometria": tem_biometria,
+        "tem_pin": tem_pin,
+        "atualizado_em": bio.get("atualizado_em") if bio else None,
+    }
+
+
+def configurar_pin_ponto_dominio(
+    colaborador_id: int,
+    req: PinPontoUpdateRequest,
+    user: dict,
+    repo: ColaboradoresRepositoryPort,
+    client_ip: str = "127.0.0.1"
+) -> dict:
+    _validar_permissao_colaborador_ou_admin(colaborador_id, user)
+    pin = req.pin.strip()
+    if not pin.isdigit() or len(pin) not in (4, 5, 6):
+        raise BusinessRuleError("O PIN de ponto deve conter exclusivamente entre 4 e 6 dígitos numéricos.")
+
+    colab = repo.buscar_colaborador_detalhe(colaborador_id)
+    if not colab:
+        raise ResourceNotFoundError(f"Colaborador {colaborador_id} não encontrado.")
+
+    pin_hash = SecurityEngine.hash_password(pin)
+    repo.atualizar_pin_ponto(colaborador_id, pin_hash)
+
+    repo.registrar_auditoria_lgpd(
+        usuario_id=user["id"],
+        acao="PIN_PONTO_CONFIGURADO",
+        tipo_recurso="colaboradores",
+        recurso_id=str(colaborador_id),
+        detalhes=json.dumps({"colaborador_id": colaborador_id, "metodo": "PIN_NUMERICO"}),
+        ip_origem=client_ip
+    )
+
+    return {
+        "sucesso": True,
+        "colaborador_id": colaborador_id,
+        "mensagem": "PIN de ponto configurado com sucesso."
+    }
+
+
+def cadastrar_biometria_facial_dominio(
+    colaborador_id: int,
+    req: CadastrarBiometriaRequest,
+    user: dict,
+    repo: ColaboradoresRepositoryPort,
+    biometria_port: Any,
+    client_ip: str = "127.0.0.1"
+) -> dict:
+    _validar_permissao_colaborador_ou_admin(colaborador_id, user)
+
+    if not req.consentimento_lgpd:
+        raise BusinessRuleError(
+            "O consentimento explícito sob a LGPD (Art. 11) é obrigatório para cadastramento biométrico facial."
+        )
+
+    colab = repo.buscar_colaborador_detalhe(colaborador_id)
+    if not colab:
+        raise ResourceNotFoundError(f"Colaborador {colaborador_id} não encontrado.")
+
+    liveness_ok, score_live, motivo = biometria_port.validar_liveness(req.foto_base64)
+    if not liveness_ok:
+        raise BusinessRuleError(f"Falha na validação de vivacidade da imagem: {motivo}")
+
+    embedding = biometria_port.extrair_embedding(req.foto_base64)
+    embedding_json = json.dumps(embedding)
+
+    repo.salvar_biometria_colaborador(
+        colaborador_id=colaborador_id,
+        embedding_vetor_json=embedding_json,
+        foto_base64=req.foto_base64,
+        termo_lgpd_id=None,
+        usuario_id=user["id"]
+    )
+
+    repo.registrar_auditoria_lgpd(
+        usuario_id=user["id"],
+        acao="BIOMETRIA_FACIAL_CADASTRADA",
+        tipo_recurso="colaboradores_biometria_facial",
+        recurso_id=str(colaborador_id),
+        detalhes=json.dumps({
+            "colaborador_id": colaborador_id,
+            "dimensoes_vetor": len(embedding),
+            "liveness_score": score_live,
+            "consentimento_lgpd": True
+        }),
+        ip_origem=client_ip
+    )
+
+    return {
+        "sucesso": True,
+        "colaborador_id": colaborador_id,
+        "vetor_dimensoes": len(embedding),
+        "mensagem": "Biometria facial cadastrada com sucesso."
+    }

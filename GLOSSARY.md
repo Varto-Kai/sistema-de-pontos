@@ -18,6 +18,30 @@ _Avoid_: ID da batida, contador de ponto
 Recibo fiscal emitido ao colaborador imediatamente após cada Marcação, atestando data, hora, NSR e assinatura digital.
 _Avoid_: Ticket, recibo de batida
 
+**Totem de Autoatendimento**:
+Terminal coletivo compartilhado homologado (REP-P) instalado em ponto fixo da empresa para registro rápido de Marcação sem necessidade de login individual.
+_Avoid_: Tablet da portaria, quiosque genérico, relógio físico avulso
+
+**Frota de Totens**:
+Conjunto de terminais de autoatendimento distribuídos entre matriz e filiais, geridos e monitorados centralmente pelo DP.
+_Avoid_: Tablets avulsos, parque de relógios, dispositivos soltos
+
+**Biometria Facial**:
+Identificador biométrico unívoco baseado em características e vetores faciais do colaborador, utilizado para autenticação sem atrito na Marcação.
+_Avoid_: Foto de login, selfie de ponto, reconhecimento de imagem
+
+**Prova de Vida (Liveness)**:
+Mecanismo de verificação que atesta a presença física e humana do colaborador em tempo real no momento da captura facial, mitigando fraudes de apresentação.
+_Avoid_: Detecção de foto falsa, anti-spoofing genérico, verificação de vivacidade
+
+**PIN de Ponto**:
+Código numérico confidencial de 4 a 6 dígitos utilizado exclusivamente para autenticação de contingência rápida em terminais de autoatendimento.
+_Avoid_: Senha de rede, código de ponto, token de acesso
+
+**Matching Facial Server-Side**:
+Comparação vetorial biométrica executada no backend para identificação de colaboradores sem expor bases de dados faciais no dispositivo coletor.
+_Avoid_: Reconhecimento local no tablet, biometria no browser
+
 ### Apuração e Tratamento (PTRP & CLT)
 
 **Ajuste**:

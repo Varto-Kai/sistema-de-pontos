@@ -366,3 +366,95 @@ class SqlColaboradoresRepository:
         finally:
             if should_close:
                 conn.close()
+
+    def buscar_biometria_colaborador(self, colaborador_id: int) -> Optional[dict]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute(
+                "SELECT * FROM colaboradores_biometria_facial WHERE colaborador_id = ?",
+                (colaborador_id,)
+            )
+            row = c.fetchone()
+            return dict(row) if row else None
+        finally:
+            if should_close:
+                conn.close()
+
+    def salvar_biometria_colaborador(
+        self,
+        colaborador_id: int,
+        embedding_vetor_json: str,
+        foto_base64: str,
+        termo_lgpd_id: Optional[int],
+        usuario_id: Optional[int],
+    ) -> dict:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            now_iso = datetime.now().isoformat()
+            existente = self.buscar_biometria_colaborador(colaborador_id)
+            if existente:
+                c.execute(
+                    """
+                    UPDATE colaboradores_biometria_facial
+                    SET embedding_vetor = ?, foto_referencia_base64 = ?,
+                        termo_consentimento_lgpd_id = ?, atualizado_em = ?,
+                        atualizado_por_usuario_id = ?
+                    WHERE colaborador_id = ?
+                    """,
+                    (embedding_vetor_json, foto_base64, termo_lgpd_id, now_iso, usuario_id, colaborador_id)
+                )
+            else:
+                c.execute(
+                    """
+                    INSERT INTO colaboradores_biometria_facial (
+                        colaborador_id, embedding_vetor, foto_referencia_base64,
+                        score_qualidade_cadastro, termo_consentimento_lgpd_id,
+                        atualizado_em, atualizado_por_usuario_id
+                    ) VALUES (?, ?, ?, 1.0, ?, ?, ?)
+                    """,
+                    (colaborador_id, embedding_vetor_json, foto_base64, termo_lgpd_id, now_iso, usuario_id)
+                )
+            conn.commit()
+            return {"sucesso": True, "atualizado_em": now_iso}
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            if should_close:
+                conn.close()
+
+    def listar_biometrias_ativas(self) -> List[dict]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute(
+                """
+                SELECT b.id, b.colaborador_id, b.embedding_vetor, c.nome, c.cpf, c.matricula, c.status_contratual, c.empresa_id
+                FROM colaboradores_biometria_facial b
+                INNER JOIN colaboradores c ON c.id = b.colaborador_id
+                WHERE LOWER(c.status_contratual) = 'ativo'
+                """
+            )
+            rows = c.fetchall()
+            return [dict(r) for r in rows]
+        finally:
+            if should_close:
+                conn.close()
+
+    def atualizar_pin_ponto(self, colaborador_id: int, pin_hash: str) -> None:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute(
+                "UPDATE colaboradores SET pin_ponto_hash = ? WHERE id = ?",
+                (pin_hash, colaborador_id)
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            if should_close:
+                conn.close()

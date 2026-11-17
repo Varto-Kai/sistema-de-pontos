@@ -10,6 +10,7 @@ import { TimesheetPage } from '@/features/espelho/pages/TimesheetPage';
 import { EscalasPage } from '@/features/escalas/pages/EscalasPage';
 import { AuditCompliancePage } from '@/features/admin/pages/AuditCompliancePage';
 import { UserInviteManagement } from '@/features/admin/pages/UserInviteManagement';
+import { TotensFleetPage } from '@/features/admin/pages/TotensFleetPage';
 import { ColaboradoresPage } from '@/features/colaboradores/pages/ColaboradoresPage';
 import { CentralPendenciasPage } from '@/features/pendencias/pages/CentralPendenciasPage';
 import { PainelAssinaturasPage } from '@/features/assinaturas/pages/PainelAssinaturasPage';
@@ -18,6 +19,7 @@ import { ProntuarioDigitalPage } from '@/features/documentos/pages/ProntuarioDig
 import { MeusDocumentosPage } from '@/features/documentos/pages/MeusDocumentosPage';
 import { AdmissaoDigitalPage } from '@/features/admissoes/pages/AdmissaoDigitalPage';
 import { CandidatoAdmissaoPublicPage } from '@/features/admissoes/pages/CandidatoAdmissaoPublicPage';
+import { TotemKioskPage } from '@/features/totem/pages/TotemKioskPage';
 import { RequireAuth, RequireRole, RedirectIfAuthenticated } from '@/core/auth/RouteGuards';
 import { ROUTE_ROLES } from '@/core/auth/rbac';
 
@@ -34,6 +36,7 @@ export const App: React.FC = () => {
       />
       <Route path="/onboarding" element={<OnboardingPage />} />
       <Route path="/admissao/:token" element={<CandidatoAdmissaoPublicPage />} />
+      <Route path="/totem" element={<TotemKioskPage />} />
 
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
@@ -146,6 +149,14 @@ export const App: React.FC = () => {
             element={
               <RequireRole roles={ROUTE_ROLES['/admin/convites']}>
                 <UserInviteManagement />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/admin/totens"
+            element={
+              <RequireRole roles={['admin', 'gestor']}>
+                <TotensFleetPage />
               </RequireRole>
             }
           />
