@@ -90,6 +90,71 @@ def listar_liderados_gestor_sql(
 
         cid = colaborador_id or -1
         if role == "gestor":
+            # 1. Verifica se o colaborador é Gerente de Setor (ADR-008 / TASK-123)
+            try:
+                c.execute("SELECT id FROM setores WHERE gerente_colaborador_id = ? AND ativo = 1;", (cid,))
+                setor_ids = [r["id"] if isinstance(r, dict) else r[0] for r in c.fetchall()]
+            except Exception:
+                setor_ids = []
+
+            if setor_ids:
+                placeholders = ",".join(["?"] * len(setor_ids))
+                params = list(setor_ids)
+                if incluir_proprio:
+                    c.execute(
+                        f"""
+                        SELECT id, nome, matricula, cargo, departamento
+                        FROM colaboradores
+                        WHERE (setor_id IN ({placeholders}) OR gestor_id = ? OR id = ?) {status_filter}
+                        ORDER BY nome ASC
+                        """,
+                        (*params, cid, cid),
+                    )
+                else:
+                    c.execute(
+                        f"""
+                        SELECT id, nome, matricula, cargo, departamento
+                        FROM colaboradores
+                        WHERE (setor_id IN ({placeholders}) OR gestor_id = ?) AND id != ? {status_filter}
+                        ORDER BY nome ASC
+                        """,
+                        (*params, cid, cid),
+                    )
+                return [dict(r) for r in c.fetchall()]
+
+            # 2. Verifica se o colaborador é Supervisor de Equipe (ADR-008 / TASK-123)
+            try:
+                c.execute("SELECT id FROM equipes WHERE supervisor_colaborador_id = ? AND ativo = 1;", (cid,))
+                equipe_ids = [r["id"] if isinstance(r, dict) else r[0] for r in c.fetchall()]
+            except Exception:
+                equipe_ids = []
+
+            if equipe_ids:
+                placeholders = ",".join(["?"] * len(equipe_ids))
+                params = list(equipe_ids)
+                if incluir_proprio:
+                    c.execute(
+                        f"""
+                        SELECT id, nome, matricula, cargo, departamento
+                        FROM colaboradores
+                        WHERE (equipe_id IN ({placeholders}) OR gestor_id = ? OR id = ?) {status_filter}
+                        ORDER BY nome ASC
+                        """,
+                        (*params, cid, cid),
+                    )
+                else:
+                    c.execute(
+                        f"""
+                        SELECT id, nome, matricula, cargo, departamento
+                        FROM colaboradores
+                        WHERE (equipe_id IN ({placeholders}) OR gestor_id = ?) AND id != ? {status_filter}
+                        ORDER BY nome ASC
+                        """,
+                        (*params, cid, cid),
+                    )
+                return [dict(r) for r in c.fetchall()]
+
+            # 3. Fallback clássico por gestor_id direto
             if incluir_proprio:
                 c.execute(
                     f"""

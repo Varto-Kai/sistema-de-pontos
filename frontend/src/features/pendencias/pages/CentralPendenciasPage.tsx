@@ -13,6 +13,8 @@ import {
 import { apiClient, ApiError } from '@/core/api/client';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { MediaPreviewThumbnail } from '../components/MediaPreviewThumbnail';
+import { MediaLightboxModal } from '../components/MediaLightboxModal';
 
 interface PendenciaItem {
   tipo: 'AJUSTE' | 'ATESTADO' | 'INCONSISTENCIA' | 'ESCALA' | 'FERIAS';
@@ -28,6 +30,9 @@ interface PendenciaItem {
   status: string;
   sigilo_medico?: boolean;
   cid?: string | null;
+  tem_anexo?: boolean;
+  tipo_anexo?: 'FOTO_FACIAL' | 'COMPROVANTE' | 'NENHUM';
+  miniatura_url?: string | null;
 }
 
 interface PendenciasResponse {
