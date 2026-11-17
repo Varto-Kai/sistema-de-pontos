@@ -291,10 +291,14 @@ def processar_decisao_ajuste(
 
 def obter_dashboard_gestor_dominio(
     user: dict,
-    repo: PtrpRepositoryPort
+    repo: PtrpRepositoryPort,
+    mes_ano: Optional[str] = None
 ) -> dict:
     if user["role"] not in ["gestor", "admin"]:
         raise ForbiddenError("Acesso restrito a gestores e administradores.")
+
+    hoje = date.today()
+    mes_consulta = mes_ano or f"{hoje.year:04d}-{hoje.month:02d}"
 
     liderados = repo.listar_liderados_gestor(
         role=user["role"],
@@ -314,11 +318,30 @@ def obter_dashboard_gestor_dominio(
         pendencias.append(item)
 
     banco_resumo = {"positivo": [], "negativo": [], "normal": []}
-    hoje_str = date.today().strftime("%Y-%m-%d")
+    hoje_str = hoje.strftime("%Y-%m-%d")
     escala_equipe = []
+
+    comp = repo.obter_competencia(mes_consulta)
+    is_fechado = comp and comp.get("status") == "FECHADO"
 
     for colab in liderados:
         saldo_minutos = colab.get("saldo_banco_minutos") or 0
+
+        if is_fechado:
+            from ..database import get_connection
+            conn = get_connection()
+            try:
+                c = conn.cursor()
+                c.execute(
+                    "SELECT saldo_mes_minutos FROM espelho_mensal WHERE colaborador_id = ? AND mes_ano = ? AND status = 'FECHADO' ORDER BY versao DESC LIMIT 1;",
+                    (colab["id"], mes_consulta),
+                )
+                row_esp = c.fetchone()
+                if row_esp and row_esp["saldo_mes_minutos"] is not None:
+                    saldo_minutos = row_esp["saldo_mes_minutos"]
+            finally:
+                conn.close()
+
         s_sinal = "+" if saldo_minutos > 0 else ("-" if saldo_minutos < 0 else "")
         s_abs = abs(saldo_minutos)
         s_formatado = f"{s_sinal}{s_abs // 60:02d}:{s_abs % 60:02d}"
@@ -340,7 +363,7 @@ def obter_dashboard_gestor_dominio(
 
         qtd_marcacoes_hoje = repo.contar_marcacoes_dia(colab["id"], hoje_str)
         tem_pendencia = any(p["colaborador_id"] == colab["id"] for p in pendencias)
-        is_dia_util = date.today().weekday() < 5
+        is_dia_util = hoje.weekday() < 5
 
         status_escala = "Ok"
         if tem_pendencia or (is_dia_util and qtd_marcacoes_hoje == 0 and colab.get("escala_tipo") == "5x2"):
@@ -367,6 +390,7 @@ def obter_dashboard_gestor_dominio(
             "nome": user.get("colaborador_nome") or user["email"],
             "role": user["role"]
         },
+        "mes_ano": mes_consulta,
         "pendencias": pendencias,
         "banco_horas": banco_resumo,
         "escala_equipe": escala_equipe
@@ -569,3 +593,169 @@ def assinar_espelho_dominio(
             "hash_integridade_espelho": hash_espelho
         }
     }
+
+
+def obter_banco_horas_competencia_dominio(
+    mes_ano: Optional[str],
+    colaborador_id: Optional[int],
+    user: dict,
+    repo: PtrpRepositoryPort,
+    clt_repo: CltRepositoryPort,
+) -> dict:
+    from ..database import get_connection
+
+    hoje = date.today()
+    mes_alvo = mes_ano or f"{hoje.year:04d}-{hoje.month:02d}"
+
+    # 1. Gera lista das 12 competências retroativas disponíveis
+    competencias_disponiveis = []
+    meses_pt = [
+        "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+        "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
+    ]
+    for i in range(12):
+        y = hoje.year
+        m = hoje.month - i
+        while m <= 0:
+            m += 12
+            y -= 1
+        m_str = f"{y:04d}-{m:02d}"
+        label = f"{meses_pt[m - 1]}/{y}"
+        if i == 0:
+            label += " (Atual)"
+
+        c_info = repo.obter_competencia(m_str)
+        st = c_info.get("status") if c_info else "ABERTO"
+        competencias_disponiveis.append({
+            "mes_ano": m_str,
+            "label": label,
+            "status": st
+        })
+
+    # 2. Informações da competência alvo
+    comp = repo.obter_competencia(mes_alvo)
+    status_competencia = comp.get("status") if comp else "ABERTO"
+    fechado_em = comp.get("fechado_em") if comp else None
+    fechado_por = comp.get("fechado_por") if comp else None
+
+    def _fmt(m: int) -> str:
+        sinal = "+" if m >= 0 else "-"
+        abs_m = abs(m)
+        return f"{sinal}{abs_m // 60:02d}:{abs_m % 60:02d}"
+
+    # 3. Determina o alvo (colaborador individual ou equipe do gestor)
+    cid = colaborador_id
+    if user["role"] == "colaborador":
+        cid = user.get("colaborador_id")
+
+    if cid is not None:
+        colab = clt_repo.buscar_colaborador_por_id(cid)
+        if not colab:
+            raise ResourceNotFoundError("Colaborador não encontrado.")
+
+        posicao_acumulada = colab.get("saldo_banco_minutos") or 0
+
+        if status_competencia == "FECHADO":
+            conn = get_connection()
+            try:
+                c = conn.cursor()
+                c.execute(
+                    """
+                    SELECT * FROM espelho_mensal
+                    WHERE colaborador_id = ? AND mes_ano = ? AND status = 'FECHADO'
+                    ORDER BY versao DESC LIMIT 1;
+                    """,
+                    (cid, mes_alvo),
+                )
+                esp = c.fetchone()
+            finally:
+                conn.close()
+
+            if esp:
+                saldo_competencia = esp["saldo_mes_minutos"] or 0
+                he50 = esp["total_horas_extras_50"] or "00:00"
+                he100 = esp["total_horas_extras_100"] or "00:00"
+                cr50 = int(he50.split(":")[0]) * 60 + int(he50.split(":")[1]) if ":" in he50 else 0
+                cr100 = int(he100.split(":")[0]) * 60 + int(he100.split(":")[1]) if ":" in he100 else 0
+                creditos = cr50 + cr100
+                debitos = max(0, creditos - saldo_competencia)
+            else:
+                saldo_competencia = 0
+                creditos = 0
+                debitos = 0
+        else:
+            try:
+                tratamento = apurar_tratamento_mensal(cid, mes_alvo, user, repo=clt_repo)
+                tot = tratamento["totais"]
+                saldo_competencia = tot.get("saldo_banco_minutos") or 0
+                creditos = (tot.get("he_50_minutos") or 0) + (tot.get("he_100_minutos") or 0)
+                debitos = tot.get("atraso_minutos") or 0
+            except Exception:
+                saldo_competencia = 0
+                creditos = 0
+                debitos = 0
+    else:
+        # Agregação em nível de equipe para o gestor / admin
+        liderados = repo.listar_liderados_gestor(role=user["role"], colaborador_id=user.get("colaborador_id"))
+        saldo_competencia = 0
+        creditos = 0
+        debitos = 0
+        posicao_acumulada = 0
+
+        for colab in liderados:
+            posicao_acumulada += (colab.get("saldo_banco_minutos") or 0)
+            lid = colab["id"]
+
+            if status_competencia == "FECHADO":
+                conn = get_connection()
+                try:
+                    c = conn.cursor()
+                    c.execute(
+                        """
+                        SELECT * FROM espelho_mensal
+                        WHERE colaborador_id = ? AND mes_ano = ? AND status = 'FECHADO'
+                        ORDER BY versao DESC LIMIT 1;
+                        """,
+                        (lid, mes_alvo),
+                    )
+                    esp = c.fetchone()
+                finally:
+                    conn.close()
+
+                if esp:
+                    sm = esp["saldo_mes_minutos"] or 0
+                    saldo_competencia += sm
+                    he50 = esp["total_horas_extras_50"] or "00:00"
+                    he100 = esp["total_horas_extras_100"] or "00:00"
+                    cr50 = int(he50.split(":")[0]) * 60 + int(he50.split(":")[1]) if ":" in he50 else 0
+                    cr100 = int(he100.split(":")[0]) * 60 + int(he100.split(":")[1]) if ":" in he100 else 0
+                    c_tot = cr50 + cr100
+                    creditos += c_tot
+                    debitos += max(0, c_tot - sm)
+            else:
+                try:
+                    trat = apurar_tratamento_mensal(lid, mes_alvo, {"role": "admin", "colaborador_id": None}, repo=clt_repo)
+                    tot = trat["totais"]
+                    sm = tot.get("saldo_banco_minutos") or 0
+                    saldo_competencia += sm
+                    creditos += (tot.get("he_50_minutos") or 0) + (tot.get("he_100_minutos") or 0)
+                    debitos += tot.get("atraso_minutos") or 0
+                except Exception:
+                    pass
+
+    return {
+        "mes_ano": mes_alvo,
+        "status_competencia": status_competencia,
+        "saldo_competencia_minutos": saldo_competencia,
+        "saldo_competencia_formatado": _fmt(saldo_competencia),
+        "creditos_minutos": creditos,
+        "creditos_formatado": _fmt(creditos),
+        "debitos_minutos": debitos,
+        "debitos_formatado": _fmt(-debitos if debitos > 0 else 0),
+        "posicao_acumulada_ciclo_minutos": posicao_acumulada,
+        "posicao_acumulada_ciclo_formatado": _fmt(posicao_acumulada),
+        "fechado_em": fechado_em,
+        "fechado_por": fechado_por,
+        "competencias_disponiveis": competencias_disponiveis,
+    }
+

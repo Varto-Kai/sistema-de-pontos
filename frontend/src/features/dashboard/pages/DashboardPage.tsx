@@ -252,14 +252,38 @@ export const DashboardPage: React.FC = () => {
   const [feedback, setFeedback] = React.useState<string | null>(null);
   const [selectedModalidade, setSelectedModalidade] = React.useState<string | null>(null);
 
+  const hoje = new Date();
+  const mesAtualStr = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
+  const [selectedCompetencia, setSelectedCompetencia] = React.useState<string>(mesAtualStr);
+
   if (user?.role === 'colaborador') {
     return <ColaboradorDashboardView user={user} />;
   }
 
   // Consulta do resumo da gestão
   const { data: summary } = useQuery<GestorSummaryResponse>({
-    queryKey: ['gestor-dashboard-summary'],
-    queryFn: () => apiClient('/api/gestor/dashboard-summary').catch(() => ({})),
+    queryKey: ['gestor-dashboard-summary', selectedCompetencia],
+    queryFn: () => apiClient(`/api/gestor/dashboard-summary?mes_ano=${selectedCompetencia}`).catch(() => ({})),
+  });
+
+  // Consulta do Banco de Horas da Competência (TASK-120)
+  const { data: bancoHorasComp } = useQuery<{
+    mes_ano: string;
+    status_competencia: string;
+    saldo_competencia_minutos: number;
+    saldo_competencia_formatado: string;
+    creditos_minutos: number;
+    creditos_formatado: string;
+    debitos_minutos: number;
+    debitos_formatado: string;
+    posicao_acumulada_ciclo_minutos: number;
+    posicao_acumulada_ciclo_formatado: string;
+    fechado_em?: string;
+    fechado_por?: string;
+    competencias_disponiveis: Array<{ mes_ano: string; label: string; status: string }>;
+  }>({
+    queryKey: ['banco-horas-competencia', selectedCompetencia],
+    queryFn: () => apiClient(`/api/banco-horas/competencia?mes_ano=${selectedCompetencia}`).catch(() => null),
   });
 
   // Consulta das solicitações de ajuste da equipe
@@ -528,8 +552,65 @@ export const DashboardPage: React.FC = () => {
           </div>
         </TabsContent>
 
-        {/* Aba 2: Evolução de Banco de Horas (Area Chart) */}
+        {/* Aba 2: Evolução de Banco de Horas com Seletor Mensal (TASK-120) */}
         <TabsContent value="banco-horas" className="space-y-4">
+          {/* Barra de Filtro de Competência e Indicadores Chave */}
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-2xl bg-slate-50/70 dark:bg-[#131E33] border border-slate-200/90 dark:border-[#1E2D44]">
+            <div className="flex items-center gap-3">
+              <span className="p-2.5 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400">
+                <Calendar className="w-5 h-5" />
+              </span>
+              <div>
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400 block">
+                  Auditoria de Banco de Horas Retroativo:
+                </span>
+                <div className="flex items-center gap-2 mt-1">
+                  <select
+                    id="select-competencia-dashboard"
+                    value={selectedCompetencia}
+                    onChange={(e) => setSelectedCompetencia(e.target.value)}
+                    className="text-xs font-mono font-bold bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-[#1E2D44] text-slate-900 dark:text-white rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                  >
+                    {bancoHorasComp?.competencias_disponiveis?.map((c) => (
+                      <option key={c.mes_ano} value={c.mes_ano}>
+                        {c.label} {c.status === 'FECHADO' ? '🔒 (Fechada)' : '🟢 (Aberta)'}
+                      </option>
+                    )) || (
+                      <option value={selectedCompetencia}>{selectedCompetencia}</option>
+                    )}
+                  </select>
+
+                  <span
+                    className={`inline-flex items-center gap-1 text-[11px] font-mono font-bold px-2.5 py-1 rounded-lg border ${
+                      bancoHorasComp?.status_competencia === 'FECHADO'
+                        ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                        : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                    }`}
+                  >
+                    {bancoHorasComp?.status_competencia === 'FECHADO' ? 'Fechada (Snapshot Imutável)' : 'Competência em Aberto'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* KPIs do mês selecionado */}
+            <div className="flex items-center gap-5 text-xs font-mono">
+              <div className="text-right">
+                <span className="text-slate-400 block text-[10px]">Delta da Competência</span>
+                <span className="font-bold text-sm text-slate-900 dark:text-white">
+                  {bancoHorasComp?.saldo_competencia_formatado || '+00:00'}
+                </span>
+              </div>
+              <div className="h-7 w-px bg-slate-200 dark:bg-[#1E2D44]" />
+              <div className="text-right">
+                <span className="text-slate-400 block text-[10px]">Posição Acumulada</span>
+                <span className="font-bold text-sm text-sky-600 dark:text-sky-400">
+                  {bancoHorasComp?.posicao_acumulada_ciclo_formatado || saldoBancoHoras}
+                </span>
+              </div>
+            </div>
+          </div>
+
           <Card className="max-w-4xl mx-auto border-slate-200/90 dark:border-[#1E2D44]">
             <CardHeader className="pb-2">
               <CardTitle className="text-base font-bold">Evolução Mensal de Banco de Horas</CardTitle>

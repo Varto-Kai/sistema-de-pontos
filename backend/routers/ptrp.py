@@ -27,6 +27,7 @@ from ..domains.ptrp import (
     reabrir_competencia_dominio,
     consultar_competencia_dominio,
     assinar_espelho_dominio,
+    obter_banco_horas_competencia_dominio,
 )
 from .dependencies import (
     get_atestados_repo,
@@ -229,10 +230,33 @@ def rejeitar_ajuste(
 
 @router.get("/api/gestor/dashboard-summary")
 def get_gestor_dashboard_summary(
+    mes_ano: Optional[str] = Query(None),
     user: dict = Depends(get_current_user),
     repo: PtrpRepositoryPort = Depends(get_ptrp_repo)
 ):
-    return obter_dashboard_gestor_dominio(user=user, repo=repo)
+    return obter_dashboard_gestor_dominio(user=user, repo=repo, mes_ano=mes_ano)
+
+
+@router.get("/api/banco-horas/competencia")
+def obter_banco_horas_competencia(
+    mes_ano: Optional[str] = Query(None),
+    colaborador_id: Optional[int] = Query(None),
+    user: dict = Depends(get_current_user),
+    repo: PtrpRepositoryPort = Depends(get_ptrp_repo),
+    clt_repo: CltRepositoryPort = Depends(get_clt_repo),
+):
+    """
+    Retorna a auditoria mensal retroativa do Banco de Horas com modelo híbrido (TASK-120).
+    Meses fechados: snapshot imutável de espelho_mensal.
+    Mês aberto: cálculo dinâmico via CalculationEngine.
+    """
+    return obter_banco_horas_competencia_dominio(
+        mes_ano=mes_ano,
+        colaborador_id=colaborador_id,
+        user=user,
+        repo=repo,
+        clt_repo=clt_repo,
+    )
 
 
 @router.post("/api/competencias/{mes_ano}/fechar")

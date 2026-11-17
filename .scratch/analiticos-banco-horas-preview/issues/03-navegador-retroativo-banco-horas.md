@@ -5,11 +5,11 @@ Disponibilizar no componente de Banco de Horas e nos resumos da liderança um se
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Suporte a parâmetro `mes_ano` em `/api/gestor/dashboard-summary` e criação do endpoint `/api/banco-horas/competencia?mes_ano=YYYY-MM`.
-- [ ] Implementação da lógica híbrida: snapshot imutável de `espelho_mensal` para competências fechadas e agregação em tempo real via `CalculationEngine` para competência aberta.
-- [ ] Cálculo e exposição explícita do Saldo da Competência (Delta mensal) e da Posição Acumulada no Ciclo.
-- [ ] Componente seletor dropdown de competências integrado em `TimeBankCard.tsx` e `DashboardPage.tsx`.
-- [ ] Atualização reativa dos indicadores e barras de progresso ao trocar de competência.
-- [ ] Testes automatizados cobrindo a fidelidade dos saldos para meses fechados vs meses abertos.
+- [x] Suporte a parâmetro `mes_ano` em `/api/gestor/dashboard-summary` e criação do endpoint `/api/banco-horas/competencia?mes_ano=YYYY-MM`.
+- [x] Implementação da lógica híbrida: snapshot imutável de `espelho_mensal` para competências fechadas e agregação em tempo real via `CalculationEngine` para competência aberta.
+- [x] Cálculo e exposição explícita do Saldo da Competência (Delta mensal) e da Posição Acumulada no Ciclo.
+- [x] Componente seletor dropdown de competências integrado em `TimeBankCard.tsx` e `DashboardPage.tsx`.
+- [x] Atualização reativa dos indicadores e barras de progresso ao trocar de competência.
+- [x] Testes automatizados cobrindo a fidelidade dos saldos para meses fechados vs meses abertos.
