@@ -72,6 +72,9 @@ class ColaboradorCreateRequest(BaseModel):
     telefone: Optional[str] = Field(None, max_length=30)
     salario_base: Optional[float] = Field(None, ge=0)
     tipo_contrato: str = Field("CLT", max_length=30)
+    unidade_id: Optional[int] = None
+    setor_id: Optional[int] = None
+    equipe_id: Optional[int] = None
     enviar_convite: bool = False
     role_convite: str = Field("colaborador", max_length=30)
 
@@ -83,6 +86,9 @@ class ColaboradorUpdateRequest(BaseModel):
     cargo: Optional[str] = Field(None, min_length=2, max_length=100)
     departamento: Optional[str] = Field(None, min_length=2, max_length=100)
     gestor_id: Optional[int] = None
+    unidade_id: Optional[int] = None
+    setor_id: Optional[int] = None
+    equipe_id: Optional[int] = None
     escala_tipo: Optional[str] = Field(None, max_length=30)
     jornada_diaria_minutos: Optional[int] = Field(None, ge=60, le=720)
     horario_entrada: Optional[str] = Field(None, max_length=10)
@@ -216,6 +222,9 @@ def criar_colaborador_dominio(
         "status_contratual": "ATIVO",
         "salario_base": req.salario_base,
         "tipo_contrato": tipo_contrato,
+        "unidade_id": req.unidade_id,
+        "setor_id": req.setor_id,
+        "equipe_id": req.equipe_id,
     })
 
     convite_resultado = None
@@ -313,7 +322,7 @@ def atualizar_colaborador_dominio(
         "nome", "pis", "cargo", "departamento", "escala_tipo", "jornada_diaria_minutos",
         "horario_entrada", "horario_saida_intervalo", "horario_retorno_intervalo",
         "horario_saida", "tolerancia_diaria_minutos", "regra_escala_dominical",
-        "telefone", "salario_base",
+        "telefone", "salario_base", "unidade_id", "setor_id", "equipe_id",
     ):
         if key in data_raw:
             val = data_raw[key]

@@ -121,3 +121,38 @@ def test_resolucao_escopo_gerente_setor_vs_supervisor_vs_admin():
     assert dev_eduardo_id not in sup_view_ids, "Supervisor de Alfa NÃO deve ver Dev de TI"
 
     conn.close()
+
+
+def test_endpoint_organograma_estrutura():
+    from fastapi.testclient import TestClient
+    from backend.main import app
+    from backend.domains.identidade import SecurityEngine
+    from backend.database import get_connection, init_db
+
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT id, token_version FROM usuarios WHERE role = 'admin' LIMIT 1;")
+    user = c.fetchone()
+    uid = user[0]
+    tv = user[1]
+    conn.close()
+
+    client = TestClient(app)
+    token = SecurityEngine.create_access_token({
+        "sub": str(uid),
+        "user_id": uid,
+        "role": "admin",
+        "colaborador_id": 1,
+        "empresa_id": 1,
+        "tv": tv,
+    })
+    headers = {"Authorization": f"Bearer {token}"}
+    response = client.get("/api/organograma/estrutura", headers=headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert "unidades" in data
+    assert "setores" in data
+    assert "equipes" in data
+    assert len(data["unidades"]) >= 1
+
