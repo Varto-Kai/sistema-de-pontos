@@ -2,16 +2,21 @@
 from typing import Optional
 from fastapi import APIRouter, Depends, Query, Request, status
 
-from ..core.ports import ColaboradoresRepositoryPort, EmailSenderPort, IdentidadeRepositoryPort
+from ..core.ports import ColaboradoresRepositoryPort, EmailSenderPort, IdentidadeRepositoryPort, BiometriaFacialPort
 from ..domains.colaboradores import (
     ColaboradorCreateRequest,
     ColaboradorStatusRequest,
     ColaboradorUpdateRequest,
+    PinPontoUpdateRequest,
+    CadastrarBiometriaRequest,
     alterar_status_colaborador_dominio,
     atualizar_colaborador_dominio,
     criar_colaborador_dominio,
     detalhar_colaborador_dominio,
     listar_colaboradores_dominio,
+    obter_status_biometria_dominio,
+    configurar_pin_ponto_dominio,
+    cadastrar_biometria_facial_dominio,
 )
 from .dependencies import (
     extract_client_ip,
@@ -19,6 +24,7 @@ from .dependencies import (
     get_current_user,
     get_email_sender,
     get_identidade_repo,
+    get_biometria_port,
 )
 
 router = APIRouter(prefix="/api/colaboradores", tags=["Colaboradores"])
@@ -99,5 +105,50 @@ def alterar_status_colaborador(
         req=req,
         user=user,
         repo=repo,
+        client_ip=extract_client_ip(request),
+    )
+
+
+@router.get("/{colaborador_id}/biometria-status")
+def obter_status_biometria(
+    colaborador_id: int,
+    user: dict = Depends(get_current_user),
+    repo: ColaboradoresRepositoryPort = Depends(get_colaboradores_repo),
+):
+    return obter_status_biometria_dominio(colaborador_id=colaborador_id, user=user, repo=repo)
+
+
+@router.post("/{colaborador_id}/pin")
+def configurar_pin_ponto(
+    colaborador_id: int,
+    req: PinPontoUpdateRequest,
+    request: Request,
+    user: dict = Depends(get_current_user),
+    repo: ColaboradoresRepositoryPort = Depends(get_colaboradores_repo),
+):
+    return configurar_pin_ponto_dominio(
+        colaborador_id=colaborador_id,
+        req=req,
+        user=user,
+        repo=repo,
+        client_ip=extract_client_ip(request),
+    )
+
+
+@router.post("/{colaborador_id}/biometria")
+def cadastrar_biometria(
+    colaborador_id: int,
+    req: CadastrarBiometriaRequest,
+    request: Request,
+    user: dict = Depends(get_current_user),
+    repo: ColaboradoresRepositoryPort = Depends(get_colaboradores_repo),
+    biometria_port: BiometriaFacialPort = Depends(get_biometria_port),
+):
+    return cadastrar_biometria_facial_dominio(
+        colaborador_id=colaborador_id,
+        req=req,
+        user=user,
+        repo=repo,
+        biometria_port=biometria_port,
         client_ip=extract_client_ip(request),
     )

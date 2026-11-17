@@ -23,6 +23,7 @@ from ..core.ports import (
     AdmissoesRepositoryPort,
     EmailSenderPort,
     EscalasProjectionPort,
+    BiometriaFacialPort,
 )
 from ..core.events import EventStorePort
 from ..repositories import (
@@ -149,4 +150,11 @@ def require_role(allowed_roles: List[str]):
     def role_checker(user: dict = Depends(get_current_user)):
         return verificar_permissao_rbac(user=user, allowed_roles=allowed_roles)
     return role_checker
+
+
+from ..adapters.biometria import LocalBiometriaAdapter
+_biometria_adapter = LocalBiometriaAdapter()
+
+def get_biometria_port() -> BiometriaFacialPort:
+    return _biometria_adapter
 

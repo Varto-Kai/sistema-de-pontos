@@ -296,6 +296,7 @@ def init_db():
         ("data_desligamento", "TEXT"),
         ("salario_base", f"{real_type}"),
         ("tipo_contrato", "TEXT DEFAULT 'CLT'"),
+        ("pin_ponto_hash", "TEXT"),
     ]:
         try:
             if IS_POSTGRES:
@@ -914,6 +915,45 @@ def init_db():
     );
     """)
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_ged_auditoria_envio_envelope ON ged_auditoria_envio(envelope_id);")
+
+    # ---------------------------------------------------------
+    # Tabelas Totens de Autoatendimento & Biometria Facial (ADR-007 / TASK-108)
+    # ---------------------------------------------------------
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS colaboradores_biometria_facial (
+        id {pk_type},
+        colaborador_id INTEGER NOT NULL UNIQUE,
+        embedding_vetor TEXT NOT NULL,
+        foto_referencia_base64 TEXT,
+        score_qualidade_cadastro {real_type} DEFAULT 1.0,
+        termo_consentimento_lgpd_id INTEGER,
+        atualizado_em TEXT,
+        atualizado_por_usuario_id INTEGER,
+        FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id)
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_biometria_colaborador ON colaboradores_biometria_facial(colaborador_id);")
+
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS totens (
+        id {pk_type},
+        empresa_id INTEGER NOT NULL,
+        identificador_dispositivo TEXT NOT NULL UNIQUE,
+        token_hash TEXT NOT NULL,
+        nome TEXT NOT NULL,
+        local_instalacao TEXT,
+        ativo INTEGER DEFAULT 1,
+        ultimo_ping_at TEXT,
+        ip_origem TEXT,
+        bateria_nivel INTEGER,
+        versao_app TEXT,
+        criado_em TEXT,
+        criado_por_usuario_id INTEGER,
+        FOREIGN KEY(empresa_id) REFERENCES empresas(id),
+        FOREIGN KEY(criado_por_usuario_id) REFERENCES usuarios(id)
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_totens_empresa ON totens(empresa_id);")
 
     # Inserir dados padrão caso o banco esteja vazio (apenas em development/test via backend/seeds/seed_base.py)
     from .seeds.seed_base import seed_dados_base

@@ -78,6 +78,16 @@ class ColaboradoresRepositoryPort(Protocol):
         self, colaborador_id: int, novo_status: str, data_desligamento: Optional[str] = None
     ) -> None: ...
     def revogar_acessos_colaborador(self, colaborador_id: int) -> dict: ...
+    def buscar_biometria_colaborador(self, colaborador_id: int) -> Optional[dict]: ...
+    def salvar_biometria_colaborador(
+        self,
+        colaborador_id: int,
+        embedding_vetor_json: str,
+        foto_base64: str,
+        termo_lgpd_id: Optional[int],
+        usuario_id: Optional[int],
+    ) -> dict: ...
+    def atualizar_pin_ponto(self, colaborador_id: int, pin_hash: str) -> None: ...
     def registrar_auditoria_lgpd(
         self,
         usuario_id: Optional[int],
@@ -504,4 +514,13 @@ class AuditLoggerPort(Protocol):
         detalhes: Optional[str] = None,
         ip_origem: str = "127.0.0.1",
     ) -> None: ...
+
+
+@runtime_checkable
+class BiometriaFacialPort(Protocol):
+    """Porta de Saída (DIP) para operações de visão computacional e biometria facial (ADR-007)."""
+    def extrair_embedding(self, foto_base64: str) -> List[float]: ...
+    def calcular_similaridade(self, vetor_a: List[float], vetor_b: List[float]) -> float: ...
+    def validar_liveness(self, foto_base64: str) -> tuple[bool, float, str]: ...
+
 
