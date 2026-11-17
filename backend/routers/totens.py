@@ -4,12 +4,14 @@ backend/routers/totens.py: Controlador REST para Gestão e Operações da Frota 
 from typing import Optional, List
 from fastapi import APIRouter, Depends, Request, status
 
-from ..core.ports import TotensRepositoryPort
+from ..core.ports import TotensRepositoryPort, RepPRepositoryPort, ColaboradoresRepositoryPort
 from ..domains.totens import (
     ParearTotemRequest,
     HeartbeatTotemRequest,
+    TotemFallbackPinRequest,
     parear_novo_totem_dominio,
     processar_heartbeat_totem_dominio,
+    processar_fallback_pin_totem_dominio,
     listar_frota_totens_dominio,
     revogar_totem_dominio,
 )
@@ -17,6 +19,8 @@ from .dependencies import (
     get_current_user,
     get_totens_repo,
     get_current_totem,
+    get_rep_p_repo,
+    get_colaboradores_repo,
     extract_client_ip,
 )
 
@@ -50,6 +54,21 @@ def heartbeat_totem(
         req=req,
         repo=repo,
         client_ip=extract_client_ip(request),
+    )
+
+
+@router.post("/api/totem/fallback-pin")
+def fallback_pin_totem(
+    req: TotemFallbackPinRequest,
+    totem: dict = Depends(get_current_totem),
+    rep_p_repo: RepPRepositoryPort = Depends(get_rep_p_repo),
+    colab_repo: ColaboradoresRepositoryPort = Depends(get_colaboradores_repo),
+):
+    return processar_fallback_pin_totem_dominio(
+        req=req,
+        totem=totem,
+        rep_p_repo=rep_p_repo,
+        colab_repo=colab_repo,
     )
 
 

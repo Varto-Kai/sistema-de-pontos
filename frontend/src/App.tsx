@@ -19,6 +19,7 @@ import { ProntuarioDigitalPage } from '@/features/documentos/pages/ProntuarioDig
 import { MeusDocumentosPage } from '@/features/documentos/pages/MeusDocumentosPage';
 import { AdmissaoDigitalPage } from '@/features/admissoes/pages/AdmissaoDigitalPage';
 import { CandidatoAdmissaoPublicPage } from '@/features/admissoes/pages/CandidatoAdmissaoPublicPage';
+import { TotemKioskPage } from '@/features/totem/pages/TotemKioskPage';
 import { RequireAuth, RequireRole, RedirectIfAuthenticated } from '@/core/auth/RouteGuards';
 import { ROUTE_ROLES } from '@/core/auth/rbac';
 
@@ -35,6 +36,7 @@ export const App: React.FC = () => {
       />
       <Route path="/onboarding" element={<OnboardingPage />} />
       <Route path="/admissao/:token" element={<CandidatoAdmissaoPublicPage />} />
+      <Route path="/totem" element={<TotemKioskPage />} />
 
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>

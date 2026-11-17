@@ -5,6 +5,7 @@ import uuid
 import secrets
 import hashlib
 import json
+import re
 from datetime import datetime, timezone
 from typing import List, Optional
 from pydantic import BaseModel, Field
@@ -15,7 +16,9 @@ from ..core.exceptions import (
     ForbiddenError,
     ResourceNotFoundError,
 )
-from ..core.ports import TotensRepositoryPort
+from ..core.ports import TotensRepositoryPort, RepPRepositoryPort, ColaboradoresRepositoryPort
+from ..security import SecurityEngine
+from .rep_p import RegistroPontoRequest, _gravar_ponto_core
 
 
 class ParearTotemRequest(BaseModel):
@@ -176,4 +179,82 @@ def revogar_totem_dominio(
         "sucesso": True,
         "totem_id": totem_id,
         "mensagem": f"Totem '{totem.get('nome')}' revogado com sucesso."
+    }
+
+
+class TotemFallbackPinRequest(BaseModel):
+    identificador: str = Field(..., min_length=1, description="Matrícula ou CPF")
+    pin: str = Field(..., min_length=4, max_length=10, description="PIN numérico de ponto")
+    foto_base64: Optional[str] = None
+    idempotency_key: Optional[str] = None
+    data_hora_marcacao: Optional[str] = None
+
+
+def processar_fallback_pin_totem_dominio(
+    req: TotemFallbackPinRequest,
+    totem: dict,
+    rep_p_repo: RepPRepositoryPort,
+    colab_repo: ColaboradoresRepositoryPort,
+) -> dict:
+    empresa = rep_p_repo.buscar_empresa_por_id(totem.get("empresa_id"))
+    if not empresa:
+        empresa = colab_repo.obter_empresa_padrao()
+
+    ident = req.identificador.strip()
+    ident_limpo = re.sub(r"\D", "", ident)
+
+    colab = colab_repo.buscar_colaborador_por_matricula(ident)
+    if not colab:
+        colab = colab_repo.buscar_colaborador_por_cpf(ident)
+    if not colab and ident_limpo:
+        colab = colab_repo.buscar_colaborador_por_cpf(ident_limpo)
+    if not colab:
+        raise ResourceNotFoundError("Colaborador não encontrado com a matrícula ou CPF informado.")
+
+    if colab.get("status_contratual") and colab["status_contratual"].lower() != "ativo":
+        raise BusinessRuleError("Colaborador inativo no sistema.")
+
+    if not colab.get("pin_ponto_hash"):
+        raise BusinessRuleError("Colaborador não possui PIN de ponto cadastrado.")
+
+    if not SecurityEngine.verify_password(req.pin, colab["pin_ponto_hash"]):
+        raise BusinessRuleError("PIN de ponto incorreto.")
+
+    ponto_req = RegistroPontoRequest(
+        colaborador_id=colab["id"],
+        senha="TOTEM_FALLBACK_PIN",
+        tipo_coletor="05",
+        indicador_conexao="0",
+        latitude=empresa.get("lat_sede"),
+        longitude=empresa.get("lng_sede"),
+        precisao_gps=5.0,
+        foto_base64=req.foto_base64,
+        idempotency_key=req.idempotency_key,
+        data_hora_marcacao=req.data_hora_marcacao,
+        device_id=totem.get("identificador_dispositivo")
+    )
+
+    res_core = _gravar_ponto_core(
+        repo=rep_p_repo,
+        colab=colab,
+        empresa=empresa,
+        req=ponto_req,
+        alerta_extra="BIOMETRIA_FALLBACK_PIN"
+    )
+
+    comprovante = res_core["comprovante"]
+    nome_completo = colab.get("nome", "")
+    primeiro_nome = nome_completo.split()[0] if nome_completo else ""
+
+    return {
+        "sucesso": True,
+        "mensagem": "Ponto registrado com sucesso via PIN!",
+        "colaborador_id": colab["id"],
+        "colaborador_nome": nome_completo,
+        "primeiro_nome": primeiro_nome,
+        "nsr": comprovante["nsr"],
+        "data_hora_marcacao": comprovante["data_hora_marcacao"],
+        "hash_sha256": comprovante["hash_sha256"],
+        "alerta_auditoria": res_core.get("alerta_auditoria"),
+        "comprovante": comprovante
     }

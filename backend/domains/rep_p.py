@@ -142,7 +142,8 @@ def _gravar_ponto_core(
     colab: dict,
     empresa: dict,
     req: RegistroPontoRequest,
-    default_indicador_conexao: Optional[str] = None
+    default_indicador_conexao: Optional[str] = None,
+    alerta_extra: Optional[str] = None
 ) -> dict:
     indicador_conexao = "1" if default_indicador_conexao == "1" else (req.indicador_conexao or "0")
 
@@ -183,6 +184,8 @@ def _gravar_ponto_core(
     distancia = None
     dentro_da_cerca = True
     alertas_lista = []
+    if alerta_extra:
+        alertas_lista.append(alerta_extra)
 
     if not isento_ponto and lat_efetiva and lng_efetiva and empresa.get("lat_sede") and empresa.get("lng_sede"):
         distancia = calcular_distancia_haversine(
