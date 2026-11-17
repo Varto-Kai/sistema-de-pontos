@@ -328,19 +328,9 @@ def obter_dashboard_gestor_dominio(
         saldo_minutos = colab.get("saldo_banco_minutos") or 0
 
         if is_fechado:
-            from ..database import get_connection
-            conn = get_connection()
-            try:
-                c = conn.cursor()
-                c.execute(
-                    "SELECT saldo_mes_minutos FROM espelho_mensal WHERE colaborador_id = ? AND mes_ano = ? AND status = 'FECHADO' ORDER BY versao DESC LIMIT 1;",
-                    (colab["id"], mes_consulta),
-                )
-                row_esp = c.fetchone()
-                if row_esp and row_esp["saldo_mes_minutos"] is not None:
-                    saldo_minutos = row_esp["saldo_mes_minutos"]
-            finally:
-                conn.close()
+            row_esp = repo.buscar_ultimo_espelho_colaborador(colab["id"], mes_consulta)
+            if row_esp and row_esp.get("saldo_mes_minutos") is not None:
+                saldo_minutos = row_esp["saldo_mes_minutos"]
 
         s_sinal = "+" if saldo_minutos > 0 else ("-" if saldo_minutos < 0 else "")
         s_abs = abs(saldo_minutos)
@@ -602,8 +592,6 @@ def obter_banco_horas_competencia_dominio(
     repo: PtrpRepositoryPort,
     clt_repo: CltRepositoryPort,
 ) -> dict:
-    from ..database import get_connection
-
     hoje = date.today()
     mes_alvo = mes_ano or f"{hoje.year:04d}-{hoje.month:02d}"
 
@@ -656,25 +644,11 @@ def obter_banco_horas_competencia_dominio(
         posicao_acumulada = colab.get("saldo_banco_minutos") or 0
 
         if status_competencia == "FECHADO":
-            conn = get_connection()
-            try:
-                c = conn.cursor()
-                c.execute(
-                    """
-                    SELECT * FROM espelho_mensal
-                    WHERE colaborador_id = ? AND mes_ano = ? AND status = 'FECHADO'
-                    ORDER BY versao DESC LIMIT 1;
-                    """,
-                    (cid, mes_alvo),
-                )
-                esp = c.fetchone()
-            finally:
-                conn.close()
-
+            esp = repo.buscar_ultimo_espelho_colaborador(cid, mes_alvo)
             if esp:
-                saldo_competencia = esp["saldo_mes_minutos"] or 0
-                he50 = esp["total_horas_extras_50"] or "00:00"
-                he100 = esp["total_horas_extras_100"] or "00:00"
+                saldo_competencia = esp.get("saldo_mes_minutos") or 0
+                he50 = esp.get("total_horas_extras_50") or "00:00"
+                he100 = esp.get("total_horas_extras_100") or "00:00"
                 cr50 = int(he50.split(":")[0]) * 60 + int(he50.split(":")[1]) if ":" in he50 else 0
                 cr100 = int(he100.split(":")[0]) * 60 + int(he100.split(":")[1]) if ":" in he100 else 0
                 creditos = cr50 + cr100
@@ -707,26 +681,12 @@ def obter_banco_horas_competencia_dominio(
             lid = colab["id"]
 
             if status_competencia == "FECHADO":
-                conn = get_connection()
-                try:
-                    c = conn.cursor()
-                    c.execute(
-                        """
-                        SELECT * FROM espelho_mensal
-                        WHERE colaborador_id = ? AND mes_ano = ? AND status = 'FECHADO'
-                        ORDER BY versao DESC LIMIT 1;
-                        """,
-                        (lid, mes_alvo),
-                    )
-                    esp = c.fetchone()
-                finally:
-                    conn.close()
-
+                esp = repo.buscar_ultimo_espelho_colaborador(lid, mes_alvo)
                 if esp:
-                    sm = esp["saldo_mes_minutos"] or 0
+                    sm = esp.get("saldo_mes_minutos") or 0
                     saldo_competencia += sm
-                    he50 = esp["total_horas_extras_50"] or "00:00"
-                    he100 = esp["total_horas_extras_100"] or "00:00"
+                    he50 = esp.get("total_horas_extras_50") or "00:00"
+                    he100 = esp.get("total_horas_extras_100") or "00:00"
                     cr50 = int(he50.split(":")[0]) * 60 + int(he50.split(":")[1]) if ":" in he50 else 0
                     cr100 = int(he100.split(":")[0]) * 60 + int(he100.split(":")[1]) if ":" in he100 else 0
                     c_tot = cr50 + cr100
@@ -766,8 +726,6 @@ def obter_banco_horas_setores_dominio(
     repo: PtrpRepositoryPort,
     clt_repo: CltRepositoryPort,
 ) -> dict:
-    from ..database import get_connection
-
     if user["role"] not in ["gestor", "admin"]:
         raise ForbiddenError("Acesso restrito a gestores e administradores.")
 
@@ -795,25 +753,11 @@ def obter_banco_horas_setores_dominio(
 
         cid = colab["id"]
         if is_fechado:
-            conn = get_connection()
-            try:
-                c = conn.cursor()
-                c.execute(
-                    """
-                    SELECT * FROM espelho_mensal
-                    WHERE colaborador_id = ? AND mes_ano = ? AND status = 'FECHADO'
-                    ORDER BY versao DESC LIMIT 1;
-                    """,
-                    (cid, mes_alvo),
-                )
-                esp = c.fetchone()
-            finally:
-                conn.close()
-
+            esp = repo.buscar_ultimo_espelho_colaborador(cid, mes_alvo)
             if esp:
-                saldo_m = esp["saldo_mes_minutos"] or 0
-                he50 = esp["total_horas_extras_50"] or "00:00"
-                he100 = esp["total_horas_extras_100"] or "00:00"
+                saldo_m = esp.get("saldo_mes_minutos") or 0
+                he50 = esp.get("total_horas_extras_50") or "00:00"
+                he100 = esp.get("total_horas_extras_100") or "00:00"
                 cr50 = int(he50.split(":")[0]) * 60 + int(he50.split(":")[1]) if ":" in he50 else 0
                 cr100 = int(he100.split(":")[0]) * 60 + int(he100.split(":")[1]) if ":" in he100 else 0
                 cr = cr50 + cr100

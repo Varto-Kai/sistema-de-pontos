@@ -1416,7 +1416,7 @@ class SqlPtrpRepository:
         try:
             c = conn.cursor()
             c.execute("""
-            SELECT status, versao, COALESCE(status_assinatura, 'AGUARDANDO_COLABORADOR') AS status_assinatura
+            SELECT *, COALESCE(status_assinatura, 'AGUARDANDO_COLABORADOR') AS status_assinatura
             FROM espelho_mensal
             WHERE colaborador_id = ? AND mes_ano = ?
             ORDER BY versao DESC LIMIT 1
