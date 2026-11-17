@@ -49,9 +49,11 @@ class SqlPendenciasRepository:
                     c.nome AS colaborador_nome,
                     c.matricula AS colaborador_matricula,
                     c.departamento,
-                    c.cargo
+                    c.cargo,
+                    CASE WHEN m.foto_base64 IS NOT NULL AND m.foto_base64 != '' THEN 1 ELSE 0 END AS marcacao_tem_foto
                 FROM ajustes a
                 JOIN colaboradores c ON a.colaborador_id = c.id
+                LEFT JOIN marcacoes m ON a.marcacao_id = m.id
                 WHERE a.status = 'PENDENTE'
                   AND NOT EXISTS (SELECT 1 FROM detalhes_atestado da WHERE da.ajuste_id = a.id)
                   {scope_sql}

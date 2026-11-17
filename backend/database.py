@@ -226,6 +226,7 @@ def init_db():
 
     pk_type = "SERIAL PRIMARY KEY" if IS_POSTGRES else "INTEGER PRIMARY KEY AUTOINCREMENT"
     real_type = "DOUBLE PRECISION" if IS_POSTGRES else "REAL"
+    timestamp_type = "TIMESTAMP" if IS_POSTGRES else "TEXT"
 
     # Tabela da Empresa (Empregador - Registro Tipo 1 AFD)
     cursor.execute(f"""
@@ -240,6 +241,54 @@ def init_db():
         raio_tolerancia_metros {real_type} DEFAULT 200.0
     );
     """)
+
+    # ---------------------------------------------------------
+    # Tabelas de Organograma Multi-Nível (ADR-008 / TASK-123)
+    # ---------------------------------------------------------
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS unidades (
+        id {pk_type},
+        empresa_id INTEGER NOT NULL DEFAULT 1,
+        nome VARCHAR(120) NOT NULL,
+        codigo VARCHAR(32) NOT NULL,
+        cidade VARCHAR(100),
+        estado VARCHAR(2),
+        ativo INTEGER NOT NULL DEFAULT 1,
+        criado_em {timestamp_type} NOT NULL,
+        FOREIGN KEY(empresa_id) REFERENCES empresas(id)
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_unidades_empresa ON unidades(empresa_id);")
+
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS setores (
+        id {pk_type},
+        unidade_id INTEGER NOT NULL,
+        nome VARCHAR(120) NOT NULL,
+        codigo VARCHAR(32) NOT NULL,
+        gerente_colaborador_id INTEGER,
+        ativo INTEGER NOT NULL DEFAULT 1,
+        criado_em {timestamp_type} NOT NULL,
+        FOREIGN KEY(unidade_id) REFERENCES unidades(id) ON DELETE CASCADE
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_setores_unidade ON setores(unidade_id);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_setores_gerente ON setores(gerente_colaborador_id);")
+
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS equipes (
+        id {pk_type},
+        setor_id INTEGER NOT NULL,
+        nome VARCHAR(120) NOT NULL,
+        codigo VARCHAR(32) NOT NULL,
+        supervisor_colaborador_id INTEGER,
+        ativo INTEGER NOT NULL DEFAULT 1,
+        criado_em {timestamp_type} NOT NULL,
+        FOREIGN KEY(setor_id) REFERENCES setores(id) ON DELETE CASCADE
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_equipes_setor ON equipes(setor_id);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_equipes_supervisor ON equipes(supervisor_colaborador_id);")
 
     # Tabela de Colaboradores e Escalas Contratuais
     cursor.execute(f"""
@@ -297,6 +346,9 @@ def init_db():
         ("salario_base", f"{real_type}"),
         ("tipo_contrato", "TEXT DEFAULT 'CLT'"),
         ("pin_ponto_hash", "TEXT"),
+        ("unidade_id", "INTEGER"),
+        ("setor_id", "INTEGER"),
+        ("equipe_id", "INTEGER"),
     ]:
         try:
             if IS_POSTGRES:
@@ -313,6 +365,9 @@ def init_db():
             except Exception:
                 pass
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_colaboradores_status ON colaboradores(status_contratual);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_colaboradores_unidade ON colaboradores(unidade_id);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_colaboradores_setor ON colaboradores(setor_id);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_colaboradores_equipe ON colaboradores(equipe_id);")
 
     # Tabela de Usuários e Credenciais (RBAC & Autenticação)
     cursor.execute(f"""
@@ -651,6 +706,7 @@ def init_db():
         arquivo_bytes INTEGER NOT NULL,
         hash_sha256 TEXT NOT NULL,
         visivel_colaborador INTEGER DEFAULT 0,
+        status_auditoria VARCHAR(20) DEFAULT 'APROVADO',
         criado_por_usuario_id INTEGER,
         criado_em TEXT NOT NULL,
         FOREIGN KEY(empresa_id) REFERENCES empresas(id),
@@ -660,6 +716,22 @@ def init_db():
     """)
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_docs_prontuario_colab ON documentos_prontuario(colaborador_id, categoria);")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_docs_prontuario_empresa ON documentos_prontuario(empresa_id);")
+
+    # Migração idempotente para status_auditoria em documentos_prontuario (TASK-125)
+    try:
+        if IS_POSTGRES:
+            cursor.execute("ALTER TABLE documentos_prontuario ADD COLUMN IF NOT EXISTS status_auditoria VARCHAR(20) DEFAULT 'APROVADO';")
+        else:
+            cursor.execute("SELECT status_auditoria FROM documentos_prontuario LIMIT 1;")
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        try:
+            cursor.execute("ALTER TABLE documentos_prontuario ADD COLUMN status_auditoria VARCHAR(20) DEFAULT 'APROVADO';")
+        except Exception:
+            pass
 
     cursor.execute(f"""
     CREATE TABLE IF NOT EXISTS detalhes_atestado (
@@ -735,6 +807,23 @@ def init_db():
     );
     """)
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_solicitacoes_ferias_colab_status ON solicitacoes_ferias(colaborador_id, status);")
+
+    # Tabela de Idempotência de Notificações de Férias (TASK-124 / FEAT-07)
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS ferias_notificacoes_enviadas (
+        id {pk_type},
+        colaborador_id INTEGER NOT NULL,
+        periodo_aquisitivo_id INTEGER NOT NULL,
+        marco_dias INTEGER NOT NULL,
+        destinatario_tipo VARCHAR(20) NOT NULL,
+        destinatario_email VARCHAR(150) NOT NULL,
+        enviado_em {timestamp_type} NOT NULL,
+        FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id) ON DELETE CASCADE,
+        FOREIGN KEY(periodo_aquisitivo_id) REFERENCES periodos_aquisitivos(id) ON DELETE CASCADE,
+        CONSTRAINT uq_notif_marco UNIQUE(periodo_aquisitivo_id, marco_dias, destinatario_tipo)
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_ferias_notif_periodo ON ferias_notificacoes_enviadas(periodo_aquisitivo_id, marco_dias);")
 
     cursor.execute(f"""
     CREATE TABLE IF NOT EXISTS processos_admissao (
@@ -958,6 +1047,48 @@ def init_db():
     # Inserir dados padrão caso o banco esteja vazio (apenas em development/test via backend/seeds/seed_base.py)
     from .seeds.seed_base import seed_dados_base
     seed_dados_base(cursor, is_postgres=IS_POSTGRES)
+
+    # Auto-seed e migração suave de Unidades, Setores e Equipes para bases existentes (ADR-008 / TASK-123)
+    try:
+        cursor.execute("SELECT COUNT(*) FROM unidades;")
+        row_unidades = cursor.fetchone()
+        total_unidades = row_unidades[0] if row_unidades else 0
+        if total_unidades == 0:
+            now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            cursor.execute(
+                "INSERT INTO unidades (empresa_id, nome, codigo, cidade, estado, ativo, criado_em) VALUES (1, 'Unidade Matriz', 'MATRIZ', 'São Paulo', 'SP', 1, ?);",
+                (now_str,)
+            )
+            cursor.execute("SELECT id FROM unidades WHERE codigo = 'MATRIZ' LIMIT 1;")
+            matriz_id = cursor.fetchone()[0]
+
+            cursor.execute("SELECT DISTINCT departamento FROM colaboradores WHERE departamento IS NOT NULL AND departamento != '';")
+            deps = [r[0] for r in cursor.fetchall()]
+            if not deps:
+                deps = ["Geral", "Operações", "Tecnologia", "Atendimento"]
+
+            for dep in deps:
+                dep_code = "".join(filter(str.isalnum, dep)).upper()[:10] or "DEP"
+                cursor.execute(
+                    "INSERT INTO setores (unidade_id, nome, codigo, ativo, criado_em) VALUES (?, ?, ?, 1, ?);",
+                    (matriz_id, dep, dep_code, now_str)
+                )
+                cursor.execute("SELECT id FROM setores WHERE unidade_id = ? AND nome = ? LIMIT 1;", (matriz_id, dep))
+                setor_id = cursor.fetchone()[0]
+
+                cursor.execute(
+                    "INSERT INTO equipes (setor_id, nome, codigo, ativo, criado_em) VALUES (?, ?, ?, 1, ?);",
+                    (setor_id, f"Equipe Geral - {dep}", f"{dep_code}-GERAL", now_str)
+                )
+                cursor.execute("SELECT id FROM equipes WHERE setor_id = ? LIMIT 1;", (setor_id,))
+                equipe_id = cursor.fetchone()[0]
+
+                cursor.execute(
+                    "UPDATE colaboradores SET unidade_id = ?, setor_id = ?, equipe_id = ? WHERE (unidade_id IS NULL OR setor_id IS NULL) AND departamento = ?;",
+                    (matriz_id, setor_id, equipe_id, dep)
+                )
+    except Exception:
+        pass
 
     conn.commit()
     conn.close()

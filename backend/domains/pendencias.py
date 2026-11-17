@@ -76,6 +76,22 @@ def listar_pendencias_dominio(
     for aj in repo.listar_ajustes_pendentes(liderados_ids=liderados_ids, limit=fetch_cap, offset=0):
         if dept_filter and (aj.get("departamento") or "").strip().lower() != dept_filter:
             continue
+
+        tem_foto_marcacao = bool(aj.get("marcacao_id") and aj.get("marcacao_tem_foto"))
+        tem_anexo_ajuste = bool(aj.get("anexo_nome"))
+        if tem_foto_marcacao:
+            tem_anexo = True
+            tipo_anexo = "FOTO_FACIAL"
+            miniatura_url = f"/api/marcacoes/{aj['marcacao_id']}/comprovante-visual"
+        elif tem_anexo_ajuste:
+            tem_anexo = True
+            tipo_anexo = "COMPROVANTE"
+            miniatura_url = f"/api/ajustes/{aj['id']}/anexo"
+        else:
+            tem_anexo = False
+            tipo_anexo = "NENHUM"
+            miniatura_url = None
+
         itens.append({
             "tipo": "AJUSTE",
             "id": int(aj["id"]),
@@ -91,12 +107,30 @@ def listar_pendencias_dominio(
             "status": aj.get("status", "PENDENTE"),
             "criado_em": aj.get("data_ajuste"),
             "sigilo_medico": False,
+            "tem_anexo": tem_anexo,
+            "tipo_anexo": tipo_anexo,
+            "miniatura_url": miniatura_url,
         })
 
     for at in repo.listar_atestados_pendentes(liderados_ids=liderados_ids, limit=fetch_cap, offset=0):
         if dept_filter and (at.get("departamento") or "").strip().lower() != dept_filter:
             continue
         is_gestor = role == "gestor"
+        tem_arquivo_atestado = bool(at.get("arquivo_id"))
+
+        if is_gestor:
+            tem_anexo = False
+            tipo_anexo = "NENHUM"
+            miniatura_url = None
+        elif tem_arquivo_atestado:
+            tem_anexo = True
+            tipo_anexo = "COMPROVANTE"
+            miniatura_url = f"/api/atestados/{int(at['atestado_id'])}/anexo"
+        else:
+            tem_anexo = False
+            tipo_anexo = "NENHUM"
+            miniatura_url = None
+
         itens.append({
             "tipo": "ATESTADO",
             "id": int(at["atestado_id"]),
@@ -117,6 +151,9 @@ def listar_pendencias_dominio(
             "status": at.get("status", "PENDENTE"),
             "criado_em": at.get("data_inicio"),
             "sigilo_medico": is_gestor,
+            "tem_anexo": tem_anexo,
+            "tipo_anexo": tipo_anexo,
+            "miniatura_url": miniatura_url,
         })
 
     for inc in repo.listar_inconsistencias_abertas(liderados_ids=liderados_ids, limit=fetch_cap, offset=0):
@@ -136,6 +173,9 @@ def listar_pendencias_dominio(
             "status": inc.get("status", "ABERTA"),
             "criado_em": inc.get("criado_em") or inc.get("data"),
             "sigilo_medico": False,
+            "tem_anexo": False,
+            "tipo_anexo": "NENHUM",
+            "miniatura_url": None,
         })
 
     for esc in repo.listar_solicitacoes_escala_pendentes(liderados_ids=liderados_ids, limit=fetch_cap, offset=0):
@@ -156,6 +196,9 @@ def listar_pendencias_dominio(
             "status": esc.get("status", "PENDENTE"),
             "criado_em": esc.get("criado_em") or esc.get("data_solicitada"),
             "sigilo_medico": False,
+            "tem_anexo": False,
+            "tipo_anexo": "NENHUM",
+            "miniatura_url": None,
         })
 
     for fer in repo.listar_ferias_pendentes(liderados_ids=liderados_ids, limit=fetch_cap, offset=0):
