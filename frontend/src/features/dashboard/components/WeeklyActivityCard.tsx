@@ -105,17 +105,17 @@ export const WeeklyActivityCard: React.FC<WeeklyActivityCardProps> = ({ data }) 
                   </div>
                 )}
 
-                {/* Duas barras com contraste tonal elegante */}
+                {/* Duas barras com contraste tonal elegante e sem layout shift */}
                 <div className="flex items-end gap-1.5 h-full w-full justify-center">
                   {/* Barra Realizada (Nordic Cyan sólido) */}
                   <div
                     style={{ height: `${hRealizado}%` }}
-                    className="w-3 sm:w-4 rounded-t-xs bg-sky-600 dark:bg-sky-500 transition-all duration-200 group-hover:brightness-110"
+                    className="w-3 sm:w-4 rounded-t-xs bg-sky-600 dark:bg-sky-500 transition-[filter] duration-150 group-hover:brightness-110"
                   />
                   {/* Barra Prevista (Ardósia estrutural discreta) */}
                   <div
                     style={{ height: `${hPrevisto}%` }}
-                    className="w-3 sm:w-4 rounded-t-xs bg-slate-200 dark:bg-slate-700/60 transition-all duration-200 group-hover:bg-slate-300 dark:group-hover:bg-slate-600"
+                    className="w-3 sm:w-4 rounded-t-xs bg-slate-200 dark:bg-slate-700/60 transition-colors duration-150 group-hover:bg-slate-300 dark:group-hover:bg-slate-600"
                   />
                 </div>
 

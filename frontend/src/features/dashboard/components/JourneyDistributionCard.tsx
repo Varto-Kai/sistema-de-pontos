@@ -51,7 +51,7 @@ export const JourneyDistributionCard: React.FC = () => {
                   strokeWidth="11"
                   strokeDasharray={strokeDasharray}
                   strokeDashoffset={strokeDashoffset}
-                  className="transition-all duration-300 hover:opacity-85 cursor-pointer"
+                  className="transition-opacity duration-150 hover:opacity-85 cursor-pointer"
                 />
               );
             })}

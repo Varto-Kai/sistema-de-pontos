@@ -370,7 +370,7 @@ export const EscalasPage: React.FC = () => {
                     return (
                       <div
                         key={solic.id}
-                        className="p-4 sm:p-5 rounded-2xl border border-slate-200/90 dark:border-[#1E2D44] bg-slate-50/60 dark:bg-[#131E33] flex flex-col md:flex-row items-start md:items-center justify-between gap-4 hover:border-sky-500/40 dark:hover:border-sky-500/40 hover:shadow-2xs transition-all"
+                        className="p-4 sm:p-5 rounded-2xl border border-slate-200/90 dark:border-[#1E2D44] bg-slate-50/60 dark:bg-[#131E33] flex flex-col md:flex-row items-start md:items-center justify-between gap-4 hover:border-sky-500/40 dark:hover:border-sky-500/40 transition-colors"
                       >
                         <div className="flex items-start gap-3.5">
                           {/* Avatar com Iniciais */}

@@ -56,6 +56,7 @@ export const CentralPendenciasPage: React.FC = () => {
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [justificativaLote, setJustificativaLote] = useState('Aprovado via Central de Pendências');
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [processingKey, setProcessingKey] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery<PendenciasResponse>({
     queryKey: ['pendencias', tipoFiltro],
@@ -92,6 +93,41 @@ export const CentralPendenciasPage: React.FC = () => {
       }
     },
     onError: (err: ApiError) => setFeedback({ type: 'error', text: err.message }),
+  });
+
+  const singleMutation = useMutation({
+    mutationFn: (payload: { acao: 'APROVAR' | 'RECUSAR'; item: { tipo: string; id: number } }) =>
+      apiClient('/api/pendencias/aprovar-lote', {
+        method: 'POST',
+        body: JSON.stringify({
+          acao: payload.acao,
+          justificativa_decisao:
+            payload.acao === 'APROVAR'
+              ? 'Aprovação individual via Central de Pendências.'
+              : 'Recusa individual via Central de Pendências.',
+          itens: [payload.item],
+        }),
+      }),
+    onSuccess: (res, variables) => {
+      const k = `${variables.item.tipo}:${variables.item.id}`;
+      // Remove somente o item processado se estivesse selecionado, preservando as demais seleções
+      setSelectedKeys((prev) => prev.filter((x) => x !== k));
+      queryClient.invalidateQueries({ queryKey: ['pendencias'] });
+      queryClient.invalidateQueries({ queryKey: ['tratamento'] });
+      if (res.total_erros > 0) {
+        setFeedback({
+          type: 'error',
+          text: `Falha ao processar ${variables.item.tipo} #${variables.item.id}: ${res.erros.map((e: any) => e.erro).join(' | ')}`,
+        });
+      } else {
+        setFeedback({
+          type: 'success',
+          text: `${variables.item.tipo} #${variables.item.id} ${variables.acao === 'APROVAR' ? 'aprovado(a)' : 'recusado(a)'} com sucesso.`,
+        });
+      }
+    },
+    onError: (err: ApiError) => setFeedback({ type: 'error', text: err.message }),
+    onSettled: () => setProcessingKey(null),
   });
 
   const itemKey = (item: PendenciaItem) => `${item.tipo}:${item.id}`;
@@ -138,7 +174,7 @@ export const CentralPendenciasPage: React.FC = () => {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card
           onClick={() => setTipoFiltro(tipoFiltro === 'AJUSTE' ? 'TODOS' : 'AJUSTE')}
-          className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] cursor-pointer hover:border-[#0EA5E9] transition"
+          className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] cursor-pointer hover:border-[#0EA5E9] transition-colors"
         >
           <div className="flex items-center justify-between text-[11px] font-mono uppercase text-slate-400">
             <span>Ajustes de Ponto</span>
@@ -149,7 +185,7 @@ export const CentralPendenciasPage: React.FC = () => {
 
         <Card
           onClick={() => setTipoFiltro(tipoFiltro === 'ATESTADO' ? 'TODOS' : 'ATESTADO')}
-          className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] cursor-pointer hover:border-[#0EA5E9] transition"
+          className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] cursor-pointer hover:border-[#0EA5E9] transition-colors"
         >
           <div className="flex items-center justify-between text-[11px] font-mono uppercase text-slate-400">
             <span>Atestados Médicos</span>
@@ -160,7 +196,7 @@ export const CentralPendenciasPage: React.FC = () => {
 
         <Card
           onClick={() => setTipoFiltro(tipoFiltro === 'INCONSISTENCIA' ? 'TODOS' : 'INCONSISTENCIA')}
-          className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] cursor-pointer hover:border-[#0EA5E9] transition"
+          className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] cursor-pointer hover:border-[#0EA5E9] transition-colors"
         >
           <div className="flex items-center justify-between text-[11px] font-mono uppercase text-slate-400">
             <span>Inconsistências</span>
@@ -171,7 +207,7 @@ export const CentralPendenciasPage: React.FC = () => {
 
         <Card
           onClick={() => setTipoFiltro(tipoFiltro === 'ESCALA' ? 'TODOS' : 'ESCALA')}
-          className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] cursor-pointer hover:border-[#0EA5E9] transition"
+          className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] cursor-pointer hover:border-[#0EA5E9] transition-colors"
         >
           <div className="flex items-center justify-between text-[11px] font-mono uppercase text-slate-400">
             <span>Escalas & Permutas</span>
@@ -276,8 +312,10 @@ export const CentralPendenciasPage: React.FC = () => {
                 itens.map((item) => {
                   const k = itemKey(item);
                   const checked = selectedKeys.includes(k);
+                  const isThisProcessing = processingKey === k;
+                  const isAnyBatchPending = batchMutation.isPending;
                   return (
-                    <tr key={k} className="hover:bg-slate-50/70 dark:hover:bg-[#131E33]/50 transition">
+                    <tr key={k} className="hover:bg-slate-50/70 dark:hover:bg-[#131E33]/50 transition-colors">
                       <td className="py-3.5 px-4">
                         <input
                           type="checkbox"
@@ -314,29 +352,31 @@ export const CentralPendenciasPage: React.FC = () => {
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
-                            disabled={batchMutation.isPending}
-                            onClick={() =>
-                              batchMutation.mutate({
+                            disabled={isThisProcessing || isAnyBatchPending}
+                            onClick={() => {
+                              setProcessingKey(k);
+                              singleMutation.mutate({
                                 acao: 'APROVAR',
-                                itens: [{ tipo: item.tipo, id: item.id }],
-                              })
-                            }
-                            className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                                item: { tipo: item.tipo, id: item.id },
+                              });
+                            }}
+                            className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-[11px] font-bold cursor-pointer transition-colors"
                           >
-                            Aprovar
+                            {isThisProcessing && singleMutation.variables?.acao === 'APROVAR' ? 'Aprovando...' : 'Aprovar'}
                           </button>
                           <button
                             type="button"
-                            disabled={batchMutation.isPending}
-                            onClick={() =>
-                              batchMutation.mutate({
+                            disabled={isThisProcessing || isAnyBatchPending}
+                            onClick={() => {
+                              setProcessingKey(k);
+                              singleMutation.mutate({
                                 acao: 'RECUSAR',
-                                itens: [{ tipo: item.tipo, id: item.id }],
-                              })
-                            }
-                            className="px-2.5 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300 hover:bg-rose-600 hover:text-white text-[11px] font-bold cursor-pointer"
+                                item: { tipo: item.tipo, id: item.id },
+                              });
+                            }}
+                            className="px-2.5 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300 hover:bg-rose-600 hover:text-white disabled:opacity-40 text-[11px] font-bold cursor-pointer transition-colors"
                           >
-                            Recusar
+                            {isThisProcessing && singleMutation.variables?.acao === 'RECUSAR' ? 'Recusando...' : 'Recusar'}
                           </button>
                         </div>
                       </td>

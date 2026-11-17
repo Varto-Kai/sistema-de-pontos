@@ -113,7 +113,7 @@ export const BalanceHistoryCard: React.FC = () => {
           {/* Linha principal com tom Nordic Cyan */}
           <path d={pathD} fill="none" stroke="#0284C7" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
 
-          {/* Pontos de dados */}
+          {/* Pontos de dados com prevenção ativa contra jitter/flicker */}
           {points.map((p, idx) => {
             const cx = getX(idx);
             const cy = getY(p.saldo);
@@ -121,6 +121,8 @@ export const BalanceHistoryCard: React.FC = () => {
 
             return (
               <g key={p.mes} className="cursor-pointer group">
+                {/* Hit area invisível estável para ancorar o cursor e eliminar tremor de hover */}
+                <circle cx={cx} cy={cy} r="14" fill="transparent" />
                 <circle
                   cx={cx}
                   cy={cy}
@@ -128,13 +130,14 @@ export const BalanceHistoryCard: React.FC = () => {
                   fill={isLast ? '#0284C7' : '#FFFFFF'}
                   stroke="#0284C7"
                   strokeWidth="2"
-                  className="transition-transform group-hover:scale-125"
+                  style={{ transformOrigin: `${cx}px ${cy}px`, transformBox: 'fill-box' }}
+                  className="transition-transform duration-150 group-hover:scale-125 pointer-events-none"
                 />
                 <text
                   x={cx}
                   y={height - 4}
                   textAnchor="middle"
-                  className="text-[10px] font-mono fill-slate-400 dark:fill-slate-500"
+                  className="text-[10px] font-mono fill-slate-400 dark:fill-slate-500 pointer-events-none"
                 >
                   {p.mes}
                 </text>

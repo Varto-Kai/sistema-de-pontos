@@ -58,6 +58,7 @@ export const ManagerDashboardPage: React.FC = () => {
   const queryClient = useQueryClient();
   const { user } = useAuthStore();
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
+  const [processingAjusteId, setProcessingAjusteId] = useState<number | null>(null);
 
   // Consulta do resumo executivo da liderança (PTRP)
   const { data: summary, isLoading: loadingSummary } = useQuery<GestorSummaryResponse>({
@@ -86,6 +87,9 @@ export const ManagerDashboardPage: React.FC = () => {
     onError: (err: any) => {
       setActionFeedback(`Erro ao aprovar ajuste: ${err.message}`);
     },
+    onSettled: () => {
+      setProcessingAjusteId(null);
+    },
   });
 
   // Mutação para rejeição de ajuste
@@ -105,6 +109,9 @@ export const ManagerDashboardPage: React.FC = () => {
     },
     onError: (err: any) => {
       setActionFeedback(`Erro ao rejeitar ajuste: ${err.message}`);
+    },
+    onSettled: () => {
+      setProcessingAjusteId(null);
     },
   });
 
@@ -189,6 +196,7 @@ export const ManagerDashboardPage: React.FC = () => {
           onAprovarRapido={(id) => {
             const ajusteAlvo = ajustes?.find((a) => a.colaborador_id === id && a.status === 'PENDENTE');
             if (ajusteAlvo) {
+              setProcessingAjusteId(ajusteAlvo.id);
               aprovarMutation.mutate(ajusteAlvo.id);
             } else {
               setActionFeedback('Nenhum ajuste pendente encontrado para este colaborador.');
@@ -318,19 +326,25 @@ export const ManagerDashboardPage: React.FC = () => {
                           <>
                             <button
                               type="button"
-                              onClick={() => aprovarMutation.mutate(a.id)}
-                              disabled={aprovarMutation.isPending}
-                              className="btn-pressable inline-flex items-center px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white cursor-pointer disabled:opacity-50"
+                              onClick={() => {
+                                setProcessingAjusteId(a.id);
+                                aprovarMutation.mutate(a.id);
+                              }}
+                              disabled={processingAjusteId === a.id || (aprovarMutation.isPending && processingAjusteId === a.id)}
+                              className="btn-pressable inline-flex items-center px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white cursor-pointer disabled:opacity-50 transition-colors"
                             >
-                              <CheckCircle className="w-3.5 h-3.5 mr-1 inline" /> Aprovar
+                              <CheckCircle className="w-3.5 h-3.5 mr-1 inline" /> {processingAjusteId === a.id && aprovarMutation.isPending ? 'Aprovando...' : 'Aprovar'}
                             </button>
                             <button
                               type="button"
-                              onClick={() => rejeitarMutation.mutate(a.id)}
-                              disabled={rejeitarMutation.isPending}
-                              className="btn-pressable inline-flex items-center px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700 cursor-pointer disabled:opacity-50"
+                              onClick={() => {
+                                setProcessingAjusteId(a.id);
+                                rejeitarMutation.mutate(a.id);
+                              }}
+                              disabled={processingAjusteId === a.id || (rejeitarMutation.isPending && processingAjusteId === a.id)}
+                              className="btn-pressable inline-flex items-center px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700 cursor-pointer disabled:opacity-50 transition-colors"
                             >
-                              <XCircle className="w-3.5 h-3.5 mr-1 inline" /> Recusar
+                              <XCircle className="w-3.5 h-3.5 mr-1 inline" /> {processingAjusteId === a.id && rejeitarMutation.isPending ? 'Recusando...' : 'Recusar'}
                             </button>
                           </>
                         ) : (

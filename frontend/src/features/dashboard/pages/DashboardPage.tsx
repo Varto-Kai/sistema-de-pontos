@@ -1,4 +1,4 @@
-import * as React from 'react';
+import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Users,
@@ -267,6 +267,8 @@ export const DashboardPage: React.FC = () => {
   });
 
   // Mutações para aprovação / rejeição no PTRP
+  const [processingAjusteId, setProcessingAjusteId] = useState<number | null>(null);
+
   const aprovarMutation = useMutation({
     mutationFn: (id: number) =>
       apiClient(`/api/ajustes/${id}/aprovar`, {
@@ -280,6 +282,9 @@ export const DashboardPage: React.FC = () => {
     },
     onError: (err: any) => {
       setFeedback(`Erro ao aprovar ajuste: ${err.message}`);
+    },
+    onSettled: () => {
+      setProcessingAjusteId(null);
     },
   });
 
@@ -299,6 +304,9 @@ export const DashboardPage: React.FC = () => {
     },
     onError: (err: any) => {
       setFeedback(`Erro ao rejeitar ajuste: ${err.message}`);
+    },
+    onSettled: () => {
+      setProcessingAjusteId(null);
     },
   });
 
@@ -717,21 +725,27 @@ export const DashboardPage: React.FC = () => {
                           size="sm"
                           variant="default"
                           className="h-7 px-2 text-xs"
-                          onClick={() => aprovarMutation.mutate(ajuste.id)}
-                          disabled={aprovarMutation.isPending}
+                          onClick={() => {
+                            setProcessingAjusteId(ajuste.id);
+                            aprovarMutation.mutate(ajuste.id);
+                          }}
+                          disabled={processingAjusteId === ajuste.id || (aprovarMutation.isPending && processingAjusteId === ajuste.id)}
                         >
                           <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
-                          Aprovar
+                          {processingAjusteId === ajuste.id && aprovarMutation.isPending ? 'Aprovando...' : 'Aprovar'}
                         </Button>
                         <Button
                           size="sm"
                           variant="destructive"
                           className="h-7 px-2 text-xs"
-                          onClick={() => rejeitarMutation.mutate(ajuste.id)}
-                          disabled={rejeitarMutation.isPending}
+                          onClick={() => {
+                            setProcessingAjusteId(ajuste.id);
+                            rejeitarMutation.mutate(ajuste.id);
+                          }}
+                          disabled={processingAjusteId === ajuste.id || (rejeitarMutation.isPending && processingAjusteId === ajuste.id)}
                         >
                           <XCircle className="h-3.5 w-3.5 mr-1" />
-                          Rejeitar
+                          {processingAjusteId === ajuste.id && rejeitarMutation.isPending ? 'Rejeitando...' : 'Rejeitar'}
                         </Button>
                       </TableCell>
                     </TableRow>

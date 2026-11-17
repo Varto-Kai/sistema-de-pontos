@@ -34,7 +34,7 @@ export const EmployeeBadgeCard: React.FC<EmployeeBadgeCardProps> = ({
 
         {/* Selo Criptográfico de Governança Nordic Cyan */}
         <div
-          className="relative w-9 h-9 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200/80 dark:border-sky-800/40 flex items-center justify-center p-1.5 shadow-2xs group-hover:scale-105 transition-all"
+          className="relative w-9 h-9 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200/80 dark:border-sky-800/40 flex items-center justify-center p-1.5 shadow-2xs group-hover:scale-105 transition-transform duration-150"
           title="Autenticação Digital Verificada"
         >
           <Fingerprint className="w-5 h-5 text-sky-600 dark:text-sky-400 transition-colors" />

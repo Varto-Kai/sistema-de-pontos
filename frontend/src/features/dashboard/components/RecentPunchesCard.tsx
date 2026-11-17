@@ -93,7 +93,7 @@ export const RecentPunchesCard: React.FC<RecentPunchesCardProps> = ({ punches })
             <div
               key={item.id}
               onClick={() => typeof item.id === 'number' && setSelectedMarcacaoId(item.id)}
-              className="flex items-center justify-between py-1.5 px-2.5 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors border border-transparent hover:border-slate-200/60 dark:hover:border-slate-700/50 cursor-pointer"
+              className="flex items-center justify-between py-1.5 px-2.5 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors border border-transparent hover:border-slate-200/60 dark:hover:border-slate-700/50 cursor-pointer box-border"
               title="Clique para auditar comprovante e foto"
             >
               <div className="flex items-center gap-2.5">

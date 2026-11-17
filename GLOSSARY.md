@@ -56,6 +56,18 @@ _Avoid_: Mês contábil, ciclo de folha
 Demonstrativo mensal consolidado e versionado da jornada do colaborador, contendo marcações originais, ajustes homologados, saldos e assinatura eletrônica.
 _Avoid_: Relatório mensal, extrato de horas
 
+**Horas Excedentes (Passivo Trabalhista)**:
+Jornada cumprida além da escala contratual que gera créditos acumulados no banco de horas ou passivo pecuniário sob adicionais de 50%/100% perante a CLT caso não compensadas no ciclo.
+_Avoid_: Sobras de horas, saldo positivo avulso, horas extras soltas
+
+**Débito de Compensação**:
+Déficit de jornada decorrente de atrasos, saídas antecipadas ou ausências parciais a ser compensado no ciclo vigente do banco de horas.
+_Avoid_: Horas devidas, saldo negativo genérico, débito solto
+
+**Anexo Comprobatório**:
+Documento digital, atestado médico ou recibo operacional anexado a uma solicitação de Ajuste no PTRP, sujeito a sigilo e regras da LGPD.
+_Avoid_: Anexo de batida, comprovante genérico, arquivo do ponto
+
 ### Fiscal, Identidade e Privacidade
 
 **AFD (Arquivo Fonte de Dados)**:
@@ -69,4 +81,49 @@ _Avoid_: Relatório fiscal de tratamento
 **Colaborador Isento (Art. 62 CLT)**:
 Profissional dispensado de controle formal de jornada (cargo de confiança ou atividade externa incompatível), para o qual não se coletam coordenadas geográficas nem se apuram atrasos ou horas extras.
 _Avoid_: Funcionário sem ponto, usuário livre
+
+### Férias e Prazos CLT
+
+**Período Concessivo**:
+Intervalo legal de 12 meses subsequente à conclusão do período aquisitivo durante o qual o empregador deve conceder e pagar o gozo de férias para evitar dobra financeira (Arts. 134 e 137 CLT).
+_Avoid_: Prazo para folga, limite de férias
+
+**Régua de Urgência de Férias**:
+Esteira escalonada de monitoramento preventivo baseada nos dias restantes até a `data_limite_concessao`, dividida nas faixas Normal (>90d), Média Urgência (61–90d), Urgente (31–60d) e Crítico (≤30d ou vencida).
+_Avoid_: Alerta de férias, cronômetro de descanso
+
+### Gestão Eletrônica de Documentos (GED)
+
+**Árvore Canônica de Documentos**:
+Estrutura hierárquica e virtualizada do prontuário digital (`Unidade > Setor > Colaborador > Subpastas Canônicas`), derivada diretamente do cadastro corporativo e imune à criação desordenada de pastas livres.
+_Avoid_: Pastas avulsas, diretórios soltos
+
+**Subpasta Canônica**:
+Categoria padronizada do prontuário digital (`Contratos & Termos`, `Atestados Médicos`, `Espelhos de Ponto Assinados`, `Saúde Ocupacional/ASO`, `Outros`) que governa o nível de sigilo, retenção legal e permissões de acesso.
+_Avoid_: Categoria solta, tipo de anexo
+
+### Estrutura Organizacional e Hierarquia
+
+**Gerente de Setor**:
+Liderança responsável por um Setor corporativo, detendo visão consolidada e poderes de aprovação sobre todas as equipes e colaboradores subordinados a esse setor.
+_Avoid_: Chefe de departamento, gestor geral
+
+**Supervisor de Equipe**:
+Líder operacional direto responsável por uma Equipe específica de trabalho, com escopo de visualização e aprovação restrito aos colaboradores da sua equipe.
+_Avoid_: Encarregado, líder avulso, coordenador solto
+
+**Equipe**:
+Célula operacional de trabalho vinculada a um Setor e subordinada a um Supervisor de Equipe, que congrega colaboradores de mesma escala ou turno de trabalho.
+_Avoid_: Grupo, time genérico, pelotão
+
+### Relatórios e Governança do DP
+
+**Extrato Consolidado de Banco de Horas**:
+Relatório gerencial analítico contendo saldos anteriores, créditos, débitos e saldos acumulados de todos os colaboradores ativos com banco de horas no período selecionado.
+_Avoid_: Planilha de horas, extrato avulso
+
+**Relatório de Absenteísmo e Atestados**:
+Painel analítico e exportável que consolida o volume de faltas justificadas (atestados médicos), faltas injustificadas e o índice percentual de absenteísmo por Unidade e Setor.
+_Avoid_: Lista de faltas, controle de atestados
+
 
