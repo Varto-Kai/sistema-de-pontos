@@ -7,10 +7,10 @@ Permitir a exportação dos 4 relatórios gerenciais consolidados da operação 
 
 **Blocked by:** 01 (TASK-123), 03 (TASK-125)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Domínio `backend/domains/relatorios_gerenciais.py` com agregadores de dados e geradores binários de XLSX (OpenPyXL com tema Deep Oceanic) e CSV brasileiro.
-- [ ] Endpoint `GET /api/relatorios/exportar` com parâmetros de tipo, competência, unidade, setor e formato.
-- [ ] Nova página `RelatoriosGerenciaisPage.tsx` no DP com seleção de relatório, filtros, métricas e download com 1 clique.
-- [ ] Link de navegação adicionado na `AppSidebar.tsx` e registro de rota no `App.tsx`.
-- [ ] Testes automatizados em `tests/test_relatorios_exportacao.py`.
+- [x] Domínio `backend/domains/relatorios_gerenciais.py` com agregadores de dados e geradores binários de XLSX (OpenPyXL com tema Deep Oceanic) e CSV brasileiro.
+- [x] Endpoint `GET /api/relatorios/exportar` com parâmetros de tipo, competência, unidade, setor e formato.
+- [x] Nova página `RelatoriosGerenciaisPage.tsx` no DP com seleção de relatório, filtros, métricas e download com 1 clique.
+- [x] Link de navegação adicionado na `AppSidebar.tsx` e registro de rota no `App.tsx`.
+- [x] Testes automatizados em `tests/test_relatorios_exportacao.py`.
