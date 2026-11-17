@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Camera, FileText, Image as ImageIcon, ShieldCheck, ZoomIn, Eye } from 'lucide-react';
+import { Camera, FileText, ShieldCheck, ZoomIn, Eye } from 'lucide-react';
 
 interface MediaPreviewThumbnailProps {
   temAnexo?: boolean;

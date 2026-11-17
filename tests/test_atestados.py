@@ -89,11 +89,19 @@ def test_submissao_atestado_sigilo_lgpd_event_sourcing_e_abono_multidia(tmp_path
     assert r_anexo_admin.status_code == 200
     assert r_anexo_admin.content == pdf_bytes
 
-    # Gestor decide (APROVAR) -> grava AtestadoDecidido no Event Store e aprova ajuste
-    r_dec = client.post(
+    # FEAT-09: Gestor tentando homologar/decidir atestado médico -> 403 Forbidden (alçada exclusiva do DP/RH)
+    r_dec_gestor = client.post(
         f"/api/atestados/{atestado_id}/decidir",
         headers=gestor_hdrs,
         json={"acao": "APROVAR", "justificativa_decisao": "Ciente para escala"},
+    )
+    assert r_dec_gestor.status_code == 403
+
+    # DP/Admin decide (APROVAR) -> grava AtestadoDecidido no Event Store e aprova ajuste
+    r_dec = client.post(
+        f"/api/atestados/{atestado_id}/decidir",
+        headers=admin_hdrs,
+        json={"acao": "APROVAR", "justificativa_decisao": "Homologado pelo DP"},
     )
     assert r_dec.status_code == 200, r_dec.text
     assert r_dec.json()["status"] == "APROVADO"

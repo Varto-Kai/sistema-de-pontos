@@ -138,8 +138,15 @@ def upload_documento_prontuario_dominio(
     repo: DocumentosRepositoryPort,
     client_ip: str = "127.0.0.1",
 ) -> dict:
-    if user.get("role") not in ("admin", "gestor"):
-        raise ForbiddenError("Upload no Prontuário Digital restrito a Administradores e Gestores.")
+    role = user.get("role")
+    colab_id_user = user.get("colaborador_id")
+    if role not in ("admin", "gestor"):
+        if role == "colaborador" and colab_id_user is not None and int(colaborador_id) == int(colab_id_user):
+            pass
+        else:
+            raise ForbiddenError("Upload no Prontuário Digital restrito a Administradores, Gestores e ao próprio titular.")
+
+    status_auditoria = "PENDENTE_RH" if role == "colaborador" else "APROVADO"
 
     cat_norm = (categoria or "").strip().upper()
     categorias_validas = obter_categorias_permitidas(repo)
@@ -175,6 +182,7 @@ def upload_documento_prontuario_dominio(
         "arquivo_bytes": stored.arquivo_bytes,
         "hash_sha256": stored.hash_sha256,
         "visivel_colaborador": 1 if visivel_colaborador else 0,
+        "status_auditoria": status_auditoria,
         "criado_por_usuario_id": user.get("id"),
         "criado_em": now_iso,
     })
@@ -435,3 +443,13 @@ def listar_envelopes_dominio(
     status: Optional[str] = None,
 ) -> List[dict]:
     return repo.listar_envelopes(empresa_id=1, status=status)
+
+
+def obter_arvore_canonica_ged_dominio(
+    user: dict,
+    repo: DocumentosRepositoryPort,
+) -> dict:
+    """Retorna projeção de árvore canônica estrutural (Unidade > Setor > Colaborador > Subpastas)."""
+    arvore = repo.obter_arvore_canonica(user)
+    return {"arvore": arvore}
+

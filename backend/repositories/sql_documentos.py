@@ -3,7 +3,11 @@ from datetime import datetime
 from typing import List, Optional
 
 from ..database import get_connection
-from .shared_queries import registrar_auditoria_lgpd_sql, buscar_colaborador_por_id_sql
+from .shared_queries import (
+    registrar_auditoria_lgpd_sql,
+    buscar_colaborador_por_id_sql,
+    listar_liderados_gestor_sql,
+)
 
 
 class SqlDocumentosRepository:
@@ -43,6 +47,123 @@ class SqlDocumentosRepository:
             return [dict(r) for r in c.fetchall()]
         finally:
             conn.close()
+
+    def obter_arvore_canonica(self, user: dict) -> List[dict]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            role = user.get("role", "colaborador")
+            colab_id = user.get("colaborador_id")
+
+            if role in ("admin", "rh"):
+                c.execute("SELECT id FROM colaboradores;")
+                permitidos_ids = {r[0] for r in c.fetchall()}
+            elif role == "gestor" and colab_id:
+                liderados = listar_liderados_gestor_sql(conn, "gestor", int(colab_id))
+                permitidos_ids = {c_item["id"] for c_item in liderados}
+                permitidos_ids.add(int(colab_id))
+            elif colab_id:
+                permitidos_ids = {int(colab_id)}
+            else:
+                permitidos_ids = set()
+
+            c.execute("SELECT id, nome, codigo, cidade, estado FROM unidades WHERE ativo = 1 ORDER BY nome;")
+            unidades_rows = [dict(r) for r in c.fetchall()]
+
+            if not unidades_rows:
+                unidades_rows = [{
+                    "id": 1,
+                    "nome": "Unidade Matriz",
+                    "codigo": "MATRIZ",
+                    "cidade": "São Paulo",
+                    "estado": "SP",
+                }]
+
+            c.execute("SELECT id, unidade_id, nome, codigo FROM setores WHERE ativo = 1 ORDER BY nome;")
+            setores_rows = [dict(r) for r in c.fetchall()]
+
+            c.execute("""
+                SELECT id, nome, matricula, cargo, departamento, unidade_id, setor_id
+                FROM colaboradores
+                ORDER BY nome;
+            """)
+            colabs_rows = [dict(r) for r in c.fetchall()]
+
+            c.execute("""
+                SELECT colaborador_id, categoria, COUNT(*) as qtd
+                FROM documentos_prontuario
+                GROUP BY colaborador_id, categoria;
+            """)
+            counts_map = {}
+            for r in c.fetchall():
+                cid = r["colaborador_id"]
+                cat = r["categoria"]
+                qtd = r["qtd"]
+                if cid not in counts_map:
+                    counts_map[cid] = {}
+                counts_map[cid][cat] = qtd
+
+            subpastas_padrao = ["CONTRATOS", "ATESTADOS", "ESPELHOS", "ASO", "OUTROS"]
+
+            arvore = []
+            for u in unidades_rows:
+                u_id = u["id"]
+                u_setores = [s for s in setores_rows if s.get("unidade_id") == u_id]
+                if not u_setores and u_id == 1 and setores_rows:
+                    u_setores = setores_rows
+
+                setores_list = []
+                for s in u_setores:
+                    s_id = s["id"]
+                    s_colabs = []
+                    for colab in colabs_rows:
+                        if colab["id"] not in permitidos_ids:
+                            continue
+
+                        pertence = False
+                        if colab.get("setor_id") == s_id:
+                            pertence = True
+                        elif colab.get("setor_id") is None and colab.get("departamento") == s["nome"]:
+                            pertence = True
+                        elif colab.get("setor_id") is None and (not colab.get("departamento") or colab.get("departamento") == "Geral") and s == u_setores[0]:
+                            pertence = True
+
+                        if pertence:
+                            doc_counts = counts_map.get(colab["id"], {})
+                            subpastas_detalhes = [
+                                {"nome": sub, "total_documentos": doc_counts.get(sub, 0)}
+                                for sub in subpastas_padrao
+                            ]
+                            s_colabs.append({
+                                "id": colab["id"],
+                                "nome": colab["nome"],
+                                "matricula": colab.get("matricula"),
+                                "cargo": colab.get("cargo"),
+                                "subpastas": subpastas_padrao,
+                                "pastas_detalhes": subpastas_detalhes,
+                                "total_documentos": sum(doc_counts.values()),
+                            })
+
+                    setores_list.append({
+                        "id": s["id"],
+                        "nome": s["nome"],
+                        "codigo": s.get("codigo"),
+                        "colaboradores": s_colabs,
+                    })
+
+                arvore.append({
+                    "id": u["id"],
+                    "nome": u["nome"],
+                    "codigo": u.get("codigo"),
+                    "cidade": u.get("cidade"),
+                    "estado": u.get("estado"),
+                    "setores": setores_list,
+                })
+
+            return arvore
+        finally:
+            if should_close:
+                conn.close()
 
     def listar_documentos(
         self,
@@ -131,8 +252,8 @@ class SqlDocumentosRepository:
                 INSERT INTO documentos_prontuario (
                     empresa_id, colaborador_id, categoria, titulo,
                     arquivo_caminho, arquivo_nome, arquivo_mime, arquivo_bytes,
-                    hash_sha256, visivel_colaborador, criado_por_usuario_id, criado_em
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    hash_sha256, visivel_colaborador, status_auditoria, criado_por_usuario_id, criado_em
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     dados.get("empresa_id", 1),
@@ -145,6 +266,7 @@ class SqlDocumentosRepository:
                     dados["arquivo_bytes"],
                     dados["hash_sha256"],
                     1 if dados.get("visivel_colaborador", True) else 0,
+                    dados.get("status_auditoria", "APROVADO"),
                     dados.get("criado_por_usuario_id"),
                     dados["criado_em"],
                 ),

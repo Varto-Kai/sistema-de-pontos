@@ -16,6 +16,7 @@ from ..domains.documentos import (
     listar_envelopes_dominio,
     listar_pastas_dominio,
     mover_ou_editar_documento_dominio,
+    obter_arvore_canonica_ged_dominio,
     preparar_download_documento_dominio,
     upload_documento_prontuario_dominio,
 )
@@ -28,6 +29,15 @@ from .dependencies import (
 )
 
 router = APIRouter(prefix="/api/documentos", tags=["Prontuário Digital GED"])
+
+
+@router.get("/arvore")
+def obter_arvore_ged(
+    user: dict = Depends(get_current_user),
+    repo: DocumentosRepositoryPort = Depends(get_documentos_repo),
+):
+    return obter_arvore_canonica_ged_dominio(user=user, repo=repo)
+
 
 
 @router.get("/pastas")
@@ -179,7 +189,7 @@ async def upload_documento(
     titulo: str = Form(...),
     visivel_colaborador: bool = Form(True),
     arquivo: UploadFile = File(...),
-    user: dict = Depends(require_role(["admin", "gestor"])),
+    user: dict = Depends(get_current_user),
     repo: DocumentosRepositoryPort = Depends(get_documentos_repo),
 ):
     content = await arquivo.read()

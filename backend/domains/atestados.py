@@ -376,13 +376,8 @@ def decidir_atestado_dominio(
         raise ResourceNotFoundError(f"Atestado ID {atestado_id} não encontrado.")
 
     role = user.get("role")
-    viewer_colab_id = user.get("colaborador_id")
-    if role not in ("gestor", "admin"):
-        raise ForbiddenError("Apenas gestores ou administradores podem decidir atestados.")
-    if role == "gestor" and row.get("gestor_id") != viewer_colab_id:
-        raise ForbiddenError("Gestor não possui autoridade sobre este colaborador.")
-    if viewer_colab_id is not None and int(viewer_colab_id) == int(row["colaborador_id"]) and role != "admin":
-        raise ForbiddenError("Conflito de interesse: você não pode aprovar o próprio atestado.")
+    if role not in ("admin", "rh"):
+        raise ForbiddenError("Aprovação e homologação de atestados médicos com abono de faltas é de alçada exclusiva do DP/RH.")
 
     stream_id = f"atestado-{atestado_id}"
     events, version = event_store.load_stream(stream_id)

@@ -13,8 +13,7 @@ import {
 import { apiClient, ApiError } from '@/core/api/client';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { MediaPreviewThumbnail } from '../components/MediaPreviewThumbnail';
-import { MediaLightboxModal } from '../components/MediaLightboxModal';
+
 
 interface PendenciaItem {
   tipo: 'AJUSTE' | 'ATESTADO' | 'INCONSISTENCIA' | 'ESCALA' | 'FERIAS';

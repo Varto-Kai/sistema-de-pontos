@@ -18,6 +18,8 @@ import {
   PenTool,
   Send,
   Users,
+  Building2,
+  Layers,
 } from 'lucide-react';
 import { apiClient, downloadBlob } from '@/core/api/client';
 import { useAuthStore } from '@/core/auth/auth-store';
@@ -55,11 +57,38 @@ interface ColaboradorOpt {
   matricula: string;
 }
 
+interface ArvoreCanonicaColaborador {
+  id: number;
+  nome: string;
+  matricula: string | null;
+  cargo: string | null;
+  subpastas: string[];
+  pastas_detalhes?: { nome: string; total_documentos: number }[];
+  total_documentos: number;
+}
+
+interface ArvoreCanonicaSetor {
+  id: number;
+  nome: string;
+  codigo: string | null;
+  colaboradores: ArvoreCanonicaColaborador[];
+}
+
+interface ArvoreCanonicaUnidade {
+  id: number;
+  nome: string;
+  codigo: string | null;
+  cidade: string | null;
+  estado: string | null;
+  setores: ArvoreCanonicaSetor[];
+}
+
 export const ProntuarioDigitalPage: React.FC = () => {
   const user = useAuthStore((s) => s.user);
   const canManage = user?.role === 'admin' || user?.role === 'gestor';
   const queryClient = useQueryClient();
 
+  const [abaVisualizacao, setAbaVisualizacao] = useState<'LISTA' | 'ARVORE'>('LISTA');
   const [pastaAtiva, setPastaAtiva] = useState<string>('TODOS');
   const [busca, setBusca] = useState('');
   const [colabFiltro, setColabFiltro] = useState('');
@@ -115,6 +144,12 @@ export const ProntuarioDigitalPage: React.FC = () => {
   const { data: colaboradores = [] } = useQuery<ColaboradorOpt[]>({
     queryKey: ['ged-colaboradores'],
     queryFn: () => apiClient<ColaboradorOpt[]>('/api/colaboradores'),
+  });
+
+  const { data: dadosArvore, isLoading: isLoadingArvore } = useQuery<{ arvore: ArvoreCanonicaUnidade[] }>({
+    queryKey: ['ged-arvore-canonica'],
+    queryFn: () => apiClient<{ arvore: ArvoreCanonicaUnidade[] }>('/api/documentos/arvore'),
+    enabled: abaVisualizacao === 'ARVORE',
   });
 
   // Mutações
@@ -369,21 +404,166 @@ export const ProntuarioDigitalPage: React.FC = () => {
         </div>
       )}
 
-      {/* Grid de Pastas / Categorias */}
-      <div>
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Pastas de Governança ({pastas.length})
-          </span>
-          <button
-            onClick={() => setPastaAtiva('TODOS')}
-            className={`text-xs font-medium cursor-pointer ${
-              pastaAtiva === 'TODOS' ? 'text-[#0284C7] underline font-bold' : 'text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            Ver Todas ({docs.length})
-          </button>
+      {/* Switcher de Modos: Lista / Árvore Canônica */}
+      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-[#1E2D44] pb-2">
+        <button
+          type="button"
+          onClick={() => setAbaVisualizacao('LISTA')}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-all cursor-pointer ${
+            abaVisualizacao === 'LISTA'
+              ? 'bg-[#0284C7] text-white shadow-sm'
+              : 'bg-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+          }`}
+        >
+          <Folder className="w-3.5 h-3.5" /> Pastas & Arquivos
+        </button>
+        <button
+          type="button"
+          onClick={() => setAbaVisualizacao('ARVORE')}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-all cursor-pointer ${
+            abaVisualizacao === 'ARVORE'
+              ? 'bg-[#0284C7] text-white shadow-sm'
+              : 'bg-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+          }`}
+        >
+          <Building2 className="w-3.5 h-3.5" /> Árvore Canônica (Filial &gt; Setor &gt; Colab)
+        </button>
+      </div>
+
+      {abaVisualizacao === 'ARVORE' ? (
+        <div className="space-y-4">
+          {isLoadingArvore ? (
+            <Card className="p-8 text-center text-xs text-slate-400 rounded-3xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
+              Carregando árvore estrutural do GED...
+            </Card>
+          ) : !dadosArvore?.arvore || dadosArvore.arvore.length === 0 ? (
+            <Card className="p-8 text-center text-xs text-slate-400 rounded-3xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
+              Nenhuma estrutura organizacional cadastrada.
+            </Card>
+          ) : (
+            dadosArvore.arvore.map((unidade) => (
+              <Card
+                key={unidade.id}
+                className="p-5 rounded-3xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] space-y-4 shadow-sm"
+              >
+                <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#1E2D44] pb-3">
+                  <div className="flex items-center gap-3">
+                    <div className="h-10 w-10 rounded-2xl bg-sky-500/10 text-sky-500 flex items-center justify-center">
+                      <Building2 className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                        {unidade.nome}
+                        {unidade.codigo && (
+                          <Badge variant="outline" className="font-mono text-[10px]">
+                            {unidade.codigo}
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-400">
+                        {unidade.cidade ? `${unidade.cidade} - ${unidade.estado}` : 'Sede Corporativa'} · {unidade.setores.length} setores
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-3 pl-1 sm:pl-3">
+                  {unidade.setores.map((setor) => (
+                    <div
+                      key={setor.id}
+                      className="rounded-2xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50/50 dark:bg-[#131E33]/30 p-4 space-y-3"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Layers className="w-4 h-4 text-sky-500" />
+                          <span className="font-bold text-xs text-slate-800 dark:text-slate-200">
+                            Setor: {setor.nome}
+                          </span>
+                          <span className="text-[11px] text-slate-400">
+                            ({setor.colaboradores.length} colaboradores)
+                          </span>
+                        </div>
+                      </div>
+
+                      {setor.colaboradores.length === 0 ? (
+                        <div className="text-[11px] text-slate-400 italic pl-6">
+                          Nenhum colaborador alocado neste setor.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pl-1 sm:pl-3">
+                          {setor.colaboradores.map((colab) => (
+                            <div
+                              key={colab.id}
+                              className="p-3 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] space-y-2 hover:border-sky-500/40 transition-colors"
+                            >
+                              <div className="flex items-center justify-between">
+                                <div>
+                                  <div className="font-semibold text-xs text-slate-900 dark:text-white">
+                                    {colab.nome}
+                                  </div>
+                                  <div className="text-[10px] text-slate-400 font-mono">
+                                    {colab.matricula} · {colab.cargo || 'Colaborador'}
+                                  </div>
+                                </div>
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] font-mono bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20"
+                                >
+                                  {colab.total_documentos} docs
+                                </Badge>
+                              </div>
+
+                              {/* Subpastas Canônicas */}
+                              <div className="flex flex-wrap gap-1.5 pt-1">
+                                {colab.pastas_detalhes?.map((sub) => (
+                                  <button
+                                    key={sub.nome}
+                                    type="button"
+                                    onClick={() => {
+                                      setColabFiltro(String(colab.id));
+                                      setPastaAtiva(sub.nome);
+                                      setAbaVisualizacao('LISTA');
+                                    }}
+                                    className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-[#1E2D44] hover:bg-sky-500/10 hover:text-sky-600 dark:hover:text-sky-300 text-[10px] font-mono text-slate-600 dark:text-slate-400 transition-colors cursor-pointer flex items-center gap-1"
+                                    title={`Filtrar ${sub.nome} de ${colab.nome}`}
+                                  >
+                                    <span>{sub.nome}</span>
+                                    {sub.total_documentos > 0 && (
+                                      <span className="font-bold text-sky-600 dark:text-sky-400">
+                                        ({sub.total_documentos})
+                                      </span>
+                                    )}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            ))
+          )}
         </div>
+      ) : (
+        <>
+          {/* Grid de Pastas / Categorias */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Pastas de Governança ({pastas.length})
+              </span>
+              <button
+                onClick={() => setPastaAtiva('TODOS')}
+                className={`text-xs font-medium cursor-pointer ${
+                  pastaAtiva === 'TODOS' ? 'text-[#0284C7] underline font-bold' : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Ver Todas ({docs.length})
+              </button>
+            </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
           {pastas.map((p) => {
@@ -628,6 +808,8 @@ export const ProntuarioDigitalPage: React.FC = () => {
           </table>
         </div>
       </Card>
+      </>
+      )}
 
       {/* Modal: Inserir/Upload de Documento */}
       {isUploadOpen && (
