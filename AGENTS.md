@@ -71,7 +71,51 @@
 
 ---
 
+## 6. Fluxo Obrigatório de Desenvolvimento de Features (Feature Lifecycle Pipeline)
+
+> **CLÁUSULA PÉTREA DE CICLO DE VIDA DE FEATURES:**
+> Quando o usuário solicitar qualquer nova feature, funcionalidade, evolução de escopo ou alteração arquitetural, o agente **JAMAIS DEVE** pular etapas, assumir escopo sem alinhamento ou iniciar implementação de código diretamente.
+> **ABSOLUTAMENTE TODA FEATURE DEVE SEGUIR ESTE PROCESSO EM 5 ETAPAS SEQUENCIAIS:**
+>
+> 1. **1º Passo — Entrevista & Alinhamento de Domínio (`/grill-with-docs`):**
+>    - Ativar e executar a skill `/grill-with-docs` (combinando `/grilling` e `/domain-modeling`).
+>    - Entrevistar o usuário incisivamente e sem rodeios para questionar premissas, mapear restrições, requisitos e casos de borda.
+>    - Enquanto entrevista, registrar/atualizar novos termos e limites de contexto em `GLOSSARY.md` e criar/atualizar os Architecture Decision Records em `docs/adr/ADR-XXX-*.md`.
+>    - *Regra estrita:* É terminantemente proibido escrever código de produção ou testes nesta etapa. O foco exclusivo é alinhamento conceitual, clareza arquitetural e documentação de domínio.
+>
+> 2. **2º Passo — Transformar o Resultado em Especificação (`/to-spec`):**
+>    - Ativar e executar a skill `/to-spec`.
+>    - Sem nova entrevista, sintetizar o que foi acordado na etapa 1 e o entendimento do codebase em uma especificação formal estruturada no padrão oficial do projeto (`.scratch/<feature-slug>/spec.md`).
+>    - Mapear as costuras de teste (*seams*) no nível mais alto possível, validando-as com o usuário.
+>    - Publicar a spec com a label de triagem `ready-for-agent` (no tracker local e no GitHub).
+>
+> 3. **3º Passo — Quebrar a Spec em Tracer Bullets com Grafo de Bloqueio (`/to-tickets`):**
+>    - Ativar e executar a skill `/to-tickets`.
+>    - Decompor a especificação em tickets verticais completos (*tracer bullets*: banco/schema, domínio, API, UI e testes), cada um declarando explicitamente suas dependências (`Blocked by:`).
+>    - Questionar o usuário sobre a granularidade (fina/grossa) e validar se as dependências de bloqueio estão corretas, iterando até aprovação formal.
+>    - Publicar os tickets aprovados em `.scratch/<feature-slug>/issues/<NN>-<slug>.md` e criar as respectivas issues no GitHub (`TASK-0XX`) via `tools/gh_issues.py`.
+>
+> 4. **4º Passo — Implementar a Spec Guiada por Testes (`/implement-spec`):**
+>    - Ativar e executar a skill `/implement-spec`.
+>    - Trabalhar a fronteira (*frontier*) do grafo de tickets (tickets com blockers zerados).
+>    - Desenvolver rigorosamente via TDD (`/tdd` — Red-Green-Refactor) em branch de integração ou subagentes isolados.
+>    - Respeitar todas as diretrizes do repositório: Coleta Livre e Irrestrita (§4), Event Sourcing/CQRS (§5), Governança Git (§3) e Padrões Estéticos Anti-AI Slop (§1 e §2).
+>
+> 5. **5º Passo — Revisão Rigorosa de Código em Dois Eixos (`/code-review`):**
+>    - Ativar e executar a skill `/code-review` contra o ponto fixo (`git diff <fixed-point>...HEAD`).
+>    - Avaliar o diff em dois eixos simultâneos:
+>      - **Standards (Padrões):** conformidade com `AGENTS.md`, `CODING_STANDARDS.md`, Fowler code smells e padrões de arquitetura limpa.
+>      - **Spec (Especificação):** conformidade estrita e sem desvios em relação à spec e aos critérios de aceitação de cada ticket.
+>    - Resolver todos os problemas apontados pela revisão antes de finalizar.
+>    - Realizar os commits referenciando as issues (`closes #XX`), executar `python reset_ambiente.py` para manter o banco limpo e fechar as issues no GitHub via `python tools/gh_issues.py close <id>`.
+
+---
+
 ## Agent skills
+
+### Feature lifecycle pipeline
+
+Fluxo obrigatório em 5 etapas para absolutamente toda nova feature: 1º `/grill-with-docs` -> 2º `/to-spec` -> 3º `/to-tickets` -> 4º `/implement-spec` -> 5º `/code-review`. See `docs/agents/feature-lifecycle.md`.
 
 ### Issue tracker
 
