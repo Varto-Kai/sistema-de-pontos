@@ -285,11 +285,16 @@ def planejar_escala_colaborador(
 def listar_colaboradores_escala(
     modalidade: Optional[str] = Query(None),
     user: dict = Depends(require_role(["gestor", "admin"])),
+    proj_repo: EscalasProjectionPort = Depends(get_escalas_projection_repo),
 ):
     """
     Retorna os colaboradores vinculados à modalidade de escala (5x2, 6x1, 12x36)
     com telemetria de status atual (TRABALHANDO, FOLGA, FERIAS, ATESTADO) (TASK-119).
     """
-    return listar_colaboradores_modalidade_dominio(modalidade=modalidade, user=user)
+    return listar_colaboradores_modalidade_dominio(
+        modalidade=modalidade,
+        user=user,
+        proj_repo=proj_repo,
+    )
 
 

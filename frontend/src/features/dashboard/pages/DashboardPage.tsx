@@ -173,6 +173,12 @@ const fallbackShiftData = [
   { turno: 'Noturno CLT', colaboradores: 6, fill: 'var(--chart-4)' },
 ];
 
+function detectarModalidadeTurno(nome: string): string {
+  if (nome.includes('12x36')) return '12x36';
+  if (nome.includes('6x1') || nome.includes('6h')) return '6x1';
+  return '5x2';
+}
+
 const fallbackRecentPunches = [
   {
     nsr: 1042,
@@ -548,9 +554,7 @@ export const DashboardPage: React.FC = () => {
                       strokeWidth={4}
                       className="cursor-pointer"
                       onClick={(entry: any) => {
-                        const turnoNome = entry?.turno || '';
-                        const mod = turnoNome.includes('12x36') ? '12x36' : turnoNome.includes('6x1') || turnoNome.includes('6h') ? '6x1' : '5x2';
-                        setSelectedModalidade(mod);
+                        setSelectedModalidade(detectarModalidadeTurno(entry?.turno || ''));
                       }}
                     >
                       {fallbackShiftData.map((entry, index) => (
@@ -711,8 +715,7 @@ export const DashboardPage: React.FC = () => {
                   <div
                     key={shift.turno}
                     onClick={() => {
-                      const mod = shift.turno.includes('12x36') ? '12x36' : shift.turno.includes('6x1') || shift.turno.includes('6h') ? '6x1' : '5x2';
-                      setSelectedModalidade(mod);
+                      setSelectedModalidade(detectarModalidadeTurno(shift.turno));
                     }}
                     className="flex flex-col rounded-xl border p-4 space-y-1 cursor-pointer hover:border-sky-500/60 hover:bg-sky-500/5 transition-all group"
                   >

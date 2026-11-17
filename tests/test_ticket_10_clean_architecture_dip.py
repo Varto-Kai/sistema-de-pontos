@@ -90,6 +90,10 @@ def test_clean_architecture_dependency_rule_ast():
         root / "domains" / "clt.py",
         root / "domains" / "ptrp.py",
         root / "domains" / "fiscal.py",
+        root / "domains" / "escalas.py",
+        root / "domains" / "extrato_espelho.py",
+        root / "domains" / "ged.py",
+        root / "domains" / "totens.py",
     ]
 
     for filepath in inner_layer_files:

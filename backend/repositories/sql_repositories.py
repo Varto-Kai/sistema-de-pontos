@@ -10,7 +10,7 @@ Implementa os contratos `typing.Protocol` definidos em `backend/core/ports.py`
 utilizando a engine SQLAlchemy / PostgreSQL 16 (`backend/database.py`).
 """
 import calendar
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional, List, Any
 from ..database import get_connection
 from .shared_queries import (
@@ -1969,6 +1969,107 @@ class SqlEscalasProjectionRepository:
                         tipo_dia, origem, solic_origem, version, now_iso
                     ))
                 conn.commit()
+        finally:
+            if should_close:
+                conn.close()
+
+    def listar_colaboradores_modalidade(self, modalidade: Optional[str] = None) -> List[dict]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            query = """
+                SELECT
+                    id, nome, matricula, email, cargo, departamento, escala_tipo,
+                    horario_entrada, horario_saida, jornada_diaria_minutos
+                FROM colaboradores
+                WHERE status_contratual = 'ATIVO'
+            """
+            params: list = []
+            if modalidade and modalidade.strip() and modalidade.strip().upper() != "TODAS":
+                query += " AND (escala_tipo = ? OR (? = '12x36' AND escala_tipo LIKE '%12x36%') OR (? = '5x2' AND escala_tipo LIKE '%5x2%') OR (? = '6x1' AND escala_tipo LIKE '%6x1%'))"
+                mod = modalidade.strip()
+                params.extend([mod, mod, mod, mod])
+
+            query += " ORDER BY nome ASC"
+            c.execute(query, tuple(params))
+            colaboradores = [dict(r) for r in c.fetchall()]
+
+            if not colaboradores:
+                return []
+
+            hoje = date.today().strftime("%Y-%m-%d")
+            weekday = date.today().weekday()
+            cids = [r["id"] for r in colaboradores]
+            placeholders = ",".join("?" for _ in cids)
+
+            # Batch 1: Férias aprovadas hoje
+            c.execute(
+                f"""
+                SELECT DISTINCT colaborador_id FROM solicitacoes_ferias
+                WHERE colaborador_id IN ({placeholders}) AND status = 'APROVADA'
+                  AND ? BETWEEN data_inicio AND data_fim
+                """,
+                (*cids, hoje),
+            )
+            ferias_ids = {row["colaborador_id"] for row in c.fetchall()}
+
+            # Batch 2: Atestados médicos abonados hoje
+            c.execute(
+                f"""
+                SELECT DISTINCT a.colaborador_id FROM detalhes_atestado da
+                JOIN ajustes a ON da.ajuste_id = a.id
+                WHERE a.colaborador_id IN ({placeholders}) AND a.status = 'APROVADO'
+                  AND ? BETWEEN da.data_inicio AND da.data_fim
+                """,
+                (*cids, hoje),
+            )
+            atestado_ids = {row["colaborador_id"] for row in c.fetchall()}
+
+            # Batch 3: Escalas planejadas para hoje
+            c.execute(
+                f"""
+                SELECT colaborador_id, tipo_dia FROM escalas_planejadas
+                WHERE colaborador_id IN ({placeholders}) AND data = ?
+                """,
+                (*cids, hoje),
+            )
+            escala_planejada_map = {row["colaborador_id"]: row["tipo_dia"] for row in c.fetchall()}
+
+            res = []
+            for r in colaboradores:
+                cid = r["id"]
+                if cid in ferias_ids:
+                    status_hoje = "FERIAS"
+                elif cid in atestado_ids:
+                    status_hoje = "ATESTADO"
+                elif cid in escala_planejada_map:
+                    tipo_dia = escala_planejada_map[cid]
+                    if tipo_dia in (
+                        "DSR_DOMINGO",
+                        "FOLGA_COMPENSATORIA",
+                        "FOLGA_SABADO_COMPENSADA",
+                        "FOLGA_CONCEDIDA",
+                        "FOLGA_SEMANAL",
+                        "FOLGA_DOMINICAL",
+                    ):
+                        status_hoje = "FOLGA"
+                    else:
+                        status_hoje = "TRABALHANDO"
+                else:
+                    esc = (r.get("escala_tipo") or "5x2").lower()
+                    if "5x2" in esc:
+                        status_hoje = "TRABALHANDO" if weekday < 5 else "FOLGA"
+                    elif "6x1" in esc:
+                        status_hoje = "TRABALHANDO" if weekday < 6 else "FOLGA"
+                    else:
+                        status_hoje = "TRABALHANDO"
+
+                res.append({
+                    **r,
+                    "status_hoje": status_hoje,
+                })
+
+            return res
         finally:
             if should_close:
                 conn.close()
