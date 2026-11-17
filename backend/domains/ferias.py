@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from ..core.events import AggregateRoot, DomainEvent, EventStorePort
 from ..core.exceptions import BusinessRuleError, ForbiddenError, ResourceNotFoundError
-from ..core.ports import FeriasRepositoryPort
+from ..core.ports import FeriasRepositoryPort, EmailSenderPort
 
 _FERIADOS_NACIONAIS_FIXOS = {
     (1, 1),    # Confraternização Universal
@@ -175,18 +175,23 @@ def enriquecer_periodo_aquisitivo(periodo: dict, solicitacoes_ativas: Optional[L
         alerta_nivel = "CRITICO_30_DIAS"
         alerta_dobro = True
     elif saldo_efetivo > 0 and dias_para_limite <= 60:
-        alerta_nivel = "ATENCAO_60_DIAS"
+        alerta_nivel = "URGENTE_60_DIAS"
         alerta_dobro = True
+    elif saldo_efetivo > 0 and dias_para_limite <= 90:
+        alerta_nivel = "MEDIA_URGENCIA_90_DIAS"
+        alerta_dobro = False
     else:
         alerta_nivel = "REGULAR"
         alerta_dobro = False
 
+    notificacao_suprimida = (saldo_disponivel == 0 and saldo_efetivo > 0)
     d["saldo_efetivo"] = saldo_efetivo
     d["saldo_disponivel"] = saldo_disponivel
     d["dias_reservados_pendentes"] = reservados_gozo + reservados_abono
     d["dias_para_limite_concessao"] = dias_para_limite
     d["alerta_nivel"] = alerta_nivel
     d["alerta_dobro_clt"] = alerta_dobro
+    d["notificacao_suprimida"] = notificacao_suprimida
     return d
 
 
@@ -517,4 +522,115 @@ def decidir_ferias_dominio(
         "status": novo_status,
         "mensagem": f"Solicitação de férias #{solicitacao_id} {novo_status.lower()} com sucesso.",
         "solicitacao": atualizada,
+    }
+
+
+def executar_regua_notificacoes_ferias_dominio(
+    email_sender: EmailSenderPort,
+    repo: FeriasRepositoryPort,
+    ref_date: Optional[date] = None,
+) -> dict:
+    hoje = ref_date or date.today()
+    from ..database import get_connection
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("""
+        SELECT p.id as periodo_id, p.colaborador_id, p.dias_direito, p.dias_gozados, p.dias_vendidos,
+               p.data_limite_concessao, p.status as status_periodo,
+               c.nome as colaborador_nome, c.email as colaborador_email, c.gestor_id,
+               g.nome as gestor_nome, g.email as gestor_email
+        FROM periodos_aquisitivos p
+        JOIN colaboradores c ON c.id = p.colaborador_id
+        LEFT JOIN colaboradores g ON g.id = c.gestor_id
+        WHERE COALESCE(c.status_contratual, 'ATIVO') != 'DESLIGADO'
+          AND p.status != 'FINALIZADO';
+    """)
+    linhas = [dict(r) for r in c.fetchall()]
+
+    total_notificados = 0
+    detalhes = []
+    now_iso = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    for row in linhas:
+        periodo_id = row["periodo_id"]
+        c.execute(
+            "SELECT id, status, dias_solicitados, dias_abono FROM solicitacoes_ferias WHERE periodo_aquisitivo_id = ? AND status IN ('PENDENTE_GESTOR', 'APROVADA');",
+            (periodo_id,)
+        )
+        sols = [dict(r) for r in c.fetchall()]
+        enriquecido = enriquecer_periodo_aquisitivo(row, solicitacoes_ativas=sols, ref_date=hoje)
+
+        if enriquecido.get("notificacao_suprimida") or enriquecido.get("saldo_disponivel", 0) <= 0:
+            continue
+
+        dias = enriquecido.get("dias_para_limite_concessao", 999)
+        marco = None
+        if dias <= 30:
+            marco = 30
+        elif dias <= 60:
+            marco = 60
+        elif dias <= 90:
+            marco = 90
+
+        if marco is None:
+            continue
+
+        c.execute(
+            "SELECT destinatario_tipo FROM ferias_notificacoes_enviadas WHERE periodo_aquisitivo_id = ? AND marco_dias = ?;",
+            (periodo_id, marco)
+        )
+        enviados = {r["destinatario_tipo"] if isinstance(r, dict) else r[0] for r in c.fetchall()}
+
+        notificado_neste = False
+        # Notificar Colaborador
+        colab_email = row.get("colaborador_email")
+        if "COLABORADOR" not in enviados and colab_email:
+            assunto = f"Aviso de Férias: {marco} dias restantes para o limite de concessão"
+            msg = f"Olá {row['colaborador_nome']}, você possui {enriquecido['saldo_disponivel']} dias de férias pendentes de agendamento. O prazo limite expira em {str(row['data_limite_concessao'])[:10]}. Acesse a plataforma Kairós para programar seu descanso."
+            if email_sender is not None:
+                email_sender.enviar_notificacao(
+                    destinatario=colab_email,
+                    assunto=assunto,
+                    mensagem=msg,
+                    dados_adicionais={"colaborador_id": row["colaborador_id"], "marco": marco}
+                )
+            c.execute(
+                "INSERT INTO ferias_notificacoes_enviadas (colaborador_id, periodo_aquisitivo_id, marco_dias, destinatario_tipo, destinatario_email, enviado_em) VALUES (?, ?, ?, 'COLABORADOR', ?, ?);",
+                (row["colaborador_id"], periodo_id, marco, colab_email, now_iso)
+            )
+            notificado_neste = True
+
+        # Notificar Gestor
+        gestor_email = row.get("gestor_email")
+        if "GESTOR" not in enviados and gestor_email:
+            assunto = f"Gestão de Férias: Liderado {row['colaborador_nome']} a {marco} dias do limite concessivo"
+            msg = f"Atenção Gestor {row.get('gestor_nome') or ''}, seu liderado {row['colaborador_nome']} possui {enriquecido['saldo_disponivel']} dias de férias pendentes antes do limite de dobra CLT ({str(row['data_limite_concessao'])[:10]}). Alinhe a escala da equipe."
+            if email_sender is not None:
+                email_sender.enviar_notificacao(
+                    destinatario=gestor_email,
+                    assunto=assunto,
+                    mensagem=msg,
+                    dados_adicionais={"colaborador_id": row["colaborador_id"], "gestor_id": row.get("gestor_id"), "marco": marco}
+                )
+            c.execute(
+                "INSERT INTO ferias_notificacoes_enviadas (colaborador_id, periodo_aquisitivo_id, marco_dias, destinatario_tipo, destinatario_email, enviado_em) VALUES (?, ?, ?, 'GESTOR', ?, ?);",
+                (row["colaborador_id"], periodo_id, marco, gestor_email, now_iso)
+            )
+            notificado_neste = True
+
+        if notificado_neste:
+            total_notificados += 1
+            detalhes.append({
+                "colaborador_id": row["colaborador_id"],
+                "periodo_id": periodo_id,
+                "marco_dias": marco,
+                "dias_restantes": dias,
+            })
+
+    conn.commit()
+    conn.close()
+    return {
+        "sucesso": True,
+        "total_notificados": total_notificados,
+        "detalhes": detalhes,
     }

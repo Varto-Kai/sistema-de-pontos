@@ -7,10 +7,10 @@ Implementar a esteira de monitoramento preventivo de férias baseada no término
 
 **Blocked by:** 01 (TASK-123)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] DDL em `backend/database.py` criando tabela `ferias_notificacoes_enviadas` com restrição única por período, marco e destinatário.
-- [ ] Enriquecimento de `backend/domains/ferias.py` com cálculo de faixas de urgência, supressão de saldo zerado e caso de uso `executar_regua_notificacoes_ferias_dominio`.
-- [ ] Endpoint `POST /api/ferias/notificacoes/executar-regua` em `backend/routers/ferias.py`.
-- [ ] Badges visuais de urgência e contador regressivo até o limite concessivo em `GestaoFeriasPage.tsx`.
-- [ ] Testes automatizados em `tests/test_ferias_regua.py`.
+- [x] DDL em `backend/database.py` criando tabela `ferias_notificacoes_enviadas` com restrição única por período, marco e destinatário.
+- [x] Enriquecimento de `backend/domains/ferias.py` com cálculo de faixas de urgência, supressão de saldo zerado e caso de uso `executar_regua_notificacoes_ferias_dominio`.
+- [x] Endpoint `POST /api/ferias/notificacoes/executar-regua` em `backend/routers/ferias.py`.
+- [x] Badges visuais de urgência e contador regressivo até o limite concessivo em `GestaoFeriasPage.tsx`.
+- [x] Testes automatizados em `tests/test_ferias_regua.py`.

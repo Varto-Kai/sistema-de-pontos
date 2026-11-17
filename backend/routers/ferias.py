@@ -3,7 +3,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query, Request
 
 from ..core.events import EventStorePort
-from ..core.ports import FeriasRepositoryPort
+from ..core.ports import FeriasRepositoryPort, EmailSenderPort
 from ..domains.ferias import (
     DecidirFeriasRequest,
     SolicitarFeriasRequest,
@@ -11,12 +11,14 @@ from ..domains.ferias import (
     listar_ferias_dominio,
     obter_saldo_ferias_dominio,
     solicitar_ferias_dominio,
+    executar_regua_notificacoes_ferias_dominio,
 )
 from .dependencies import (
     extract_client_ip,
     get_current_user,
     get_event_store_repo,
     get_ferias_repo,
+    get_email_sender,
     require_role,
 )
 
@@ -64,6 +66,18 @@ def solicitar_ferias(
     )
 
 
+@router.post("/notificacoes/executar-regua")
+def disparar_regua_ferias(
+    user: dict = Depends(require_role(["admin", "rh"])),
+    repo: FeriasRepositoryPort = Depends(get_ferias_repo),
+    email_sender: EmailSenderPort = Depends(get_email_sender),
+):
+    return executar_regua_notificacoes_ferias_dominio(
+        email_sender=email_sender,
+        repo=repo,
+    )
+
+
 @router.post("/solicitacoes/{solicitacao_id}/decidir")
 def decidir_solicitacao_ferias(
     solicitacao_id: int,
@@ -80,4 +94,16 @@ def decidir_solicitacao_ferias(
         repo=repo,
         event_store=event_store,
         client_ip=extract_client_ip(request),
+    )
+
+
+@router.post("/notificacoes/executar-regua")
+def disparar_regua_ferias(
+    user: dict = Depends(require_role(["admin", "rh"])),
+    repo: FeriasRepositoryPort = Depends(get_ferias_repo),
+    email_sender: EmailSenderPort = Depends(get_email_sender),
+):
+    return executar_regua_notificacoes_ferias_dominio(
+        email_sender=email_sender,
+        repo=repo,
     )
