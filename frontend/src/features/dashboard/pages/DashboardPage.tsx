@@ -61,6 +61,7 @@ import { useAuthStore } from '@/core/auth/auth-store';
 import { ColaboradorDashboardView } from '../components/ColaboradorDashboardView';
 import { EscalaModalidadeDrawer } from '@/features/escalas/components/EscalaModalidadeDrawer';
 import { SectorTimeBankGroupedChart } from '../components/SectorTimeBankGroupedChart';
+import { DesviosJornadaPanel } from '../components/DesviosJornadaPanel';
 
 // Tipagens do backend Kairós
 interface GestorSummaryResponse {
@@ -480,6 +481,7 @@ export const DashboardPage: React.FC = () => {
           <TabsTrigger value="visao-geral">Visão Geral & Jornada</TabsTrigger>
           <TabsTrigger value="banco-horas">Evolução de Banco de Horas</TabsTrigger>
           <TabsTrigger value="turnos">Distribuição de Turnos</TabsTrigger>
+          <TabsTrigger value="desvios">Desvios & Passivo Trabalhista</TabsTrigger>
         </TabsList>
 
         {/* Aba 1: Gráfico de Barras da Semana & Turnos */}
@@ -729,6 +731,11 @@ export const DashboardPage: React.FC = () => {
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        {/* Aba 4: Desvios de Jornada & Matriz de Risco CLT (TASK-122) */}
+        <TabsContent value="desvios" className="space-y-4">
+          <DesviosJornadaPanel />
         </TabsContent>
       </Tabs>
 

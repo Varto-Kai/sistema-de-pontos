@@ -872,3 +872,155 @@ def obter_banco_horas_setores_dominio(
     }
 
 
+def obter_desvios_jornada_risco_dominio(
+    periodo: str,
+    user: dict,
+    repo: PtrpRepositoryPort,
+    clt_repo: CltRepositoryPort,
+) -> dict:
+    if user["role"] not in ["gestor", "admin"]:
+        raise ForbiddenError("Acesso restrito a gestores e administradores.")
+
+    periodo_normalizado = (periodo or "mensal").strip().lower()
+    if periodo_normalizado not in ("semanal", "mensal"):
+        periodo_normalizado = "mensal"
+
+    liderados = repo.listar_liderados_gestor(role=user["role"], colaborador_id=user.get("colaborador_id"))
+    if not liderados and user["role"] == "admin":
+        liderados = repo.listar_todos_colaboradores()
+
+    total_avaliados = len(liderados)
+    total_criticos = 0
+    total_atencao = 0
+    total_equilibrados = 0
+    passivo_horas_total = 0.0
+    debito_horas_total = 0.0
+
+    deptos_map = {}
+
+    for colab in liderados:
+        depto = colab.get("departamento") or "Operacional"
+        if depto not in deptos_map:
+            deptos_map[depto] = {
+                "departamento": depto,
+                "nivel_risco": "EQUILIBRADO",
+                "motivos": set(),
+                "horas_excedentes": 0.0,
+                "horas_debito": 0.0,
+                "total_colaboradores": 0,
+                "colaboradores_risco": [],
+            }
+
+        deptos_map[depto]["total_colaboradores"] += 1
+
+        saldo_minutos = colab.get("saldo_banco_minutos") or 0
+        horas_saldo = saldo_minutos / 60.0
+
+        if saldo_minutos > 0:
+            passivo_horas_total += horas_saldo
+            deptos_map[depto]["horas_excedentes"] += horas_saldo
+        elif saldo_minutos < 0:
+            deb_abs = abs(horas_saldo)
+            debito_horas_total += deb_abs
+            deptos_map[depto]["horas_debito"] += deb_abs
+
+        colab_risco = "EQUILIBRADO"
+        motivo_colab = "Jornada regular em conformidade com a CLT."
+
+        # Avaliação de Risco CLT
+        if periodo_normalizado == "mensal":
+            # Acúmulo no ciclo > 40h: Passivo trabalhista iminente
+            if saldo_minutos > 2400:
+                colab_risco = "CRITICO"
+                motivo_colab = (
+                    f"Passivo trabalhista iminente: acúmulo de {horas_saldo:.1f}h extras no ciclo "
+                    "sem compensação (limite de 40h ultrapassado)."
+                )
+            elif saldo_minutos > 1200:
+                colab_risco = "ATENCAO"
+                motivo_colab = f"Acúmulo elevado de horas extras ({horas_saldo:.1f}h acumuladas no ciclo)."
+            elif saldo_minutos < -960:
+                colab_risco = "ATENCAO"
+                motivo_colab = (
+                    f"Débito de horas ({abs(horas_saldo):.1f}h) superior a 10% da jornada mensal prevista."
+                )
+        else: # semanal
+            # Média diária > 2h extras/dia (Art. 59 CLT) => > 10h extras na semana (600 min)
+            if saldo_minutos > 600:
+                colab_risco = "CRITICO"
+                motivo_colab = (
+                    f"Infração do Art. 59 da CLT: extrapolação de 2h extras/dia ({horas_saldo:.1f}h na semana)."
+                )
+            elif saldo_minutos > 300:
+                colab_risco = "ATENCAO"
+                motivo_colab = f"Horas extras elevadas na semana ({horas_saldo:.1f}h)."
+            elif saldo_minutos < -240:
+                colab_risco = "ATENCAO"
+                motivo_colab = f"Débito de horas ({abs(horas_saldo):.1f}h) superior a 10% da jornada semanal."
+
+        if colab_risco == "CRITICO":
+            total_criticos += 1
+            deptos_map[depto]["motivos"].add(motivo_colab)
+            deptos_map[depto]["nivel_risco"] = "CRITICO"
+            deptos_map[depto]["colaboradores_risco"].append({
+                "id": colab["id"],
+                "nome": colab["nome"],
+                "cargo": colab.get("cargo"),
+                "nivel_risco": "CRITICO",
+                "saldo_horas": round(horas_saldo, 1),
+                "motivo": motivo_colab,
+            })
+        elif colab_risco == "ATENCAO":
+            total_atencao += 1
+            deptos_map[depto]["motivos"].add(motivo_colab)
+            if deptos_map[depto]["nivel_risco"] != "CRITICO":
+                deptos_map[depto]["nivel_risco"] = "ATENCAO"
+            deptos_map[depto]["colaboradores_risco"].append({
+                "id": colab["id"],
+                "nome": colab["nome"],
+                "cargo": colab.get("cargo"),
+                "nivel_risco": "ATENCAO",
+                "saldo_horas": round(horas_saldo, 1),
+                "motivo": motivo_colab,
+            })
+        else:
+            total_equilibrados += 1
+
+    # Ordenação por nível de risco (CRITICO > ATENCAO > EQUILIBRADO) e horas excedentes
+    peso_risco = {"CRITICO": 3, "ATENCAO": 2, "EQUILIBRADO": 1}
+    departamentos_list = []
+    for depto, d_info in deptos_map.items():
+        departamentos_list.append({
+            "departamento": depto,
+            "nivel_risco": d_info["nivel_risco"],
+            "motivos": list(d_info["motivos"]) if d_info["motivos"] else ["Jornadas em conformidade CLT."],
+            "horas_excedentes": round(d_info["horas_excedentes"], 1),
+            "horas_debito": round(d_info["horas_debito"], 1),
+            "total_colaboradores": d_info["total_colaboradores"],
+            "total_colaboradores_risco": len(d_info["colaboradores_risco"]),
+            "colaboradores_risco": d_info["colaboradores_risco"],
+        })
+
+    departamentos_list.sort(
+        key=lambda x: (peso_risco.get(x["nivel_risco"], 0), x["horas_excedentes"]),
+        reverse=True,
+    )
+
+    risco_geral = "CRITICO" if total_criticos > 0 else ("ATENCAO" if total_atencao > 0 else "EQUILIBRADO")
+
+    return {
+        "periodo": periodo_normalizado,
+        "kpis": {
+            "total_colaboradores_avaliados": total_avaliados,
+            "total_colaboradores_criticos": total_criticos,
+            "total_colaboradores_atencao": total_atencao,
+            "total_colaboradores_equilibrados": total_equilibrados,
+            "passivo_horas_excedentes_total": round(passivo_horas_total, 1),
+            "debito_horas_total": round(debito_horas_total, 1),
+            "risco_geral_empresa": risco_geral,
+        },
+        "departamentos": departamentos_list,
+    }
+
+
+

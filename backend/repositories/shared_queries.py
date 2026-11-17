@@ -80,7 +80,7 @@ def listar_liderados_gestor_sql(
         if role in ("admin", "rh"):
             c.execute(
                 f"""
-                SELECT id, nome, matricula, cargo, departamento
+                SELECT id, nome, matricula, cargo, departamento, saldo_banco_minutos, escala_tipo, horario_entrada, horario_saida
                 FROM colaboradores
                 WHERE 1=1 {status_filter}
                 ORDER BY nome ASC
@@ -93,7 +93,7 @@ def listar_liderados_gestor_sql(
             if incluir_proprio:
                 c.execute(
                     f"""
-                    SELECT id, nome, matricula, cargo, departamento
+                    SELECT id, nome, matricula, cargo, departamento, saldo_banco_minutos, escala_tipo, horario_entrada, horario_saida
                     FROM colaboradores
                     WHERE (gestor_id = ? OR id = ?) {status_filter}
                     ORDER BY nome ASC
@@ -103,7 +103,7 @@ def listar_liderados_gestor_sql(
             else:
                 c.execute(
                     f"""
-                    SELECT id, nome, matricula, cargo, departamento
+                    SELECT id, nome, matricula, cargo, departamento, saldo_banco_minutos, escala_tipo, horario_entrada, horario_saida
                     FROM colaboradores
                     WHERE gestor_id = ? {status_filter}
                     ORDER BY nome ASC
@@ -115,7 +115,7 @@ def listar_liderados_gestor_sql(
                 # Gestor sem liderados formalmente atribuídos: fallback para outros colaboradores da empresa
                 c.execute(
                     f"""
-                    SELECT id, nome, matricula, cargo, departamento
+                    SELECT id, nome, matricula, cargo, departamento, saldo_banco_minutos, escala_tipo, horario_entrada, horario_saida
                     FROM colaboradores
                     WHERE id != ? {status_filter}
                     ORDER BY nome ASC
@@ -134,6 +134,10 @@ def listar_liderados_gestor_sql(
                 "matricula": colab.get("matricula"),
                 "cargo": colab.get("cargo"),
                 "departamento": colab.get("departamento"),
+                "saldo_banco_minutos": colab.get("saldo_banco_minutos", 0),
+                "escala_tipo": colab.get("escala_tipo", "5x2"),
+                "horario_entrada": colab.get("horario_entrada", "08:00"),
+                "horario_saida": colab.get("horario_saida", "17:00"),
             }]
         return []
     finally:

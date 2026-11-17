@@ -29,6 +29,7 @@ from ..domains.ptrp import (
     assinar_espelho_dominio,
     obter_banco_horas_competencia_dominio,
     obter_banco_horas_setores_dominio,
+    obter_desvios_jornada_risco_dominio,
 )
 from .dependencies import (
     get_atestados_repo,
@@ -254,6 +255,24 @@ def obter_banco_horas_competencia(
     return obter_banco_horas_competencia_dominio(
         mes_ano=mes_ano,
         colaborador_id=colaborador_id,
+        user=user,
+        repo=repo,
+        clt_repo=clt_repo,
+    )
+
+
+@router.get("/api/analiticos/desvios-jornada")
+def obter_desvios_jornada(
+    periodo: str = Query("mensal", pattern="^(semanal|mensal)$"),
+    user: dict = Depends(require_role(["gestor", "admin"])),
+    repo: PtrpRepositoryPort = Depends(get_ptrp_repo),
+    clt_repo: CltRepositoryPort = Depends(get_clt_repo),
+):
+    """
+    Retorna o painel analítico de desvios de jornada e matriz de risco trabalhista CLT (TASK-122).
+    """
+    return obter_desvios_jornada_risco_dominio(
+        periodo=periodo,
         user=user,
         repo=repo,
         clt_repo=clt_repo,

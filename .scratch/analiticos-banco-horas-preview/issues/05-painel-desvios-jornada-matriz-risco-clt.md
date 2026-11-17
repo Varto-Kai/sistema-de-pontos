@@ -5,12 +5,12 @@ Criar uma nova aba de alto nível na Dashboard Executiva (`/dashboard`) intitula
 
 **Blocked by:** 03: Navegador Retroativo Mês a Mês do Banco de Horas com Modelo Híbrido
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Endpoint `/api/analiticos/desvios-jornada?periodo=semanal|mensal` calculando indicadores de infração da CLT Art. 59, horas excedentes e taxas de débitos por equipe.
-- [ ] Classificação automatizada dos setores em semáforo de risco trabalhista (🔴 Crítico, 🟡 Atenção, 🟢 Equilibrado).
-- [ ] Componente `DesviosJornadaPanel.tsx` integrado como 4ª aba oficial em `DashboardPage.tsx`.
-- [ ] Toggle de alternância fluida entre Visão Semanal e Visão Mensal.
-- [ ] Cartões de KPI com alertas de passivo trabalhista e colaboradores com risco de extrapolação do limite de 2h extras/dia.
-- [ ] Tabela analítica de departamentos ordenada por criticidade e horas excedentes acumuladas.
-- [ ] Testes automatizados cobrindo os cálculos da régua de risco CLT e validação dos cenários críticos vs regulares.
+- [x] Endpoint `/api/analiticos/desvios-jornada?periodo=semanal|mensal` calculando indicadores de infração da CLT Art. 59, horas excedentes e taxas de débitos por equipe.
+- [x] Classificação automatizada dos setores em semáforo de risco trabalhista (🔴 Crítico, 🟡 Atenção, 🟢 Equilibrado).
+- [x] Componente `DesviosJornadaPanel.tsx` integrado como 4ª aba oficial em `DashboardPage.tsx`.
+- [x] Toggle de alternância fluida entre Visão Semanal e Visão Mensal.
+- [x] Cartões de KPI com alertas de passivo trabalhista e colaboradores com risco de extrapolação do limite de 2h extras/dia.
+- [x] Tabela analítica de departamentos ordenada por criticidade e horas excedentes acumuladas.
+- [x] Testes automatizados cobrindo os cálculos da régua de risco CLT e validação dos cenários críticos vs regulares.
