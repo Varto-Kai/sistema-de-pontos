@@ -576,6 +576,47 @@ def listar_marcacoes_dominio(
     return rows
 
 
+def obter_comprovante_visual_dominio(
+    marcacao_id: int,
+    user: dict,
+    repo: RepPRepositoryPort
+) -> dict:
+    marcacao = repo.buscar_marcacao_por_id(marcacao_id)
+    if not marcacao:
+        raise ResourceNotFoundError(f"Marcação #{marcacao_id} não encontrada.")
+
+    # Regra LGPD de Minimização e Confidencialidade
+    if user.get("role") == "colaborador" and user.get("colaborador_id") != marcacao["colaborador_id"]:
+        raise ForbiddenError("Acesso restrito: você só tem permissão para visualizar suas próprias fotos de marcação.")
+
+    colab = repo.buscar_colaborador_por_id(marcacao["colaborador_id"])
+    colab_nome = (colab.get("nome") if colab else None) or marcacao.get("colaborador_nome") or "Colaborador"
+    cpf_colab = (colab.get("cpf") if colab else None) or marcacao.get("cpf") or marcacao.get("colaborador_cpf") or ""
+
+    return {
+        "id": marcacao["id"],
+        "nsr": marcacao["nsr"],
+        "colaborador_id": marcacao["colaborador_id"],
+        "colaborador_nome": colab_nome,
+        "cpf_mascarado": SecurityEngine.mask_cpf(cpf_colab),
+        "data_hora_marcacao": marcacao["data_hora_marcacao"],
+        "data_hora_gravacao": marcacao["data_hora_gravacao"],
+        "tipo_coletor": marcacao["tipo_coletor"],
+        "coletor_nome": COLETOR_NOMES.get(marcacao["tipo_coletor"], "Outro"),
+        "indicador_conexao": marcacao["indicador_conexao"],
+        "modo": "Online (Servidor Autoritativo)" if marcacao["indicador_conexao"] == "0" else "Offline (Sincronizado)",
+        "reconhecimento_facial_score": marcacao.get("reconhecimento_facial_score"),
+        "alerta_auditoria": marcacao.get("alerta_auditoria"),
+        "foto_base64": marcacao.get("foto_base64"),
+        "hash_sha256": marcacao["hash_sha256"],
+        "hash_anterior": marcacao.get("hash_anterior"),
+        "latitude": marcacao.get("latitude"),
+        "longitude": marcacao.get("longitude"),
+        "distancia_sede_metros": marcacao.get("distancia_sede_metros"),
+        "conformidade": "Portaria MTP nº 671/2021 - Registro Tipo 7 (REP-P)"
+    }
+
+
 def obter_status_dia_dominio(
     colaborador_id: int,
     user: dict,

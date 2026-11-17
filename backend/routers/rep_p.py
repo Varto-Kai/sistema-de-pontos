@@ -10,6 +10,7 @@ from ..domains.rep_p import (
     emitir_credencial_offline,
     sincronizar_pontos_offline,
     listar_marcacoes_dominio,
+    obter_comprovante_visual_dominio,
     obter_status_dia_dominio,
 )
 from .dependencies import get_current_user, get_rep_p_repo
@@ -54,6 +55,19 @@ def get_marcacoes(
     return listar_marcacoes_dominio(
         colaborador_id=colaborador_id,
         limite=limite,
+        user=user,
+        repo=repo
+    )
+
+
+@router.get("/api/marcacoes/{marcacao_id}/comprovante-visual")
+def get_comprovante_visual(
+    marcacao_id: int,
+    user: dict = Depends(get_current_user),
+    repo: RepPRepositoryPort = Depends(get_rep_p_repo)
+):
+    return obter_comprovante_visual_dominio(
+        marcacao_id=marcacao_id,
         user=user,
         repo=repo
     )

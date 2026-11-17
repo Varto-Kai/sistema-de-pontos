@@ -27,6 +27,7 @@ import {
 import { useAuthStore } from '@/core/auth/auth-store';
 import { apiClient, downloadBlob } from '@/core/api/client';
 import { AtestadoSubmitModal } from '@/features/atestados/components/AtestadoSubmitModal';
+import { MarcacaoAuditoriaModal } from '@/features/ponto/components/MarcacaoAuditoriaModal';
 
 interface AtestadoItem {
   id: number;
@@ -135,6 +136,7 @@ export const TimesheetPage: React.FC = () => {
   const [feriasDataInicio, setFeriasDataInicio] = useState('');
   const [feriasDiasGozo, setFeriasDiasGozo] = useState(15);
   const [feriasAbono, setFeriasAbono] = useState(false);
+  const [selectedAuditoriaMarcacaoId, setSelectedAuditoriaMarcacaoId] = useState<number | null>(null);
 
   const activeColabId = isColaborador ? (user?.colaborador_id ?? 1) : (selectedColabId ?? user?.colaborador_id ?? 1);
   const effectiveMesAno = tipoFiltro === 'periodo' ? dataInicio.slice(0, 7) : mesAno;
@@ -1272,6 +1274,11 @@ export const TimesheetPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <MarcacaoAuditoriaModal
+        marcacaoId={selectedAuditoriaMarcacaoId}
+        onClose={() => setSelectedAuditoriaMarcacaoId(null)}
+      />
     </div>
   );
 };

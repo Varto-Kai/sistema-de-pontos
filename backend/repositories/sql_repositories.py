@@ -768,7 +768,8 @@ class SqlRepPRepository:
                 SELECT m.id, m.nsr, m.colaborador_id, m.data_hora_marcacao, m.data_hora_gravacao,
                        m.tipo_coletor, m.indicador_conexao, m.latitude, m.longitude,
                        m.distancia_sede_metros, m.reconhecimento_facial_score, m.hash_sha256,
-                       m.alerta_auditoria, m.desconsiderada, c.nome as colaborador_nome, c.matricula, c.cpf
+                       m.alerta_auditoria, m.desconsiderada, (m.foto_base64 IS NOT NULL) as tem_foto,
+                       c.nome as colaborador_nome, c.matricula, c.cpf
                 FROM marcacoes m 
                 JOIN colaboradores c ON m.colaborador_id = c.id
                 WHERE m.colaborador_id = ?
@@ -779,12 +780,28 @@ class SqlRepPRepository:
                 SELECT m.id, m.nsr, m.colaborador_id, m.data_hora_marcacao, m.data_hora_gravacao,
                        m.tipo_coletor, m.indicador_conexao, m.latitude, m.longitude,
                        m.distancia_sede_metros, m.reconhecimento_facial_score, m.hash_sha256,
-                       m.alerta_auditoria, m.desconsiderada, c.nome as colaborador_nome, c.matricula, c.cpf
+                       m.alerta_auditoria, m.desconsiderada, (m.foto_base64 IS NOT NULL) as tem_foto,
+                       c.nome as colaborador_nome, c.matricula, c.cpf
                 FROM marcacoes m 
                 JOIN colaboradores c ON m.colaborador_id = c.id
                 ORDER BY m.nsr DESC LIMIT ?
                 """, (limite,))
             return [dict(r) for r in c.fetchall()]
+        finally:
+            conn.close()
+
+    def buscar_marcacao_por_id(self, marcacao_id: int) -> Optional[dict]:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("""
+                SELECT m.*, c.nome as colaborador_nome, c.matricula, c.cpf as colaborador_cpf
+                FROM marcacoes m
+                JOIN colaboradores c ON m.colaborador_id = c.id
+                WHERE m.id = ?
+            """, (marcacao_id,))
+            row = c.fetchone()
+            return dict(row) if row else None
         finally:
             conn.close()
 
