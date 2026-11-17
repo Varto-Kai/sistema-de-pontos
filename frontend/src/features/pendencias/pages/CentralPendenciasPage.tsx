@@ -13,6 +13,8 @@ import {
 import { apiClient, ApiError } from '@/core/api/client';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { MediaPreviewThumbnail } from '@/features/pendencias/components/MediaPreviewThumbnail';
+import { MediaLightboxModal } from '@/features/pendencias/components/MediaLightboxModal';
 
 interface PendenciaItem {
   tipo: 'AJUSTE' | 'ATESTADO' | 'INCONSISTENCIA' | 'ESCALA' | 'FERIAS';
@@ -28,6 +30,9 @@ interface PendenciaItem {
   status: string;
   sigilo_medico?: boolean;
   cid?: string | null;
+  tem_anexo?: boolean;
+  tipo_anexo?: 'FOTO_FACIAL' | 'COMPROVANTE' | 'NENHUM';
+  miniatura_url?: string | null;
 }
 
 interface PendenciasResponse {
@@ -50,6 +55,10 @@ const TIPO_BADGES: Record<string, string> = {
   FERIAS: 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border-cyan-500/20',
 };
 
+export function getPendenciaKey(item: { tipo: string; id: number }): string {
+  return `${item.tipo}:${item.id}`;
+}
+
 export const CentralPendenciasPage: React.FC = () => {
   const queryClient = useQueryClient();
   const [tipoFiltro, setTipoFiltro] = useState<string>('TODOS');
@@ -57,6 +66,17 @@ export const CentralPendenciasPage: React.FC = () => {
   const [justificativaLote, setJustificativaLote] = useState('Aprovado via Central de Pendências');
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [processingKey, setProcessingKey] = useState<string | null>(null);
+  const [lightboxState, setLightboxState] = useState<{
+    isOpen: boolean;
+    url: string | null;
+    tipo: 'FOTO_FACIAL' | 'COMPROVANTE';
+    titulo: string;
+  }>({
+    isOpen: false,
+    url: null,
+    tipo: 'FOTO_FACIAL',
+    titulo: '',
+  });
 
   const { data, isLoading } = useQuery<PendenciasResponse>({
     queryKey: ['pendencias', tipoFiltro],
@@ -109,7 +129,7 @@ export const CentralPendenciasPage: React.FC = () => {
         }),
       }),
     onSuccess: (res, variables) => {
-      const k = `${variables.item.tipo}:${variables.item.id}`;
+      const k = getPendenciaKey(variables.item);
       // Remove somente o item processado se estivesse selecionado, preservando as demais seleções
       setSelectedKeys((prev) => prev.filter((x) => x !== k));
       queryClient.invalidateQueries({ queryKey: ['pendencias'] });
@@ -130,25 +150,28 @@ export const CentralPendenciasPage: React.FC = () => {
     onSettled: () => setProcessingKey(null),
   });
 
-  const itemKey = (item: PendenciaItem) => `${item.tipo}:${item.id}`;
+  const isAnyMutationPending = singleMutation.isPending || batchMutation.isPending;
   const itens = data?.itens || [];
 
   const toggleSelect = (item: PendenciaItem) => {
-    const k = itemKey(item);
+    if (isAnyMutationPending) return;
+    const k = getPendenciaKey(item);
     setSelectedKeys((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
   };
 
   const toggleAll = () => {
+    if (isAnyMutationPending) return;
     if (selectedKeys.length === itens.length) {
       setSelectedKeys([]);
     } else {
-      setSelectedKeys(itens.map(itemKey));
+      setSelectedKeys(itens.map(getPendenciaKey));
     }
   };
 
   const handleBatch = (acao: 'APROVAR' | 'RECUSAR') => {
+    if (isAnyMutationPending) return;
     const chosen = itens
-      .filter((it) => selectedKeys.includes(itemKey(it)))
+      .filter((it) => selectedKeys.includes(getPendenciaKey(it)))
       .map((it) => ({ tipo: it.tipo, id: it.id }));
     if (chosen.length === 0) return;
     batchMutation.mutate({ acao, itens: chosen });
@@ -260,7 +283,7 @@ export const CentralPendenciasPage: React.FC = () => {
           />
           <button
             type="button"
-            disabled={selectedKeys.length === 0 || batchMutation.isPending}
+            disabled={selectedKeys.length === 0 || isAnyMutationPending}
             onClick={() => handleBatch('APROVAR')}
             className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
@@ -268,7 +291,7 @@ export const CentralPendenciasPage: React.FC = () => {
           </button>
           <button
             type="button"
-            disabled={selectedKeys.length === 0 || batchMutation.isPending}
+            disabled={selectedKeys.length === 0 || isAnyMutationPending}
             onClick={() => handleBatch('RECUSAR')}
             className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
@@ -284,7 +307,13 @@ export const CentralPendenciasPage: React.FC = () => {
             <thead>
               <tr className="border-b border-slate-200 dark:border-[#1E2D44] text-[11px] font-mono uppercase text-slate-400 bg-slate-50/70 dark:bg-[#131E33]/60">
                 <th className="py-3.5 px-4 w-10">
-                  <button type="button" onClick={toggleAll} className="cursor-pointer" title="Selecionar todos">
+                  <button
+                    type="button"
+                    onClick={toggleAll}
+                    disabled={isAnyMutationPending}
+                    className="cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    title="Selecionar todos"
+                  >
                     <CheckSquare className="w-4 h-4" />
                   </button>
                 </th>
@@ -310,18 +339,18 @@ export const CentralPendenciasPage: React.FC = () => {
                 </tr>
               ) : (
                 itens.map((item) => {
-                  const k = itemKey(item);
+                  const k = getPendenciaKey(item);
                   const checked = selectedKeys.includes(k);
-                  const isThisProcessing = processingKey === k;
-                  const isAnyBatchPending = batchMutation.isPending;
+                  const isThisProcessing = processingKey === k && singleMutation.isPending;
                   return (
                     <tr key={k} className="hover:bg-slate-50/70 dark:hover:bg-[#131E33]/50 transition-colors">
                       <td className="py-3.5 px-4">
                         <input
                           type="checkbox"
                           checked={checked}
+                          disabled={isAnyMutationPending}
                           onChange={() => toggleSelect(item)}
-                          className="cursor-pointer"
+                          className="cursor-pointer disabled:cursor-not-allowed"
                         />
                       </td>
                       <td className="py-3.5 px-4">
@@ -347,12 +376,25 @@ export const CentralPendenciasPage: React.FC = () => {
                           <div className="text-[10px] font-mono text-slate-500 mt-1">CID: {item.cid}</div>
                         )}
                       </td>
+                      <td className="py-3.5 px-4 text-center">
+                        <MediaPreviewThumbnail
+                          temAnexo={item.tem_anexo}
+                          tipoAnexo={item.tipo_anexo}
+                          miniaturaUrl={item.miniatura_url}
+                          sigiloMedico={item.sigilo_medico}
+                          colaboradorNome={item.colaborador_nome}
+                          titulo={item.titulo}
+                          onOpenLightbox={(url: string, tipo: 'FOTO_FACIAL' | 'COMPROVANTE', tit: string) =>
+                            setLightboxState({ isOpen: true, url, tipo, titulo: tit })
+                          }
+                        />
+                      </td>
                       <td className="py-3.5 px-4 font-mono">{item.data_referencia}</td>
                       <td className="py-3.5 px-4 text-right">
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
-                            disabled={isThisProcessing || isAnyBatchPending}
+                            disabled={isAnyMutationPending}
                             onClick={() => {
                               setProcessingKey(k);
                               singleMutation.mutate({
@@ -366,7 +408,7 @@ export const CentralPendenciasPage: React.FC = () => {
                           </button>
                           <button
                             type="button"
-                            disabled={isThisProcessing || isAnyBatchPending}
+                            disabled={isAnyMutationPending}
                             onClick={() => {
                               setProcessingKey(k);
                               singleMutation.mutate({
@@ -388,6 +430,15 @@ export const CentralPendenciasPage: React.FC = () => {
           </table>
         </div>
       </Card>
+
+      {/* Modal Lightbox para Visualização em Alta Resolução */}
+      <MediaLightboxModal
+        isOpen={lightboxState.isOpen}
+        onClose={() => setLightboxState((prev) => ({ ...prev, isOpen: false }))}
+        mediaUrl={lightboxState.url}
+        tipo={lightboxState.tipo}
+        titulo={lightboxState.titulo}
+      />
     </div>
   );
 };

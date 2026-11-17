@@ -226,6 +226,7 @@ def init_db():
 
     pk_type = "SERIAL PRIMARY KEY" if IS_POSTGRES else "INTEGER PRIMARY KEY AUTOINCREMENT"
     real_type = "DOUBLE PRECISION" if IS_POSTGRES else "REAL"
+    timestamp_type = "TIMESTAMP" if IS_POSTGRES else "TEXT"
 
     # Tabela da Empresa (Empregador - Registro Tipo 1 AFD)
     cursor.execute(f"""
@@ -736,6 +737,23 @@ def init_db():
     """)
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_solicitacoes_ferias_colab_status ON solicitacoes_ferias(colaborador_id, status);")
 
+    # Tabela de Idempotência de Notificações de Férias (TASK-124 / FEAT-07)
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS ferias_notificacoes_enviadas (
+        id {pk_type},
+        colaborador_id INTEGER NOT NULL,
+        periodo_aquisitivo_id INTEGER NOT NULL,
+        marco_dias INTEGER NOT NULL,
+        destinatario_tipo VARCHAR(20) NOT NULL,
+        destinatario_email VARCHAR(150) NOT NULL,
+        enviado_em TEXT NOT NULL,
+        FOREIGN KEY(colaborador_id) REFERENCES colaboradores(id) ON DELETE CASCADE,
+        FOREIGN KEY(periodo_aquisitivo_id) REFERENCES periodos_aquisitivos(id) ON DELETE CASCADE,
+        CONSTRAINT uq_notif_marco UNIQUE(periodo_aquisitivo_id, marco_dias, destinatario_tipo)
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_ferias_notif_periodo ON ferias_notificacoes_enviadas(periodo_aquisitivo_id, marco_dias);")
+
     cursor.execute(f"""
     CREATE TABLE IF NOT EXISTS processos_admissao (
         id {pk_type},
@@ -909,7 +927,7 @@ def init_db():
         mensagem_id VARCHAR(128),
         sucesso INTEGER NOT NULL DEFAULT 1,
         resposta_gateway TEXT,
-        enviado_em {timestamp_type} NOT NULL,
+        enviado_em TEXT NOT NULL,
         FOREIGN KEY(envelope_id) REFERENCES ged_envelopes_read_model(id) ON DELETE CASCADE,
         FOREIGN KEY(signatario_id) REFERENCES ged_signatarios_read_model(id) ON DELETE CASCADE
     );
