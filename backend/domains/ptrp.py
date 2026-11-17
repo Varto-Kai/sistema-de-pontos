@@ -759,3 +759,116 @@ def obter_banco_horas_competencia_dominio(
         "competencias_disponiveis": competencias_disponiveis,
     }
 
+
+def obter_banco_horas_setores_dominio(
+    mes_ano: Optional[str],
+    user: dict,
+    repo: PtrpRepositoryPort,
+    clt_repo: CltRepositoryPort,
+) -> dict:
+    from ..database import get_connection
+
+    if user["role"] not in ["gestor", "admin"]:
+        raise ForbiddenError("Acesso restrito a gestores e administradores.")
+
+    hoje = date.today()
+    mes_alvo = mes_ano or f"{hoje.year:04d}-{hoje.month:02d}"
+
+    comp = repo.obter_competencia(mes_alvo)
+    is_fechado = comp and comp.get("status") == "FECHADO"
+
+    liderados = repo.listar_liderados_gestor(role=user["role"], colaborador_id=user.get("colaborador_id"))
+    if not liderados and user["role"] == "admin":
+        liderados = repo.listar_todos_colaboradores()
+
+    setores_map = {}
+    for colab in liderados:
+        depto = colab.get("departamento") or "Operacional"
+        if depto not in setores_map:
+            setores_map[depto] = {
+                "departamento": depto,
+                "creditos_minutos": 0,
+                "debitos_minutos": 0,
+                "saldo_liquido_minutos": 0,
+                "colaboradores": [],
+            }
+
+        cid = colab["id"]
+        if is_fechado:
+            conn = get_connection()
+            try:
+                c = conn.cursor()
+                c.execute(
+                    """
+                    SELECT * FROM espelho_mensal
+                    WHERE colaborador_id = ? AND mes_ano = ? AND status = 'FECHADO'
+                    ORDER BY versao DESC LIMIT 1;
+                    """,
+                    (cid, mes_alvo),
+                )
+                esp = c.fetchone()
+            finally:
+                conn.close()
+
+            if esp:
+                saldo_m = esp["saldo_mes_minutos"] or 0
+                he50 = esp["total_horas_extras_50"] or "00:00"
+                he100 = esp["total_horas_extras_100"] or "00:00"
+                cr50 = int(he50.split(":")[0]) * 60 + int(he50.split(":")[1]) if ":" in he50 else 0
+                cr100 = int(he100.split(":")[0]) * 60 + int(he100.split(":")[1]) if ":" in he100 else 0
+                cr = cr50 + cr100
+                deb = max(0, cr - saldo_m)
+            else:
+                saldo_m = colab.get("saldo_banco_minutos") or 0
+                cr = saldo_m if saldo_m > 0 else 0
+                deb = abs(saldo_m) if saldo_m < 0 else 0
+        else:
+            saldo_m = colab.get("saldo_banco_minutos") or 0
+            cr = saldo_m if saldo_m > 0 else 0
+            deb = abs(saldo_m) if saldo_m < 0 else 0
+
+        setores_map[depto]["creditos_minutos"] += cr
+        setores_map[depto]["debitos_minutos"] += deb
+        setores_map[depto]["saldo_liquido_minutos"] += saldo_m
+
+        s_sinal = "+" if saldo_m >= 0 else "-"
+        abs_m = abs(saldo_m)
+        s_formatado = f"{s_sinal}{abs_m // 60:02d}:{abs_m % 60:02d}"
+
+        setores_map[depto]["colaboradores"].append({
+            "id": cid,
+            "nome": colab["nome"],
+            "matricula": colab.get("matricula"),
+            "cargo": colab.get("cargo"),
+            "departamento": depto,
+            "saldo_minutos": saldo_m,
+            "saldo_formatado": s_formatado,
+            "creditos_minutos": cr,
+            "debitos_minutos": deb,
+        })
+
+    setores_list = []
+    for depto, s_data in sorted(setores_map.items()):
+        saldo_l = s_data["saldo_liquido_minutos"]
+        s_sinal = "+" if saldo_l >= 0 else "-"
+        abs_l = abs(saldo_l)
+        setores_list.append({
+            "departamento": depto,
+            "creditos_minutos": s_data["creditos_minutos"],
+            "creditos_horas": round(s_data["creditos_minutos"] / 60.0, 1),
+            "debitos_minutos": s_data["debitos_minutos"],
+            "debitos_horas": round(s_data["debitos_minutos"] / 60.0, 1),
+            "saldo_liquido_minutos": saldo_l,
+            "saldo_liquido_horas": round(saldo_l / 60.0, 1),
+            "saldo_liquido_formatado": f"{s_sinal}{abs_l // 60:02d}:{abs_l % 60:02d}",
+            "total_colaboradores": len(s_data["colaboradores"]),
+            "colaboradores": s_data["colaboradores"],
+        })
+
+    return {
+        "mes_ano": mes_alvo,
+        "total_setores": len(setores_list),
+        "setores": setores_list,
+    }
+
+

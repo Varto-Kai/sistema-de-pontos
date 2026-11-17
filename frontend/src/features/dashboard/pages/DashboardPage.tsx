@@ -60,6 +60,7 @@ import { apiClient } from '@/core/api/client';
 import { useAuthStore } from '@/core/auth/auth-store';
 import { ColaboradorDashboardView } from '../components/ColaboradorDashboardView';
 import { EscalaModalidadeDrawer } from '@/features/escalas/components/EscalaModalidadeDrawer';
+import { SectorTimeBankGroupedChart } from '../components/SectorTimeBankGroupedChart';
 
 // Tipagens do backend Kairós
 interface GestorSummaryResponse {
@@ -284,6 +285,16 @@ export const DashboardPage: React.FC = () => {
   }>({
     queryKey: ['banco-horas-competencia', selectedCompetencia],
     queryFn: () => apiClient(`/api/banco-horas/competencia?mes_ano=${selectedCompetencia}`).catch(() => null),
+  });
+
+  // Consulta de Banco de Horas por Setor (TASK-121)
+  const { data: bancoHorasSetores } = useQuery<{
+    mes_ano: string;
+    total_setores: number;
+    setores: Array<any>;
+  }>({
+    queryKey: ['banco-horas-setores', selectedCompetencia],
+    queryFn: () => apiClient(`/api/banco-horas/setores?mes_ano=${selectedCompetencia}`).catch(() => ({ total_setores: 0, setores: [] })),
   });
 
   // Consulta das solicitações de ajuste da equipe
@@ -675,6 +686,12 @@ export const DashboardPage: React.FC = () => {
               </ChartContainer>
             </CardContent>
           </Card>
+
+          {/* Gráfico Setorial de Colunas Agrupadas (TASK-121) */}
+          <SectorTimeBankGroupedChart
+            setores={bancoHorasSetores?.setores}
+            mesAno={selectedCompetencia}
+          />
         </TabsContent>
 
         {/* Aba 3: Turnos Detalhados */}

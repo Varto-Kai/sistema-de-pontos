@@ -5,11 +5,11 @@ Na aba "Banco de Horas" da Dashboard executiva (`/dashboard`), disponibilizar um
 
 **Blocked by:** 03: Navegador Retroativo Mês a Mês do Banco de Horas com Modelo Híbrido
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Endpoint `/api/banco-horas/setores?mes_ano=YYYY-MM` retornando agregações por departamento: total de créditos, total de débitos, saldo líquido e total de colaboradores.
-- [ ] Componente `SectorTimeBankGroupedChart.tsx` utilizando Recharts BarChart com barras duplas agrupadas e cores corporativas do Kairós.
-- [ ] Resposta dinâmica às mudanças no seletor de competência mensal/anual.
-- [ ] Interação de clique na barra do setor disparando filtro instantâneo na tabela de colaboradores do setor.
-- [ ] Exibição de cabeçalho analítico com o Saldo Líquido Setorial consolidado.
-- [ ] Testes automatizados cobrindo a agregação setorial da API e o cálculo correto de horas positivas vs negativas.
+- [x] Endpoint `/api/banco-horas/setores?mes_ano=YYYY-MM` retornando agregações por departamento: total de créditos, total de débitos, saldo líquido e total de colaboradores.
+- [x] Componente `SectorTimeBankGroupedChart.tsx` utilizando Recharts BarChart com barras duplas agrupadas e cores corporativas do Kairós.
+- [x] Resposta dinâmica às mudanças no seletor de competência mensal/anual.
+- [x] Interação de clique na barra do setor disparando filtro instantâneo na tabela de colaboradores do setor.
+- [x] Exibição de cabeçalho analítico com o Saldo Líquido Setorial consolidado.
+- [x] Testes automatizados cobrindo a agregação setorial da API e o cálculo correto de horas positivas vs negativas.

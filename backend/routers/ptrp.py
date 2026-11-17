@@ -28,6 +28,7 @@ from ..domains.ptrp import (
     consultar_competencia_dominio,
     assinar_espelho_dominio,
     obter_banco_horas_competencia_dominio,
+    obter_banco_horas_setores_dominio,
 )
 from .dependencies import (
     get_atestados_repo,
@@ -253,6 +254,24 @@ def obter_banco_horas_competencia(
     return obter_banco_horas_competencia_dominio(
         mes_ano=mes_ano,
         colaborador_id=colaborador_id,
+        user=user,
+        repo=repo,
+        clt_repo=clt_repo,
+    )
+
+
+@router.get("/api/banco-horas/setores")
+def obter_banco_horas_setores(
+    mes_ano: Optional[str] = Query(None),
+    user: dict = Depends(require_role(["gestor", "admin"])),
+    repo: PtrpRepositoryPort = Depends(get_ptrp_repo),
+    clt_repo: CltRepositoryPort = Depends(get_clt_repo),
+):
+    """
+    Retorna a visão analítica de Banco de Horas agrupada por departamento/setor (TASK-121).
+    """
+    return obter_banco_horas_setores_dominio(
+        mes_ano=mes_ano,
         user=user,
         repo=repo,
         clt_repo=clt_repo,
