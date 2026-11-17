@@ -1,11 +1,13 @@
 """Controlador REST — Assinatura Eletrônica, Contestação & Contra-Assinatura (Sprint 2 — TASK-089)."""
-from fastapi import APIRouter, Depends, Path, Request
+from typing import Optional
+from fastapi import APIRouter, Body, Depends, Path, Request
 
 from ..core.events import EventStorePort
 from ..core.ports import AssinaturasRepositoryPort, CltRepositoryPort, EmailSenderPort
 from ..domains.assinaturas import (
     ContestarEspelhoRequest,
     ContraAssinarLoteRequest,
+    LembretesAssinaturaRequest,
     RetificarEspelhoRequest,
     contestar_espelho_dominio,
     contra_assinar_lote_dominio,
@@ -92,6 +94,7 @@ def contra_assinar_lote(
 def enviar_lembretes_assinatura(
     request: Request,
     mes_ano: str = Path(..., pattern=r"^\d{4}-\d{2}$"),
+    req: Optional[LembretesAssinaturaRequest] = Body(default=None),
     user: dict = Depends(require_role(["gestor", "admin"])),
     repo: AssinaturasRepositoryPort = Depends(get_assinaturas_repo),
     email_sender: EmailSenderPort = Depends(get_email_sender),
@@ -102,4 +105,5 @@ def enviar_lembretes_assinatura(
         repo=repo,
         email_sender=email_sender,
         client_ip=extract_client_ip(request),
+        colaborador_ids=req.colaborador_ids if req else None,
     )

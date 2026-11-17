@@ -86,13 +86,42 @@ export const PainelAssinaturasPage: React.FC = () => {
 
   const contraAssinarLoteMutation = useMutation({
     mutationFn: (colaborador_ids: number[]) =>
-      apiClient<{ mensagem: string }>('/api/assinaturas/gestor/contra-assinar-lote', {
+      apiClient<{
+        sucesso?: boolean;
+        mensagem?: string;
+        total_homologados?: number;
+        total_erros?: number;
+        erros?: Array<{ colaborador_id: number; erro: string }>;
+      }>('/api/assinaturas/gestor/contra-assinar-lote', {
         method: 'POST',
         body: JSON.stringify({ mes_ano: mesAno, colaborador_ids }),
       }),
     onSuccess: (res) => {
-      setSelectedIds([]);
-      setFeedback({ tipo: 'ok', texto: res.mensagem || 'Contra-assinatura concluída com sucesso.' });
+      const totalHomologados = res.total_homologados ?? 0;
+      const totalErros = res.total_erros ?? 0;
+      const primeiroErro = res.erros?.[0]?.erro;
+
+      if (totalHomologados > 0 && totalErros === 0) {
+        setSelectedIds([]);
+        setFeedback({
+          tipo: 'ok',
+          texto: res.mensagem || `${totalHomologados} espelho(s) contra-assinado(s) e homologado(s) com sucesso.`,
+        });
+      } else if (totalHomologados === 0 && totalErros > 0) {
+        setFeedback({
+          tipo: 'erro',
+          texto: `Não foi possível contra-assinar: ${primeiroErro || 'Os colaboradores selecionados ainda não assinaram ou a competência está aberta.'}`,
+        });
+      } else if (totalHomologados > 0 && totalErros > 0) {
+        setSelectedIds([]);
+        setFeedback({
+          tipo: 'ok',
+          texto: `${totalHomologados} espelho(s) homologado(s). ${totalErros} não elegível(is): ${primeiroErro || ''}`,
+        });
+      } else {
+        setSelectedIds([]);
+        setFeedback({ tipo: 'ok', texto: res.mensagem || 'Contra-assinatura concluída com sucesso.' });
+      }
       queryClient.invalidateQueries({ queryKey: ['painel-assinaturas', mesAno] });
       queryClient.invalidateQueries({ queryKey: ['tratamento-mes'] });
     },
@@ -118,9 +147,10 @@ export const PainelAssinaturasPage: React.FC = () => {
   });
 
   const lembretesMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (colaborador_ids?: number[]) =>
       apiClient<{ mensagem: string }>(`/api/assinaturas/lembretes/${mesAno}`, {
         method: 'POST',
+        body: colaborador_ids && colaborador_ids.length > 0 ? JSON.stringify({ colaborador_ids }) : undefined,
       }),
     onSuccess: (res) => {
       setFeedback({ tipo: 'ok', texto: res.mensagem || 'Lembretes disparados.' });
@@ -136,24 +166,19 @@ export const PainelAssinaturasPage: React.FC = () => {
     return lista.filter((item) => item.status_assinatura === filtroStatus);
   }, [painel, filtroStatus]);
 
-  const elegiveisLote = useMemo(
-    () => itensFiltrados.filter((item) => item.status_assinatura === 'AGUARDANDO_GESTOR'),
-    [itensFiltrados]
-  );
-
   const toggleSelect = (cid: number) => {
     setSelectedIds((prev) =>
       prev.includes(cid) ? prev.filter((id) => id !== cid) : [...prev, cid]
     );
   };
 
-  const toggleSelectAllEligible = () => {
-    if (elegiveisLote.length === 0) return;
-    const allSelected = elegiveisLote.every((item) => selectedIds.includes(item.colaborador_id));
+  const toggleSelectAll = () => {
+    if (itensFiltrados.length === 0) return;
+    const allSelected = itensFiltrados.every((item) => selectedIds.includes(item.colaborador_id));
     if (allSelected) {
       setSelectedIds([]);
     } else {
-      setSelectedIds(elegiveisLote.map((item) => item.colaborador_id));
+      setSelectedIds(itensFiltrados.map((item) => item.colaborador_id));
     }
   };
 
@@ -191,12 +216,18 @@ export const PainelAssinaturasPage: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => lembretesMutation.mutate()}
+            onClick={() => lembretesMutation.mutate(selectedIds.length > 0 ? selectedIds : undefined)}
             disabled={lembretesMutation.isPending}
             className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] hover:bg-slate-50 dark:hover:bg-[#131E33] text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition disabled:opacity-50"
           >
             <BellRing className="w-3.5 h-3.5 text-[#0284C7] dark:text-[#38BDF8]" />
-            <span>{lembretesMutation.isPending ? 'Enviando...' : 'Disparar Lembretes'}</span>
+            <span>
+              {lembretesMutation.isPending
+                ? 'Enviando...'
+                : selectedIds.length > 0
+                ? `Disparar Lembretes (${selectedIds.length})`
+                : 'Disparar Lembretes'}
+            </span>
           </button>
 
           <button
@@ -340,14 +371,14 @@ export const PainelAssinaturasPage: React.FC = () => {
                   <th className="py-2.5 px-3 w-8">
                     <input
                       type="checkbox"
-                      aria-label="Selecionar todos elegíveis para contra-assinatura"
+                      aria-label="Selecionar todos os colaboradores listados"
                       checked={
-                        elegiveisLote.length > 0 &&
-                        elegiveisLote.every((item) => selectedIds.includes(item.colaborador_id))
+                        itensFiltrados.length > 0 &&
+                        itensFiltrados.every((item) => selectedIds.includes(item.colaborador_id))
                       }
-                      onChange={toggleSelectAllEligible}
-                      disabled={elegiveisLote.length === 0}
-                      className="rounded border-slate-300 cursor-pointer"
+                      onChange={toggleSelectAll}
+                      disabled={itensFiltrados.length === 0}
+                      className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 accent-[#0284C7] cursor-pointer"
                     />
                   </th>
                   <th className="py-2.5 px-3">Colaborador</th>
@@ -364,19 +395,23 @@ export const PainelAssinaturasPage: React.FC = () => {
                     classes: 'bg-slate-500/15 text-slate-600 border-slate-500/30',
                   };
                   const podeContraAssinar = item.status_assinatura === 'AGUARDANDO_GESTOR';
+                  const isSelected = selectedIds.includes(item.colaborador_id);
 
                   return (
                     <tr
                       key={item.colaborador_id}
-                      className="hover:bg-slate-50/70 dark:hover:bg-[#131E33]/50 transition-colors"
+                      onClick={() => toggleSelect(item.colaborador_id)}
+                      className={`hover:bg-slate-50/70 dark:hover:bg-[#131E33]/50 transition-colors cursor-pointer ${
+                        isSelected ? 'bg-sky-50/50 dark:bg-sky-950/20' : ''
+                      }`}
                     >
-                      <td className="py-3 px-3">
+                      <td className="py-3 px-3" onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
-                          disabled={!podeContraAssinar}
-                          checked={selectedIds.includes(item.colaborador_id)}
+                          aria-label={`Selecionar ${item.nome}`}
+                          checked={isSelected}
                           onChange={() => toggleSelect(item.colaborador_id)}
-                          className="rounded border-slate-300 cursor-pointer disabled:opacity-30"
+                          className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 accent-[#0284C7] cursor-pointer"
                         />
                       </td>
                       <td className="py-3 px-3">
@@ -419,7 +454,7 @@ export const PainelAssinaturasPage: React.FC = () => {
                           <div>Gestor: —</div>
                         )}
                       </td>
-                      <td className="py-3 px-3 text-right space-x-2">
+                      <td className="py-3 px-3 text-right space-x-2" onClick={(e) => e.stopPropagation()}>
                         {podeContraAssinar && (
                           <button
                             type="button"

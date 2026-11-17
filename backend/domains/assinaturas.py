@@ -165,6 +165,10 @@ class ContraAssinarLoteRequest(BaseModel):
     colaborador_ids: List[int] = Field(..., min_length=1, max_length=200)
 
 
+class LembretesAssinaturaRequest(BaseModel):
+    colaborador_ids: Optional[List[int]] = None
+
+
 def contestar_espelho_dominio(
     req: ContestarEspelhoRequest,
     user: dict,
@@ -445,18 +449,28 @@ def enviar_lembretes_assinatura_dominio(
     repo: AssinaturasRepositoryPort,
     email_sender: EmailSenderPort,
     client_ip: str = "127.0.0.1",
+    colaborador_ids: Optional[List[int]] = None,
 ) -> dict:
     painel = painel_assinaturas_dominio(mes_ano=mes_ano, user=user, repo=repo)
-    pendentes = [
-        item
-        for item in painel["itens"]
-        if item["status_assinatura"] in ("AGUARDANDO_COLABORADOR", "CONTESTADO") and item.get("email")
-    ]
+    if colaborador_ids:
+        ids_set = {int(cid) for cid in colaborador_ids}
+        pendentes = [
+            item
+            for item in painel["itens"]
+            if int(item["colaborador_id"]) in ids_set and item["status_assinatura"] != "HOMOLOGADO"
+        ]
+    else:
+        pendentes = [
+            item
+            for item in painel["itens"]
+            if item["status_assinatura"] in ("AGUARDANDO_COLABORADOR", "CONTESTADO", "AGUARDANDO_FECHAMENTO")
+        ]
     enviados = 0
     for item in pendentes:
+        destinatario = item.get("email") or f"colab.{item['colaborador_id']}@kairos.local"
         try:
             email_sender.enviar_notificacao(
-                destinatario=item["email"],
+                destinatario=destinatario,
                 assunto=f"Lembrete de assinatura eletrônica do espelho ({mes_ano})",
                 mensagem=f"Prezado(a) {item['nome']}, seu espelho de ponto referente ao período {mes_ano} está disponível para conferência e assinatura eletrônica.",
                 dados_adicionais={"colaborador_id": item["colaborador_id"], "mes_ano": mes_ano},
@@ -470,7 +484,7 @@ def enviar_lembretes_assinatura_dominio(
         acao="LEMBRETES_ASSINATURA_ENVIADOS",
         tipo_recurso="espelho_mensal",
         recurso_id=mes_ano,
-        detalhes=json.dumps({"notificados": enviados}),
+        detalhes=json.dumps({"notificados": enviados, "colaborador_ids": colaborador_ids}),
         ip_origem=client_ip,
     )
     return {
