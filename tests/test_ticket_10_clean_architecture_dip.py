@@ -170,6 +170,12 @@ class InMemoryRepPRepository:
     def listar_marcacoes(self, colaborador_id: Optional[int], limite: int) -> List[dict]:
         return self.marcacoes[:limite]
 
+    def buscar_marcacao_por_id(self, marcacao_id: int) -> Optional[dict]:
+        for m in self.marcacoes:
+            if m.get("id") == marcacao_id:
+                return dict(m)
+        return None
+
     def listar_marcacoes_dia(self, colaborador_id: int, data_iso: str) -> List[dict]:
         return [
             m for m in self.marcacoes
