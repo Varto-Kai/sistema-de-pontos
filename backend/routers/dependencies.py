@@ -173,3 +173,14 @@ def get_current_totem(
     return autenticar_estacao_totem(token=x_totem_token, repo=repo)
 
 
+from ..core.ports import OrganogramaRepositoryPort, RelatoriosRepositoryPort
+from ..repositories.sql_organograma import SqlOrganogramaRepository
+from ..repositories.sql_relatorios import SqlRelatoriosRepository
+
+def get_organograma_repo() -> OrganogramaRepositoryPort:
+    return SqlOrganogramaRepository()
+
+def get_relatorios_repo() -> RelatoriosRepositoryPort:
+    return SqlRelatoriosRepository()
+
+

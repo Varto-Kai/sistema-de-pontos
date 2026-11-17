@@ -2,11 +2,17 @@
 from typing import Optional
 from fastapi import APIRouter, Depends, Query, Request, Response
 
+from ..core.ports import RelatoriosRepositoryPort
 from ..domains.relatorios_gerenciais import (
     VALID_REPORT_TYPES,
     exportar_relatorio_dominio,
 )
-from .dependencies import extract_client_ip, get_current_user, require_role
+from .dependencies import (
+    extract_client_ip,
+    get_current_user,
+    get_relatorios_repo,
+    require_role,
+)
 
 router = APIRouter(prefix="/api/relatorios", tags=["Relatórios Gerenciais DP"])
 
@@ -34,12 +40,14 @@ def exportar_relatorio(
     competencia: Optional[str] = Query(None, description="Formato YYYY-MM"),
     unidade_id: Optional[int] = Query(None, description="Filtro opcional de unidade"),
     setor_id: Optional[int] = Query(None, description="Filtro opcional de setor"),
-    user: dict = Depends(require_role(["admin", "gestor", "colaborador"])),
+    user: dict = Depends(require_role(["admin", "rh", "gestor", "colaborador"])),
+    repo: RelatoriosRepositoryPort = Depends(get_relatorios_repo),
 ):
     """Exporta relatório gerencial formatado em planilha Excel (XLSX) ou CSV brasileiro."""
     content, media_type, filename = exportar_relatorio_dominio(
         user=user,
         tipo=tipo,
+        repo=repo,
         formato=formato,
         competencia=competencia,
         unidade_id=unidade_id,

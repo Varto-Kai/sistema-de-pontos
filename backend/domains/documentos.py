@@ -164,7 +164,8 @@ def upload_documento_prontuario_dominio(
     )
 
     now_iso = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    status_auditoria = "APROVADO"
+    is_admin_rh = user.get("role") in ("admin", "rh")
+    status_auditoria = "APROVADO" if is_admin_rh else "PENDENTE_RH"
     doc = repo.criar_documento({
         "empresa_id": colab.get("empresa_id", 1),
         "colaborador_id": int(colaborador_id),

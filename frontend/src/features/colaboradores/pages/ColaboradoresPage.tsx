@@ -30,6 +30,9 @@ export interface ColaboradorItem {
   telefone?: string | null;
   cargo: string;
   departamento: string;
+  unidade_id?: number | null;
+  setor_id?: number | null;
+  equipe_id?: number | null;
   escala_tipo: string;
   jornada_diaria_minutos: number;
   horario_entrada: string;
@@ -42,6 +45,34 @@ export interface ColaboradorItem {
   data_desligamento?: string | null;
   tipo_contrato: string;
   salario_base?: number | null;
+}
+
+interface UnidadeItem {
+  id: number;
+  nome: string;
+  codigo: string;
+  cidade: string;
+  estado: string;
+}
+
+interface SetorItem {
+  id: number;
+  unidade_id: number;
+  nome: string;
+  codigo: string;
+}
+
+interface EquipeItem {
+  id: number;
+  setor_id: number;
+  nome: string;
+  codigo: string;
+}
+
+interface OrganogramaEstrutura {
+  unidades: UnidadeItem[];
+  setores: SetorItem[];
+  equipes: EquipeItem[];
 }
 
 const STATUS_BADGES: Record<string, string> = {
@@ -58,6 +89,7 @@ export const ColaboradoresPage: React.FC = () => {
 
   const [busca, setBusca] = useState('');
   const [statusFiltro, setStatusFiltro] = useState('TODOS');
+  const [unidadeFiltro, setUnidadeFiltro] = useState('TODOS');
   const [departamentoFiltro, setDepartamentoFiltro] = useState('TODOS');
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -69,6 +101,12 @@ export const ColaboradoresPage: React.FC = () => {
   const [bioFotoPreview, setBioFotoPreview] = useState<string | null>(null);
   const [bioLgpdConsent, setBioLgpdConsent] = useState(false);
 
+  // Consulta do organograma corporativo (ADR-008 / FEAT-10)
+  const { data: organograma } = useQuery<OrganogramaEstrutura>({
+    queryKey: ['organograma-estrutura'],
+    queryFn: () => apiClient<OrganogramaEstrutura>('/api/organograma/estrutura'),
+  });
+
   // Create form state
   const [form, setForm] = useState({
     nome: '',
@@ -77,6 +115,9 @@ export const ColaboradoresPage: React.FC = () => {
     telefone: '',
     cargo: 'Analista',
     departamento: 'Operações',
+    unidade_id: '',
+    setor_id: '',
+    equipe_id: '',
     gestor_id: '',
     tipo_contrato: 'CLT',
     escala_tipo: '5x2',
@@ -93,6 +134,9 @@ export const ColaboradoresPage: React.FC = () => {
     telefone: '',
     cargo: '',
     departamento: '',
+    unidade_id: '',
+    setor_id: '',
+    equipe_id: '',
     escala_tipo: '5x2',
     tipo_contrato: 'CLT',
     salario_base: '',
@@ -131,6 +175,11 @@ export const ColaboradoresPage: React.FC = () => {
     };
   }, [colaboradores]);
 
+  const colaboradoresFiltrados = useMemo(() => {
+    if (unidadeFiltro === 'TODOS') return colaboradores;
+    return colaboradores.filter((c) => c.unidade_id != null && String(c.unidade_id) === unidadeFiltro);
+  }, [colaboradores, unidadeFiltro]);
+
   const createMutation = useMutation({
     mutationFn: () =>
       apiClient('/api/colaboradores', {
@@ -142,6 +191,9 @@ export const ColaboradoresPage: React.FC = () => {
           telefone: form.telefone || null,
           cargo: form.cargo,
           departamento: form.departamento,
+          unidade_id: form.unidade_id ? Number(form.unidade_id) : null,
+          setor_id: form.setor_id ? Number(form.setor_id) : null,
+          equipe_id: form.equipe_id ? Number(form.equipe_id) : null,
           gestor_id: form.gestor_id ? Number(form.gestor_id) : null,
           tipo_contrato: form.tipo_contrato,
           escala_tipo: form.escala_tipo,
@@ -164,6 +216,9 @@ export const ColaboradoresPage: React.FC = () => {
         telefone: '',
         cargo: 'Analista',
         departamento: 'Operações',
+        unidade_id: '',
+        setor_id: '',
+        equipe_id: '',
         gestor_id: '',
         tipo_contrato: 'CLT',
         escala_tipo: '5x2',
@@ -188,6 +243,9 @@ export const ColaboradoresPage: React.FC = () => {
           telefone: editForm.telefone || null,
           cargo: editForm.cargo,
           departamento: editForm.departamento,
+          unidade_id: editForm.unidade_id ? Number(editForm.unidade_id) : null,
+          setor_id: editForm.setor_id ? Number(editForm.setor_id) : null,
+          equipe_id: editForm.equipe_id ? Number(editForm.equipe_id) : null,
           escala_tipo: editForm.escala_tipo,
           tipo_contrato: editForm.tipo_contrato,
           salario_base: editForm.salario_base ? Number(editForm.salario_base) : null,
@@ -282,6 +340,9 @@ export const ColaboradoresPage: React.FC = () => {
       telefone: c.telefone || '',
       cargo: c.cargo,
       departamento: c.departamento,
+      unidade_id: c.unidade_id != null ? String(c.unidade_id) : '',
+      setor_id: c.setor_id != null ? String(c.setor_id) : '',
+      equipe_id: c.equipe_id != null ? String(c.equipe_id) : '',
       escala_tipo: c.escala_tipo || '5x2',
       tipo_contrato: c.tipo_contrato || 'CLT',
       salario_base: c.salario_base != null ? String(c.salario_base) : '',
@@ -364,7 +425,7 @@ export const ColaboradoresPage: React.FC = () => {
 
       {/* Filtros */}
       <Card className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -386,6 +447,19 @@ export const ColaboradoresPage: React.FC = () => {
             <option value="FERIAS">Em Férias</option>
             <option value="AFASTADO">Afastados</option>
             <option value="DESLIGADO">Desligados</option>
+          </select>
+
+          <select
+            value={unidadeFiltro}
+            onChange={(e) => setUnidadeFiltro(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] text-xs"
+          >
+            <option value="TODOS">Todas as Unidades (Organograma)</option>
+            {(organograma?.unidades || []).map((u) => (
+              <option key={u.id} value={String(u.id)}>
+                {u.nome} ({u.cidade}/{u.estado})
+              </option>
+            ))}
           </select>
 
           <select
@@ -425,14 +499,14 @@ export const ColaboradoresPage: React.FC = () => {
                     Carregando quadro funcional...
                   </td>
                 </tr>
-              ) : colaboradores.length === 0 ? (
+              ) : colaboradoresFiltrados.length === 0 ? (
                 <tr>
                   <td colSpan={isAdmin ? 7 : 5} className="py-10 text-center text-slate-400">
                     Nenhum colaborador encontrado para os filtros aplicados.
                   </td>
                 </tr>
               ) : (
-                colaboradores.map((c) => (
+                colaboradoresFiltrados.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50/70 dark:hover:bg-[#131E33]/50 transition">
                     <td className="py-3.5 px-4">
                       <div className="font-bold text-slate-900 dark:text-white">{c.nome}</div>
@@ -600,6 +674,70 @@ export const ColaboradoresPage: React.FC = () => {
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
                 />
               </div>
+
+              <div className="sm:col-span-2 pt-2 border-t border-slate-200 dark:border-[#1E2D44]">
+                <span className="text-[11px] font-mono uppercase text-slate-400 font-bold">
+                  Hierarquia Organizacional Multi-Nível (Organograma)
+                </span>
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Unidade / Filial</label>
+                <select
+                  value={form.unidade_id}
+                  onChange={(e) => setForm({ ...form, unidade_id: e.target.value, setor_id: '', equipe_id: '' })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                >
+                  <option value="">Selecione a Unidade (Opcional)</option>
+                  {(organograma?.unidades || []).map((u) => (
+                    <option key={u.id} value={String(u.id)}>
+                      {u.nome} ({u.cidade}/{u.estado})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Setor</label>
+                <select
+                  value={form.setor_id}
+                  onChange={(e) => {
+                    const sid = e.target.value;
+                    const st = (organograma?.setores || []).find((s) => String(s.id) === sid);
+                    setForm({
+                      ...form,
+                      setor_id: sid,
+                      equipe_id: '',
+                      departamento: st ? st.nome : form.departamento,
+                    });
+                  }}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                >
+                  <option value="">Selecione o Setor (Opcional)</option>
+                  {(organograma?.setores || [])
+                    .filter((s) => !form.unidade_id || String(s.unidade_id) === form.unidade_id)
+                    .map((s) => (
+                      <option key={s.id} value={String(s.id)}>
+                        {s.nome} ({s.codigo})
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-semibold mb-1">Equipe Operacional</label>
+                <select
+                  value={form.equipe_id}
+                  onChange={(e) => setForm({ ...form, equipe_id: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                >
+                  <option value="">Selecione a Equipe (Opcional)</option>
+                  {(organograma?.equipes || [])
+                    .filter((eq) => !form.setor_id || String(eq.setor_id) === form.setor_id)
+                    .map((eq) => (
+                      <option key={eq.id} value={String(eq.id)}>
+                        {eq.nome} ({eq.codigo})
+                      </option>
+                    ))}
+                </select>
+              </div>
               <div>
                 <label className="block font-semibold mb-1">Tipo de Contrato</label>
                 <select
@@ -744,6 +882,70 @@ export const ColaboradoresPage: React.FC = () => {
                   onChange={(e) => setEditForm({ ...editForm, departamento: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
                 />
+              </div>
+
+              <div className="sm:col-span-2 pt-2 border-t border-slate-200 dark:border-[#1E2D44]">
+                <span className="text-[11px] font-mono uppercase text-slate-400 font-bold">
+                  Hierarquia Organizacional Multi-Nível (Organograma)
+                </span>
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Unidade / Filial</label>
+                <select
+                  value={editForm.unidade_id}
+                  onChange={(e) => setEditForm({ ...editForm, unidade_id: e.target.value, setor_id: '', equipe_id: '' })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                >
+                  <option value="">Selecione a Unidade (Opcional)</option>
+                  {(organograma?.unidades || []).map((u) => (
+                    <option key={u.id} value={String(u.id)}>
+                      {u.nome} ({u.cidade}/{u.estado})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Setor</label>
+                <select
+                  value={editForm.setor_id}
+                  onChange={(e) => {
+                    const sid = e.target.value;
+                    const st = (organograma?.setores || []).find((s) => String(s.id) === sid);
+                    setEditForm({
+                      ...editForm,
+                      setor_id: sid,
+                      equipe_id: '',
+                      departamento: st ? st.nome : editForm.departamento,
+                    });
+                  }}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                >
+                  <option value="">Selecione o Setor (Opcional)</option>
+                  {(organograma?.setores || [])
+                    .filter((s) => !editForm.unidade_id || String(s.unidade_id) === editForm.unidade_id)
+                    .map((s) => (
+                      <option key={s.id} value={String(s.id)}>
+                        {s.nome} ({s.codigo})
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-semibold mb-1">Equipe Operacional</label>
+                <select
+                  value={editForm.equipe_id}
+                  onChange={(e) => setEditForm({ ...editForm, equipe_id: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                >
+                  <option value="">Selecione a Equipe (Opcional)</option>
+                  {(organograma?.equipes || [])
+                    .filter((eq) => !editForm.setor_id || String(eq.setor_id) === editForm.setor_id)
+                    .map((eq) => (
+                      <option key={eq.id} value={String(eq.id)}>
+                        {eq.nome} ({eq.codigo})
+                      </option>
+                    ))}
+                </select>
               </div>
               <div>
                 <label className="block font-semibold mb-1">E-mail</label>

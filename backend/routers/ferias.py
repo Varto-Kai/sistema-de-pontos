@@ -96,14 +96,3 @@ def decidir_solicitacao_ferias(
         client_ip=extract_client_ip(request),
     )
 
-
-@router.post("/notificacoes/executar-regua")
-def disparar_regua_ferias(
-    user: dict = Depends(require_role(["admin", "rh"])),
-    repo: FeriasRepositoryPort = Depends(get_ferias_repo),
-    email_sender: EmailSenderPort = Depends(get_email_sender),
-):
-    return executar_regua_notificacoes_ferias_dominio(
-        email_sender=email_sender,
-        repo=repo,
-    )

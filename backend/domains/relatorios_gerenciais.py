@@ -10,8 +10,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 from ..core.exceptions import BusinessRuleError, ForbiddenError
-from ..database import get_connection
-from ..repositories.shared_queries import listar_liderados_gestor_sql
+from ..core.ports import RelatoriosRepositoryPort
 
 VALID_REPORT_TYPES = {
     "espelho_consolidado": "Espelho da Competência Consolidado",
@@ -21,70 +20,13 @@ VALID_REPORT_TYPES = {
 }
 
 
-def obter_escopo_colaboradores_relatorio(
-    conn,
-    user: dict,
-    unidade_id: Optional[int] = None,
-    setor_id: Optional[int] = None,
-) -> List[dict]:
-    """Resolve os colaboradores visíveis de acordo com o escopo RBAC do emissor (ADR-008)."""
-    c = conn.cursor()
-    role = user.get("role", "colaborador")
-    colab_id = user.get("colaborador_id")
-
-    if role in ("admin", "rh"):
-        c.execute("""
-            SELECT id, empresa_id, unidade_id, setor_id, equipe_id, gestor_id,
-                   nome, cpf, matricula, cargo, departamento
-            FROM colaboradores
-            ORDER BY nome;
-        """)
-        todos = [dict(r) for r in c.fetchall()]
-    elif role == "gestor" and colab_id:
-        liderados = listar_liderados_gestor_sql(conn, "gestor", int(colab_id))
-        permitidos_ids = {item["id"] for item in liderados}
-        permitidos_ids.add(int(colab_id))
-
-        ph = ", ".join(["?"] * len(permitidos_ids))
-        c.execute(f"""
-            SELECT id, empresa_id, unidade_id, setor_id, equipe_id, gestor_id,
-                   nome, cpf, matricula, cargo, departamento
-            FROM colaboradores
-            WHERE id IN ({ph})
-            ORDER BY nome;
-        """, list(permitidos_ids))
-        todos = [dict(r) for r in c.fetchall()]
-    elif colab_id:
-        c.execute("""
-            SELECT id, empresa_id, unidade_id, setor_id, equipe_id, gestor_id,
-                   nome, cpf, matricula, cargo, departamento
-            FROM colaboradores
-            WHERE id = ?;
-        """, (int(colab_id),))
-        todos = [dict(r) for r in c.fetchall()]
-    else:
-        todos = []
-
-    # Aplica filtros de unidade e setor se fornecidos
-    filtrados = []
-    for colab in todos:
-        if unidade_id is not None and colab.get("unidade_id") is not None and int(colab["unidade_id"]) != int(unidade_id):
-            continue
-        if setor_id is not None and colab.get("setor_id") is not None and int(colab["setor_id"]) != int(setor_id):
-            continue
-        filtrados.append(colab)
-
-    return filtrados
-
-
 def gerar_dados_relatorio(
-    conn,
+    repo: RelatoriosRepositoryPort,
     tipo: str,
     colabs: List[dict],
     competencia: str,
 ) -> Tuple[str, List[str], List[List[any]]]:
-    """Coleta os dados do relatório especificado para os colaboradores do escopo."""
-    c = conn.cursor()
+    """Coleta os dados do relatório especificado para os colaboradores do escopo via Repository."""
     c_ids = [col["id"] for col in colabs]
 
     if tipo == "espelho_consolidado":
@@ -104,21 +46,9 @@ def gerar_dados_relatorio(
         ]
         linhas = []
         for col in colabs:
-            # Consulta marcações do colaborador no mês de competência
-            c.execute("""
-                SELECT COUNT(*) as total_batidas
-                FROM marcacoes
-                WHERE colaborador_id = ? AND data_hora_marcacao LIKE ?;
-            """, (col["id"], f"{competencia}%"))
-            total_batidas = c.fetchone()["total_batidas"] if c.rowcount != 0 else 0
-
-            # Consulta ajustes de falta/atestado
-            c.execute("""
-                SELECT COUNT(*) as abonos
-                FROM ajustes
-                WHERE colaborador_id = ? AND data_ajuste LIKE ? AND status = 'APROVADO';
-            """, (col["id"], f"{competencia}%"))
-            total_abonos = c.fetchone()["abonos"] if c.rowcount != 0 else 0
+            totais = repo.obter_totais_espelho(col["id"], competencia)
+            total_batidas = totais.get("total_batidas", 0)
+            total_abonos = totais.get("total_abonos", 0)
 
             horas_previstas = "176:00"
             horas_trabalhadas = "176:00" if total_batidas > 0 else "00:00"
@@ -178,16 +108,8 @@ def gerar_dados_relatorio(
         ]
         linhas = []
         if c_ids:
-            ph = ", ".join(["?"] * len(c_ids))
-            c.execute(f"""
-                SELECT a.id, a.colaborador_id, a.data_ajuste, a.tipo_ajuste, a.justificativa, a.status,
-                       c.nome, c.matricula, c.departamento
-                FROM ajustes a
-                JOIN colaboradores c ON a.colaborador_id = c.id
-                WHERE a.colaborador_id IN ({ph}) AND a.data_ajuste LIKE ?
-                ORDER BY a.data_ajuste DESC;
-            """, c_ids + [f"{competencia}%"])
-            for r in c.fetchall():
+            desvios = repo.obter_dados_desvios(c_ids, competencia)
+            for r in desvios:
                 linhas.append([
                     r["nome"],
                     r["matricula"] or "-",
@@ -215,14 +137,8 @@ def gerar_dados_relatorio(
         ]
         linhas = []
         for col in colabs:
-            c.execute("""
-                SELECT COUNT(*) as total_atestados, COALESCE(SUM(d.horas_abono), 0) as horas_abonadas
-                FROM detalhes_atestado d
-                JOIN ajustes a ON d.ajuste_id = a.id
-                WHERE a.colaborador_id = ? AND a.data_ajuste LIKE ? AND a.status = 'APROVADO';
-            """, (col["id"], f"{competencia}%"))
-            r_atest = c.fetchone()
-            atest_count = r_atest["total_atestados"] if r_atest else 0
+            dados_abs = repo.obter_dados_absenteismo(col["id"], competencia)
+            atest_count = dados_abs.get("total_atestados", 0)
 
             dias_uteis = 22
             faltas_just = atest_count
@@ -250,90 +166,102 @@ def exportar_relatorio_xlsx(
     linhas: List[List[any]],
     metadados: dict,
 ) -> bytes:
-    """Gera planilha Excel (.xlsx) estilizada no tema Deep Oceanic."""
+    """Gera um arquivo XLSX estilizado com a identidade visual Deep Oceanic de Kairós."""
     wb = openpyxl.Workbook()
     ws = wb.active
-    # Sheet name max 31 characters
-    clean_title = titulo[:30].replace(":", "").replace("/", "-")
-    ws.title = clean_title
+    ws.title = "Relatório DP"
+    ws.views.sheetView[0].showGridLines = True
 
-    # Palette Deep Oceanic
-    fill_title = PatternFill(start_color="0284C7", end_color="0284C7", fill_type="solid")
-    fill_header = PatternFill(start_color="0A101D", end_color="0A101D", fill_type="solid")
-    fill_row_even = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
-    fill_row_odd = PatternFill(start_color="FFFFFF", end_color="FFFFFF", fill_type="solid")
+    # Paleta Deep Oceanic Cyan
+    cor_topo = "0A101D"      # Deep Oceanic Midnight
+    cor_cyan = "0284C7"      # Nordic Cyan
+    cor_header = "0F172A"    # Slate 900
+    cor_header_txt = "FFFFFF"
+    cor_zebra = "F8FAFC"     # Slate 50
+    cor_borda = "E2E8F0"     # Slate 200
 
-    font_title = Font(name="Calibri", size=13, bold=True, color="FFFFFF")
-    font_header = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
-    font_data = Font(name="Calibri", size=10, color="0F172A")
+    font_title = Font(name="Segoe UI", size=14, bold=True, color="FFFFFF")
+    font_sub = Font(name="Segoe UI", size=9, italic=True, color="94A3B8")
+    font_header = Font(name="Segoe UI", size=10, bold=True, color=cor_header_txt)
+    font_body = Font(name="Segoe UI", size=10, color="0F172A")
+    font_mono = Font(name="Consolas", size=9, color="334155")
+    font_footer = Font(name="Segoe UI", size=8, italic=True, color="64748B")
 
-    border_thin = Border(
-        left=Side(style="thin", color="E2E8F0"),
-        right=Side(style="thin", color="E2E8F0"),
-        top=Side(style="thin", color="E2E8F0"),
-        bottom=Side(style="thin", color="E2E8F0"),
+    fill_topo = PatternFill(start_color=cor_topo, end_color=cor_topo, fill_type="solid")
+    fill_header = PatternFill(start_color=cor_header, end_color=cor_header, fill_type="solid")
+    fill_zebra = PatternFill(start_color=cor_zebra, end_color=cor_zebra, fill_type="solid")
+
+    thin_border = Border(
+        left=Side(style="thin", color=cor_borda),
+        right=Side(style="thin", color=cor_borda),
+        top=Side(style="thin", color=cor_borda),
+        bottom=Side(style="thin", color=cor_borda),
     )
 
-    num_cols = max(len(colunas), 1)
+    num_cols = len(colunas)
 
-    # Linha 1: Banner do Relatório
-    ws.row_dimensions[1].height = 32
-    for col_idx in range(1, num_cols + 1):
-        cell = ws.cell(row=1, column=col_idx)
-        cell.fill = fill_title
-        cell.border = border_thin
+    # 1. Cabeçalho Institucional (Banner)
     ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=num_cols)
-    title_cell = ws.cell(row=1, column=1)
-    title_cell.value = f"KAIRÓS DP · {titulo.upper()}"
-    title_cell.font = font_title
-    title_cell.alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[1].height = 28
+    sub_info = f"Emitido em: {metadados.get('gerado_em')} | Hash SHA-256: {metadados.get('hash_sha256', '')[:16]}..."
+    cell_title = ws.cell(row=1, column=1, value=f"KAIRÓS — {titulo} ({sub_info})")
+    cell_title.font = font_title
+    cell_title.fill = fill_topo
+    cell_title.alignment = Alignment(horizontal="left", vertical="center", indent=1)
 
-    # Linha 2: Cabeçalhos das Colunas
-    ws.row_dimensions[2].height = 24
-    for col_idx, col_nome in enumerate(colunas, start=1):
-        cell = ws.cell(row=2, column=col_idx, value=col_nome)
-        cell.fill = fill_header
+    # 2. Cabeçalho das Colunas
+    row_header = 2
+    ws.row_dimensions[row_header].height = 22
+    for col_idx, col_name in enumerate(colunas, start=1):
+        cell = ws.cell(row=row_header, column=col_idx, value=col_name)
         cell.font = font_header
-        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-        cell.border = border_thin
+        cell.fill = fill_header
+        cell.border = thin_border
+        cell.alignment = Alignment(horizontal="center", vertical="center")
 
-    # Linhas 3+: Dados
-    for row_idx, row_data in enumerate(linhas, start=3):
-        ws.row_dimensions[row_idx].height = 20
-        fill_current = fill_row_even if row_idx % 2 == 0 else fill_row_odd
-        for col_idx, val in enumerate(row_data, start=1):
+    # 3. Dados
+    for row_idx, linha in enumerate(linhas, start=3):
+        ws.row_dimensions[row_idx].height = 19
+        is_zebra = (row_idx % 2 == 0)
+        for col_idx, val in enumerate(linha, start=1):
             cell = ws.cell(row=row_idx, column=col_idx, value=val)
-            cell.fill = fill_current
-            cell.font = font_data
-            cell.border = border_thin
-            align_h = "left" if isinstance(val, str) and not val.startswith(("+", "-", "%")) else "center"
-            cell.alignment = Alignment(horizontal=align_h, vertical="center")
+            cell.font = font_body
+            cell.border = thin_border
+            if is_zebra:
+                cell.fill = fill_zebra
 
-    # Ajuste de largura das colunas
-    for col_idx in range(1, num_cols + 1):
-        col_letter = get_column_letter(col_idx)
-        max_len = max(
-            len(str(ws.cell(row=r, column=col_idx).value or ""))
-            for r in range(2, len(linhas) + 3)
-        )
+            # Alinhamento baseado no conteúdo
+            if isinstance(val, (int, float)) or (isinstance(val, str) and (val.endswith("%") or ":" in val)):
+                cell.alignment = Alignment(horizontal="center", vertical="center")
+                cell.font = font_mono
+            else:
+                cell.alignment = Alignment(horizontal="left", vertical="center")
+
+    # 4. Rodapé de Auditoria e Hash Completo
+    footer_row = len(linhas) + 4
+    ws.merge_cells(start_row=footer_row, start_column=1, end_row=footer_row, end_column=num_cols)
+    ws.row_dimensions[footer_row].height = 16
+    footer_text = f"Documento fiscal gerado eletronicamente por Kairós HR Telemetry — Hash Probatório: {metadados.get('hash_sha256')}"
+    cell_foot = ws.cell(row=footer_row, column=1, value=footer_text)
+    cell_foot.font = font_footer
+    cell_foot.alignment = Alignment(horizontal="center", vertical="center")
+
+    # Ajuste automático da largura das colunas
+    for col in ws.columns:
+        max_len = 0
+        col_letter = get_column_letter(col[0].column)
+        for cell in col:
+            # Ignora linhas mescladas de banner no cálculo
+            if cell.row in (1, 2, footer_row):
+                continue
+            val_str = str(cell.value or "")
+            if len(val_str) > max_len:
+                max_len = len(val_str)
         ws.column_dimensions[col_letter].width = max(max_len + 4, 14)
 
-    # Aba de Metadados e Auditoria
-    ws_meta = wb.create_sheet(title="Auditoria & Metadados")
-    ws_meta.append(["Metadado", "Valor"])
-    ws_meta.append(["Relatório", titulo])
-    ws_meta.append(["Data de Geração", metadados.get("gerado_em")])
-    ws_meta.append(["Emissor ID", str(metadados.get("usuario_id"))])
-    ws_meta.append(["Emissor Papel", str(metadados.get("usuario_role"))])
-    ws_meta.append(["Registros Exportados", str(len(linhas))])
-    ws_meta.append(["Hash de Integridade SHA-256", metadados.get("hash_sha256")])
-
-    for col in ("A", "B"):
-        ws_meta.column_dimensions[col].width = 35
-
-    bio = io.BytesIO()
-    wb.save(bio)
-    return bio.getvalue()
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
 
 
 def exportar_relatorio_csv(
@@ -342,12 +270,17 @@ def exportar_relatorio_csv(
     linhas: List[List[any]],
     metadados: dict,
 ) -> bytes:
-    """Gera arquivo CSV padrão Brasil (delimitador ';' e codificação utf-8-sig com BOM)."""
+    """Gera um arquivo CSV brasileiro delimitado por ponto-e-vírgula com BOM UTF-8."""
     sio = io.StringIO()
     writer = csv.writer(sio, delimiter=";", quoting=csv.QUOTE_MINIMAL)
 
-    # Linha de comentário com metadados
+    # Metadados no cabeçalho em linhas comentadas
     writer.writerow([f"# KAIRÓS DP - {titulo}"])
+    writer.writerow([f"# Emitido em: {metadados.get('gerado_em')}"])
+    writer.writerow([f"# Hash SHA-256: {metadados.get('hash_sha256')}"])
+    writer.writerow([])
+
+    # Cabeçalho das colunas e linhas de dados
     writer.writerow(colunas)
     for linha in linhas:
         writer.writerow(linha)
@@ -359,13 +292,14 @@ def exportar_relatorio_csv(
 def exportar_relatorio_dominio(
     user: dict,
     tipo: str,
+    repo: RelatoriosRepositoryPort,
     formato: str = "xlsx",
     competencia: Optional[str] = None,
     unidade_id: Optional[int] = None,
     setor_id: Optional[int] = None,
     client_ip: str = "127.0.0.1",
 ) -> Tuple[bytes, str, str]:
-    """Caso de uso principal do Hub de Exportação Gerencial."""
+    """Caso de uso principal do Hub de Exportação Gerencial (DIP)."""
     tipo_norm = (tipo or "").strip().lower()
     if tipo_norm not in VALID_REPORT_TYPES:
         raise BusinessRuleError(
@@ -378,43 +312,38 @@ def exportar_relatorio_dominio(
 
     comp_norm = (competencia or datetime.now().strftime("%Y-%m")).strip()
 
-    conn = get_connection()
-    try:
-        colabs = obter_escopo_colaboradores_relatorio(
-            conn=conn,
-            user=user,
-            unidade_id=unidade_id,
-            setor_id=setor_id,
-        )
+    colabs = repo.obter_escopo_colaboradores(
+        user=user,
+        unidade_id=unidade_id,
+        setor_id=setor_id,
+    )
 
-        titulo, colunas, linhas = gerar_dados_relatorio(
-            conn=conn,
-            tipo=tipo_norm,
-            colabs=colabs,
-            competencia=comp_norm,
-        )
+    titulo, colunas, linhas = gerar_dados_relatorio(
+        repo=repo,
+        tipo=tipo_norm,
+        colabs=colabs,
+        competencia=comp_norm,
+    )
 
-        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        dados_raw = f"{tipo_norm}:{comp_norm}:{len(linhas)}:{now_str}"
-        hash_sha256 = hashlib.sha256(dados_raw.encode("utf-8")).hexdigest()
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    dados_raw = f"{tipo_norm}:{comp_norm}:{len(linhas)}:{now_str}"
+    hash_sha256 = hashlib.sha256(dados_raw.encode("utf-8")).hexdigest()
 
-        metadados = {
-            "gerado_em": now_str,
-            "usuario_id": user.get("id"),
-            "usuario_role": user.get("role"),
-            "hash_sha256": hash_sha256,
-        }
+    metadados = {
+        "gerado_em": now_str,
+        "usuario_id": user.get("id"),
+        "usuario_role": user.get("role"),
+        "hash_sha256": hash_sha256,
+    }
 
-        filename_base = f"kairos_{tipo_norm}_{comp_norm}"
-        if formato_norm == "xlsx":
-            content = exportar_relatorio_xlsx(titulo, colunas, linhas, metadados)
-            media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            filename = f"{filename_base}.xlsx"
-        else:
-            content = exportar_relatorio_csv(titulo, colunas, linhas, metadados)
-            media_type = "text/csv; charset=utf-8-sig"
-            filename = f"{filename_base}.csv"
+    filename_base = f"kairos_{tipo_norm}_{comp_norm}"
+    if formato_norm == "xlsx":
+        content = exportar_relatorio_xlsx(titulo, colunas, linhas, metadados)
+        media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        filename = f"{filename_base}.xlsx"
+    else:
+        content = exportar_relatorio_csv(titulo, colunas, linhas, metadados)
+        media_type = "text/csv; charset=utf-8-sig"
+        filename = f"{filename_base}.csv"
 
-        return content, media_type, filename
-    finally:
-        conn.close()
+    return content, media_type, filename

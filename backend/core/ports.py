@@ -554,4 +554,21 @@ class TotensRepositoryPort(Protocol):
     ) -> None: ...
 
 
+@runtime_checkable
+class OrganogramaRepositoryPort(Protocol):
+    """Porta de Saída (DIP) para Gestão de Unidades, Setores e Equipes do Organograma (ADR-008)."""
+    def obter_estrutura_completa(self) -> dict: ...
+
+
+@runtime_checkable
+class RelatoriosRepositoryPort(Protocol):
+    """Porta de Saída (DIP) para Extração de Relatórios Gerenciais do DP (ADR-003 / FEAT-11)."""
+    def obter_escopo_colaboradores(
+        self, user: dict, unidade_id: Optional[int] = None, setor_id: Optional[int] = None
+    ) -> List[dict]: ...
+    def obter_totais_espelho(self, colaborador_id: int, competencia: str) -> dict: ...
+    def obter_dados_desvios(self, colaboradores_ids: List[int], competencia: str) -> List[dict]: ...
+    def obter_dados_absenteismo(self, colaborador_id: int, competencia: str) -> dict: ...
+
+
 
