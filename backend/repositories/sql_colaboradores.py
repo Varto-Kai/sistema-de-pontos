@@ -425,6 +425,24 @@ class SqlColaboradoresRepository:
             if should_close:
                 conn.close()
 
+    def listar_biometrias_ativas(self) -> List[dict]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute(
+                """
+                SELECT b.id, b.colaborador_id, b.embedding_vetor, c.nome, c.cpf, c.matricula, c.status_contratual, c.empresa_id
+                FROM colaboradores_biometria_facial b
+                INNER JOIN colaboradores c ON c.id = b.colaborador_id
+                WHERE LOWER(c.status_contratual) = 'ativo'
+                """
+            )
+            rows = c.fetchall()
+            return [dict(r) for r in rows]
+        finally:
+            if should_close:
+                conn.close()
+
     def atualizar_pin_ponto(self, colaborador_id: int, pin_hash: str) -> None:
         conn, should_close = self._acquire_conn()
         try:

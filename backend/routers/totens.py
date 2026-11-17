@@ -4,14 +4,21 @@ backend/routers/totens.py: Controlador REST para Gestão e Operações da Frota 
 from typing import Optional, List
 from fastapi import APIRouter, Depends, Request, status
 
-from ..core.ports import TotensRepositoryPort, RepPRepositoryPort, ColaboradoresRepositoryPort
+from ..core.ports import (
+    TotensRepositoryPort,
+    RepPRepositoryPort,
+    ColaboradoresRepositoryPort,
+    BiometriaFacialPort,
+)
 from ..domains.totens import (
     ParearTotemRequest,
     HeartbeatTotemRequest,
     TotemFallbackPinRequest,
+    TotemReconhecerRegistrarRequest,
     parear_novo_totem_dominio,
     processar_heartbeat_totem_dominio,
     processar_fallback_pin_totem_dominio,
+    processar_reconhecimento_e_registro_totem_dominio,
     listar_frota_totens_dominio,
     revogar_totem_dominio,
 )
@@ -21,6 +28,7 @@ from .dependencies import (
     get_current_totem,
     get_rep_p_repo,
     get_colaboradores_repo,
+    get_biometria_port,
     extract_client_ip,
 )
 
@@ -69,6 +77,23 @@ def fallback_pin_totem(
         totem=totem,
         rep_p_repo=rep_p_repo,
         colab_repo=colab_repo,
+    )
+
+
+@router.post("/api/totem/reconhecer-e-registrar")
+def reconhecer_e_registrar_totem(
+    req: TotemReconhecerRegistrarRequest,
+    totem: dict = Depends(get_current_totem),
+    rep_p_repo: RepPRepositoryPort = Depends(get_rep_p_repo),
+    colab_repo: ColaboradoresRepositoryPort = Depends(get_colaboradores_repo),
+    biometria_port: BiometriaFacialPort = Depends(get_biometria_port),
+):
+    return processar_reconhecimento_e_registro_totem_dominio(
+        req=req,
+        totem=totem,
+        rep_p_repo=rep_p_repo,
+        colab_repo=colab_repo,
+        biometria_port=biometria_port,
     )
 
 

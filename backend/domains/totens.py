@@ -16,7 +16,12 @@ from ..core.exceptions import (
     ForbiddenError,
     ResourceNotFoundError,
 )
-from ..core.ports import TotensRepositoryPort, RepPRepositoryPort, ColaboradoresRepositoryPort
+from ..core.ports import (
+    TotensRepositoryPort,
+    RepPRepositoryPort,
+    ColaboradoresRepositoryPort,
+    BiometriaFacialPort,
+)
 from ..security import SecurityEngine
 from .rep_p import RegistroPontoRequest, _gravar_ponto_core
 
@@ -255,6 +260,101 @@ def processar_fallback_pin_totem_dominio(
         "nsr": comprovante["nsr"],
         "data_hora_marcacao": comprovante["data_hora_marcacao"],
         "hash_sha256": comprovante["hash_sha256"],
+        "alerta_auditoria": res_core.get("alerta_auditoria"),
+        "comprovante": comprovante
+    }
+
+
+class TotemReconhecerRegistrarRequest(BaseModel):
+    foto_base64: str = Field(..., min_length=10, description="Frame capturado pelo totem em base64")
+    liveness_confirmado: Optional[bool] = True
+    idempotency_key: Optional[str] = None
+    data_hora_marcacao: Optional[str] = None
+
+
+def processar_reconhecimento_e_registro_totem_dominio(
+    req: TotemReconhecerRegistrarRequest,
+    totem: dict,
+    rep_p_repo: RepPRepositoryPort,
+    colab_repo: ColaboradoresRepositoryPort,
+    biometria_port: BiometriaFacialPort,
+) -> dict:
+    # 1. Prova de vida (Liveness passivo)
+    liveness_ok, score_liveness, motivo = biometria_port.validar_liveness(req.foto_base64)
+    if not liveness_ok or score_liveness < 0.5:
+        raise BusinessRuleError(f"Falha na prova de vida (liveness): {motivo}. Por favor, posicione-se em frente à câmera ou utilize seu PIN de ponto.")
+
+    # 2. Extração do embedding do frame enviado
+    vetor_captura = biometria_port.extrair_embedding(req.foto_base64)
+
+    # 3. Listagem de biometrias ativas da organização
+    biometrias = colab_repo.listar_biometrias_ativas()
+    if not biometrias:
+        raise BusinessRuleError("Nenhuma biometria cadastrada no sistema. Utilize o PIN de ponto.")
+
+    melhor_match = None
+    maior_score = 0.0
+
+    for bio in biometrias:
+        try:
+            vetor_cadastrado = json.loads(bio["embedding_vetor"])
+            score = biometria_port.calcular_similaridade(vetor_captura, vetor_cadastrado)
+            if score > maior_score:
+                maior_score = score
+                melhor_match = bio
+        except Exception:
+            continue
+
+    # Threshold de 85% para match facial
+    if not melhor_match or maior_score < 0.85:
+        raise BusinessRuleError(f"Face não reconhecida com confiança suficiente (score: {round(maior_score * 100, 1)}% < 85%). Por favor, tente novamente ou utilize o PIN de ponto.")
+
+    # 4. Obter empresa/filial do totem
+    empresa = rep_p_repo.buscar_empresa_por_id(totem.get("empresa_id"))
+    if not empresa:
+        empresa = colab_repo.obter_empresa_padrao()
+
+    colab = colab_repo.buscar_colaborador_detalhe(melhor_match["colaborador_id"])
+    if not colab:
+        raise ResourceNotFoundError("Colaborador associado à face não encontrado.")
+
+    # 5. Registro do Ponto sob coletor 05 (Totem Compartilhado)
+    ponto_req = RegistroPontoRequest(
+        colaborador_id=colab["id"],
+        senha="TOTEM_BIOMETRIA_TOUCHLESS",
+        tipo_coletor="05",
+        indicador_conexao="0",
+        latitude=empresa.get("lat_sede"),
+        longitude=empresa.get("lng_sede"),
+        precisao_gps=5.0,
+        foto_base64=req.foto_base64,
+        idempotency_key=req.idempotency_key,
+        data_hora_marcacao=req.data_hora_marcacao,
+        device_id=totem.get("identificador_dispositivo")
+    )
+
+    res_core = _gravar_ponto_core(
+        repo=rep_p_repo,
+        colab=colab,
+        empresa=empresa,
+        req=ponto_req,
+        alerta_extra=None
+    )
+
+    comprovante = res_core["comprovante"]
+    nome_completo = colab.get("nome", "")
+    primeiro_nome = nome_completo.split()[0] if nome_completo else ""
+
+    return {
+        "sucesso": True,
+        "mensagem": "Ponto registrado com sucesso via Reconhecimento Facial!",
+        "colaborador_id": colab["id"],
+        "colaborador_nome": nome_completo,
+        "primeiro_nome": primeiro_nome,
+        "nsr": comprovante["nsr"],
+        "data_hora_marcacao": comprovante["data_hora_marcacao"],
+        "hash_sha256": comprovante["hash_sha256"],
+        "score_facial": round(maior_score, 4),
         "alerta_auditoria": res_core.get("alerta_auditoria"),
         "comprovante": comprovante
     }
