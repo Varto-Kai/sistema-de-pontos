@@ -49,4 +49,14 @@ melhorias.txt
 # Storage local de arquivos
 storage/
 
+# Android / Gradle build artifacts (Capacitor)
+frontend/android/.gradle/
+frontend/android/app/build/
+frontend/android/build/
+frontend/android/local.properties
+frontend/android/capacitor-cordova-android-plugins/build/
+*.apk
+*.aab
+
+
 
