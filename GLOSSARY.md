@@ -42,6 +42,18 @@ _Avoid_: Senha de rede, código de ponto, token de acesso
 Comparação vetorial biométrica executada no backend para identificação de colaboradores sem expor bases de dados faciais no dispositivo coletor.
 _Avoid_: Reconhecimento local no tablet, biometria no browser
 
+**Modo Quiosque (Kiosk Mode)**:
+Estado operacional imersivo de tela cheia restrita no tablet Android onde o aplicativo de Totem roda continuamente, bloqueando acesso a notificações, botão de início e menus do sistema operacional.
+_Avoid_: Tela cheia genérica, app maximizado, modo janela
+
+**Container de Runtime Android (Capacitor Bridge)**:
+Camada de empacotamento nativo Android sobre a aplicação SPA React/Vite, provendo acesso a permissões de hardware (câmera, rede e tela ativa contínua) para tablets homologados.
+_Avoid_: Wrapper genérico, WebView simples sem bridge
+
+**Configuração de Endpoint do Totem**:
+Parâmetro de rede configurável no tablet para apontamento dinâmico da URL base da API do backend Kairós antes ou durante a etapa de pareamento de estação.
+_Avoid_: Hardcode de IP, URL fixa de servidor
+
 ### Apuração e Tratamento (PTRP & CLT)
 
 **Ajuste**:
