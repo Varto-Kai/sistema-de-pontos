@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ShieldCheck,
   Wifi,
@@ -8,15 +8,16 @@ import {
   Unplug,
   Settings,
   X,
-  CheckCircle2,
   AlertTriangle,
   Lock,
+  Battery,
 } from 'lucide-react';
 import {
   testEndpointConnectivity,
   type ConnectivityTestResult,
 } from '../../../core/api/endpointResolver';
 import { verifyMaintenancePin } from '../utils/kioskMaintenance';
+import { EndpointConnectivityBanner } from './EndpointConnectivityBanner';
 
 interface AdminPinModalProps {
   isOpen: boolean;
@@ -33,6 +34,12 @@ export const AdminPinModal: React.FC<AdminPinModalProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   if (!isOpen) return null;
+
+  const handleClose = () => {
+    setPinInput('');
+    setError(null);
+    onClose();
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,11 +68,7 @@ export const AdminPinModal: React.FC<AdminPinModalProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => {
-              setPinInput('');
-              setError(null);
-              onClose();
-            }}
+            onClick={handleClose}
             className="p-1.5 text-slate-400 hover:text-white rounded-xl"
             aria-label="Cancelar acesso administrativo"
           >
@@ -97,11 +100,7 @@ export const AdminPinModal: React.FC<AdminPinModalProps> = ({
           <div className="flex gap-2.5">
             <button
               type="button"
-              onClick={() => {
-                setPinInput('');
-                setError(null);
-                onClose();
-              }}
+              onClick={handleClose}
               className="flex-1 py-2.5 bg-[#131E33] hover:bg-[#1A2844] text-slate-300 font-semibold rounded-xl text-xs border border-[#1E2D44]"
             >
               Cancelar
@@ -148,6 +147,34 @@ export const KioskMaintenanceModal: React.FC<KioskMaintenanceModalProps> = ({
   const [testResult, setTestResult] = useState<ConnectivityTestResult | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
+  const [batteryLevel, setBatteryLevel] = useState<string>('N/D');
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    let cancelled = false;
+    const readBattery = async () => {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const battery = await (navigator as any).getBattery?.();
+        if (!cancelled && battery && typeof battery.level === 'number') {
+          const pct = Math.round(battery.level * 100);
+          setBatteryLevel(`${pct}%${battery.charging ? ' (Carregando)' : ''}`);
+        } else if (!cancelled) {
+          setBatteryLevel('N/D');
+        }
+      } catch {
+        if (!cancelled) {
+          setBatteryLevel('N/D');
+        }
+      }
+    };
+
+    void readBattery();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -224,31 +251,17 @@ export const KioskMaintenanceModal: React.FC<KioskMaintenanceModalProps> = ({
               {pendingOfflineCount} registro(s)
             </span>
           </div>
+
+          <div className="flex items-center justify-between">
+            <span className="text-slate-400">Nível de Bateria:</span>
+            <span className="inline-flex items-center gap-1.5 font-['Fira_Code'] font-bold text-white">
+              <Battery className="w-3.5 h-3.5 text-sky-400" />
+              {batteryLevel}
+            </span>
+          </div>
         </div>
 
-        {testResult && (
-          <div
-            className={`flex items-center justify-between p-3 rounded-xl border text-xs ${
-              testResult.ok
-                ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-300'
-                : 'bg-rose-500/10 border-rose-500/20 text-rose-300'
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              {testResult.ok ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-              ) : (
-                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
-              )}
-              <span>
-                {testResult.ok
-                  ? `API acessível (HTTP ${testResult.status})`
-                  : `Erro: ${testResult.error}`}
-              </span>
-            </div>
-            <span className="font-['Fira_Code'] text-[11px]">{testResult.latencyMs}ms</span>
-          </div>
-        )}
+        <EndpointConnectivityBanner testResult={testResult} />
 
         {syncFeedback && (
           <div className="p-2.5 bg-sky-500/10 border border-sky-500/20 text-sky-300 rounded-xl text-xs">
@@ -304,7 +317,7 @@ export const KioskMaintenanceModal: React.FC<KioskMaintenanceModalProps> = ({
             className="py-2 px-3 text-xs font-semibold text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 rounded-xl flex items-center gap-1.5 transition-all"
           >
             <Unplug className="w-4 h-4" />
-            <span>Desparear / Resetar Tablet</span>
+            <span>Desparear / Resetar Totem</span>
           </button>
 
           <button

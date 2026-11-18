@@ -12,7 +12,7 @@ export interface ConnectivityTestResult {
   error?: string;
 }
 
-function getDefaultStorage(): Storage | undefined {
+export function getDefaultStorage(): Storage | undefined {
   try {
     return typeof globalThis.localStorage !== 'undefined' ? globalThis.localStorage : undefined;
   } catch {

@@ -17,14 +17,28 @@ export interface CanvasLike {
 
 /**
  * Determines whether the dev-mode facial frame simulator should be active.
- * Never enabled in production unless VITE_DEV_MODE is explicitly set to 'true'.
+ * Never enabled in production unless VITE_DEV_MODE is explicitly set to 'true'
+ * or the URL query string contains `simulacao=true`.
  */
-export function isDevFaceSimulatorEnabled(env?: DevSimulatorEnv): boolean {
+export function isDevFaceSimulatorEnabled(
+  env?: DevSimulatorEnv,
+  search?: string
+): boolean {
   const targetEnv: DevSimulatorEnv | undefined =
     env ??
     (import.meta as unknown as { env?: DevSimulatorEnv }).env;
+  const targetSearch =
+    search !== undefined
+      ? search
+      : typeof window !== 'undefined'
+        ? window.location?.search ?? ''
+        : '';
+
+  const hasSimulacaoParam = new URLSearchParams(targetSearch).get('simulacao') === 'true';
+
   return Boolean(
-    targetEnv?.DEV ||
+    hasSimulacaoParam ||
+      targetEnv?.DEV ||
       targetEnv?.isDev ||
       targetEnv?.VITE_DEV_MODE === 'true' ||
       targetEnv?.viteDevMode === 'true'
