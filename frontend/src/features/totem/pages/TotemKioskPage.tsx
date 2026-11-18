@@ -25,6 +25,10 @@ import {
   registerSecretTap,
   shouldPromptEndpointSetup,
 } from '../utils/kioskMaintenance';
+import {
+  generateSyntheticFaceFrame,
+  isDevFaceSimulatorEnabled,
+} from '../utils/devFaceSimulator';
 import { EndpointSetupModal } from '../components/EndpointSetupModal';
 import { AdminPinModal, KioskMaintenanceModal } from '../components/KioskMaintenanceModal';
 
@@ -254,7 +258,7 @@ export const TotemKioskPage: React.FC = () => {
   }, [cameraActive]);
 
   // Fluxo Touchless: Reconhecimento Facial Server-Side
-  const handleScanTouchless = async () => {
+  const handleScanTouchless = async (overrideFrameBase64?: string) => {
     if (isSubmitting || confirmation) return;
 
     // Cooldown check (10s entre batidas consecutivas na mesma estação)
@@ -268,7 +272,7 @@ export const TotemKioskPage: React.FC = () => {
     setScannerStatus('identifying');
     setErrorMessage(null);
 
-    const frameBase64 = captureFrame();
+    const frameBase64 = overrideFrameBase64 || captureFrame();
 
     try {
       const res = await fetch(buildApiUrl('/api/totem/reconhecer-e-registrar'), {
@@ -320,6 +324,13 @@ export const TotemKioskPage: React.FC = () => {
       setErrorMessage('Erro ao conectar ao servidor. Utilize o PIN de ponto.');
       setIsSubmitting(false);
     }
+  };
+
+  const showDevFaceSimulator = isDevFaceSimulatorEnabled();
+
+  const handleSimulateDevFace = () => {
+    const syntheticFrame = generateSyntheticFaceFrame(canvasRef.current);
+    void handleScanTouchless(syntheticFrame);
   };
 
   // Teclado Virtual: Manipulação de Dígitos
@@ -849,7 +860,7 @@ export const TotemKioskPage: React.FC = () => {
 
                   <button
                     type="button"
-                    onClick={handleScanTouchless}
+                    onClick={() => handleScanTouchless()}
                     disabled={isSubmitting}
                     className="w-full py-5 bg-gradient-to-r from-sky-500 to-sky-400 hover:from-sky-400 hover:to-sky-300 text-slate-950 font-extrabold text-base rounded-2xl shadow-xl shadow-sky-500/25 transition-all flex items-center justify-center gap-2.5 disabled:opacity-50"
                   >
@@ -865,6 +876,19 @@ export const TotemKioskPage: React.FC = () => {
                       </>
                     )}
                   </button>
+
+                  {showDevFaceSimulator && (
+                    <button
+                      type="button"
+                      data-testid="totem-dev-face-simulator"
+                      onClick={handleSimulateDevFace}
+                      disabled={isSubmitting}
+                      className="w-full py-2 px-3 bg-[#131E33]/80 hover:bg-[#1A2844] text-sky-400/90 hover:text-sky-300 border border-sky-500/20 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>Simular Face (Dev)</span>
+                    </button>
+                  )}
                 </div>
               ) : (
                 /* Modo Fallback PIN: Teclado Virtual Numérico */
