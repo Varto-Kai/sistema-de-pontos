@@ -10,12 +10,23 @@ import {
   Delete,
   Fingerprint,
   Building2,
-  Settings,
+  Server,
   HelpCircle,
   Scan,
   KeyRound,
   Sparkles
 } from 'lucide-react';
+import {
+  buildApiUrl,
+  getApiBaseUrl,
+  isNativeCapacitorRuntime,
+} from '../../../core/api/endpointResolver';
+import {
+  registerSecretTap,
+  shouldPromptEndpointSetup,
+} from '../utils/kioskMaintenance';
+import { EndpointSetupModal } from '../components/EndpointSetupModal';
+import { AdminPinModal, KioskMaintenanceModal } from '../components/KioskMaintenanceModal';
 
 interface PunchConfirmation {
   colaboradorNome: string;
@@ -34,6 +45,18 @@ export const TotemKioskPage: React.FC = () => {
   const [inputToken, setInputToken] = useState('');
   const [inputName, setInputName] = useState('');
   const [isConfigOpen, setIsConfigOpen] = useState(false);
+
+  // Endpoint Dinâmico & Manutenção Administrativa (5 toques + PIN)
+  const [apiBaseUrl, setApiBaseUrlState] = useState<string>(() => getApiBaseUrl());
+  const [isEndpointModalOpen, setIsEndpointModalOpen] = useState<boolean>(() =>
+    shouldPromptEndpointSetup({
+      isNative: isNativeCapacitorRuntime(),
+      hasSavedUrl: Boolean(getApiBaseUrl()),
+    })
+  );
+  const [isPinPromptOpen, setIsPinPromptOpen] = useState(false);
+  const [isMaintenanceOpen, setIsMaintenanceOpen] = useState(false);
+  const tapTimestampsRef = useRef<number[]>([]);
 
   // Status de Conectividade
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
@@ -91,7 +114,7 @@ export const TotemKioskPage: React.FC = () => {
       const batidas = JSON.parse(filaRaw);
       if (!Array.isArray(batidas) || batidas.length === 0) return;
 
-      const res = await fetch('/api/totem/sincronizar', {
+      const res = await fetch(buildApiUrl('/api/totem/sincronizar'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -107,7 +130,7 @@ export const TotemKioskPage: React.FC = () => {
     } catch (err) {
       console.warn('Falha ao tentar sincronizar batidas offline:', err);
     }
-  }, [stationToken]);
+  }, [stationToken, apiBaseUrl]);
 
   // Monitoramento de Conexão e Heartbeat Periódico (60s)
   useEffect(() => {
@@ -126,7 +149,7 @@ export const TotemKioskPage: React.FC = () => {
     const sendHeartbeat = async () => {
       if (!stationToken) return;
       try {
-        const res = await fetch('/api/totem/heartbeat', {
+        const res = await fetch(buildApiUrl('/api/totem/heartbeat'), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -248,7 +271,7 @@ export const TotemKioskPage: React.FC = () => {
     const frameBase64 = captureFrame();
 
     try {
-      const res = await fetch('/api/totem/reconhecer-e-registrar', {
+      const res = await fetch(buildApiUrl('/api/totem/reconhecer-e-registrar'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -383,7 +406,7 @@ export const TotemKioskPage: React.FC = () => {
     }
 
     try {
-      const res = await fetch('/api/totem/fallback-pin', {
+      const res = await fetch(buildApiUrl('/api/totem/fallback-pin'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -439,6 +462,16 @@ export const TotemKioskPage: React.FC = () => {
       setStationToken('');
       setStationName('Totem de Autoatendimento');
       setIsConfigOpen(false);
+      setIsMaintenanceOpen(false);
+    }
+  };
+
+  // Gesto secreto administrativo: 5 toques rápidos no canto superior direito
+  const handleSecretCornerTap = () => {
+    const next = registerSecretTap(tapTimestampsRef.current, Date.now());
+    tapTimestampsRef.current = next.timestamps;
+    if (next.triggered) {
+      setIsPinPromptOpen(true);
     }
   };
 
@@ -515,6 +548,22 @@ export const TotemKioskPage: React.FC = () => {
               )}
             </div>
 
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => setIsEndpointModalOpen(true)}
+                className="w-full py-2.5 px-4 bg-[#131E33] hover:bg-[#1A2844] border border-[#1E2D44] rounded-xl text-xs text-sky-300 font-semibold flex items-center justify-between transition-all"
+              >
+                <span className="flex items-center gap-2">
+                  <Server className="w-4 h-4 text-sky-400" />
+                  <span>Servidor da API</span>
+                </span>
+                <span className="font-['Fira_Code'] text-[11px] text-slate-400 truncate max-w-[200px]">
+                  {apiBaseUrl || 'Origem Relativa'}
+                </span>
+              </button>
+            </div>
+
             {stationToken && (
               <div className="pt-4 border-t border-[#1E2D44]">
                 <button
@@ -528,6 +577,13 @@ export const TotemKioskPage: React.FC = () => {
             )}
           </form>
         </div>
+
+        <EndpointSetupModal
+          isOpen={isEndpointModalOpen}
+          onClose={() => setIsEndpointModalOpen(false)}
+          onSaved={newUrl => setApiBaseUrlState(newUrl)}
+          allowDismiss={!isNativeCapacitorRuntime() || Boolean(apiBaseUrl)}
+        />
       </div>
     );
   }
@@ -575,8 +631,13 @@ export const TotemKioskPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Telemetria e Conectividade */}
-        <div className="flex items-center gap-3">
+        {/* Telemetria e Conectividade (Canto Superior Direito = Gesto Administrativo 5 Toques) */}
+        <div
+          data-testid="totem-secret-gesture-zone"
+          onClick={handleSecretCornerTap}
+          className="flex items-center gap-3 cursor-default py-1 pl-4"
+          title="Telemetria do Totem"
+        >
           {pendingOfflineCount > 0 && (
             <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-300 text-[11px] font-bold">
               <span>{pendingOfflineCount} offline</span>
@@ -596,14 +657,6 @@ export const TotemKioskPage: React.FC = () => {
               </>
             )}
           </div>
-
-          <button
-            onClick={() => setIsConfigOpen(true)}
-            className="p-2 text-slate-400 hover:text-white hover:bg-[#131E33] rounded-xl transition-all"
-            title="Configurações da Estação"
-          >
-            <Settings className="w-5 h-5" />
-          </button>
         </div>
       </header>
 
@@ -934,6 +987,42 @@ export const TotemKioskPage: React.FC = () => {
           <span>Portaria MTP nº 671/2021 • REP-P Coletor 05 (Totem)</span>
         </div>
       </footer>
+
+      {/* Modais Administrativos & Endpoint */}
+      <AdminPinModal
+        isOpen={isPinPromptOpen}
+        onClose={() => setIsPinPromptOpen(false)}
+        onSuccess={() => {
+          setIsPinPromptOpen(false);
+          setIsMaintenanceOpen(true);
+        }}
+      />
+
+      <KioskMaintenanceModal
+        isOpen={isMaintenanceOpen}
+        onClose={() => setIsMaintenanceOpen(false)}
+        apiBaseUrl={apiBaseUrl}
+        isOnline={isOnline}
+        pendingOfflineCount={pendingOfflineCount}
+        stationName={stationName}
+        onEditEndpoint={() => {
+          setIsMaintenanceOpen(false);
+          setIsEndpointModalOpen(true);
+        }}
+        onForceSync={sincronizarFilaOffline}
+        onOpenStationConfig={() => {
+          setIsMaintenanceOpen(false);
+          setIsConfigOpen(true);
+        }}
+        onUnpairStation={handleUnpairStation}
+      />
+
+      <EndpointSetupModal
+        isOpen={isEndpointModalOpen}
+        onClose={() => setIsEndpointModalOpen(false)}
+        onSaved={newUrl => setApiBaseUrlState(newUrl)}
+        allowDismiss={!isNativeCapacitorRuntime() || Boolean(apiBaseUrl)}
+      />
     </div>
   );
 };

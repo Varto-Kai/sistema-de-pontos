@@ -1,3 +1,12 @@
+import {
+  buildApiUrl,
+  getApiBaseUrl,
+  setApiBaseUrl,
+  clearApiBaseUrl,
+} from './endpointResolver';
+
+export { buildApiUrl, getApiBaseUrl, setApiBaseUrl, clearApiBaseUrl };
+
 export class ApiError extends Error {
   status: number;
   detail?: any;
@@ -25,7 +34,7 @@ export async function apiClient<T = any>(
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const response = await fetch(endpoint, {
+  const response = await fetch(buildApiUrl(endpoint), {
     ...options,
     headers,
   });
@@ -89,7 +98,7 @@ export async function downloadBlob(
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const response = await fetch(endpoint, {
+  const response = await fetch(buildApiUrl(endpoint), {
     ...options,
     headers,
   });
