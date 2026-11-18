@@ -6,12 +6,24 @@ import {
 } from '../devFaceSimulator.ts';
 
 describe('devFaceSimulator', () => {
-  it('enables simulator only when import.meta.env.DEV or VITE_DEV_MODE === "true"', () => {
-    assert.equal(isDevFaceSimulatorEnabled({ isDev: true, viteDevMode: undefined }), true);
-    assert.equal(isDevFaceSimulatorEnabled({ isDev: false, viteDevMode: 'true' }), true);
-    assert.equal(isDevFaceSimulatorEnabled({ isDev: true, viteDevMode: 'false' }), true);
-    assert.equal(isDevFaceSimulatorEnabled({ isDev: false, viteDevMode: 'false' }), false);
-    assert.equal(isDevFaceSimulatorEnabled({ isDev: false, viteDevMode: undefined }), false);
+  it('enables simulator only when import.meta.env.DEV, VITE_DEV_MODE === "true", or simulacao=true query param is present', () => {
+    assert.equal(isDevFaceSimulatorEnabled({ isDev: true, viteDevMode: undefined }, ''), true);
+    assert.equal(isDevFaceSimulatorEnabled({ isDev: false, viteDevMode: 'true' }, ''), true);
+    assert.equal(isDevFaceSimulatorEnabled({ isDev: true, viteDevMode: 'false' }, ''), true);
+    assert.equal(isDevFaceSimulatorEnabled({ isDev: false, viteDevMode: 'false' }, ''), false);
+    assert.equal(isDevFaceSimulatorEnabled({ isDev: false, viteDevMode: undefined }, ''), false);
+    assert.equal(
+      isDevFaceSimulatorEnabled({ isDev: false, viteDevMode: 'false' }, '?simulacao=true'),
+      true
+    );
+    assert.equal(
+      isDevFaceSimulatorEnabled({ isDev: false, viteDevMode: 'false' }, '?foo=1&simulacao=true'),
+      true
+    );
+    assert.equal(
+      isDevFaceSimulatorEnabled({ isDev: false, viteDevMode: 'false' }, '?simulacao=false'),
+      false
+    );
   });
 
   it('generates a synthetic JPEG frame using canvas when 2D context is available', () => {

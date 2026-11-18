@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Server, CheckCircle2, AlertTriangle, RotateCcw, X, Wifi } from 'lucide-react';
+import { Server, AlertTriangle, RotateCcw, X, Wifi } from 'lucide-react';
 import {
   getApiBaseUrl,
   setApiBaseUrl,
@@ -7,6 +7,7 @@ import {
   testEndpointConnectivity,
   type ConnectivityTestResult,
 } from '../../../core/api/endpointResolver';
+import { EndpointConnectivityBanner } from './EndpointConnectivityBanner';
 
 interface EndpointSetupModalProps {
   isOpen: boolean;
@@ -129,31 +130,11 @@ export const EndpointSetupModal: React.FC<EndpointSetupModalProps> = ({
             </div>
           )}
 
-          {testResult && (
-            <div
-              className={`flex items-center justify-between p-3 rounded-xl border text-xs ${
-                testResult.ok
-                  ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-300'
-                  : 'bg-rose-500/10 border-rose-500/20 text-rose-300'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                {testResult.ok ? (
-                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-                ) : (
-                  <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
-                )}
-                <span>
-                  {testResult.ok
-                    ? `Conexão estabelecida com sucesso (HTTP ${testResult.status})`
-                    : `Falha na conexão: ${testResult.error}`}
-                </span>
-              </div>
-              <span className="font-['Fira_Code'] text-[11px] opacity-80">
-                {testResult.latencyMs}ms
-              </span>
-            </div>
-          )}
+          <EndpointConnectivityBanner
+            testResult={testResult}
+            successPrefix="Conexão estabelecida com sucesso"
+            errorPrefix="Falha na conexão"
+          />
 
           <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
             <button

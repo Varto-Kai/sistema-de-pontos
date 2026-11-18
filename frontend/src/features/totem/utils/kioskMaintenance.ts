@@ -1,3 +1,5 @@
+import { getDefaultStorage } from '../../../core/api/endpointResolver.ts';
+
 export const TOTEM_ADMIN_PIN_STORAGE_KEY = 'kairos_totem_admin_pin';
 export const DEFAULT_MAINTENANCE_PIN = '6710';
 export const GESTURE_TAP_THRESHOLD = 5;
@@ -17,14 +19,6 @@ export interface EndpointPromptContext {
   isNative: boolean;
   hasSavedUrl: boolean;
   envBaseUrl?: string;
-}
-
-function getDefaultStorage(): Storage | undefined {
-  try {
-    return typeof globalThis.localStorage !== 'undefined' ? globalThis.localStorage : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 function getEnvAdminPin(): string {
