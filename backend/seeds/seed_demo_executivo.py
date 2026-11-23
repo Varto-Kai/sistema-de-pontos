@@ -11,15 +11,21 @@ justificativas pendentes/aprovadas e banco de horas apurado, sem poluição de h
 
 import os
 from datetime import datetime, timedelta
-from backend.database import get_connection, init_db, IS_POSTGRES
+from backend.database import init_db, IS_POSTGRES
 from backend.portaria671 import Portaria671AFD
 from backend.security import SecurityEngine
+from backend.repositories.unit_of_work import SqlUnitOfWork
 
 
 def executar_seed_demo():
     """Executa a hidratação idempotente do ambiente de demonstração executiva."""
     init_db()
-    conn = get_connection()
+    with SqlUnitOfWork() as uow:
+        conn = uow.conn
+        return _executar_seed_demo_na_conexao(conn)
+
+
+def _executar_seed_demo_na_conexao(conn):
     c = conn.cursor()
 
     # 1. Limpeza estrita apenas das tabelas transacionais
@@ -266,7 +272,6 @@ def executar_seed_demo():
         """, (cid, dt_aj, hr_aj, tp_aj, just, mot, st, aprov_por, dt_aprov))
 
     conn.commit()
-    conn.close()
 
     return {
         "status": "success",

@@ -2,19 +2,15 @@
 from datetime import datetime
 from typing import List, Optional
 
-from ..database import get_connection
+from .base import SqlRepositoryBase
 from .shared_queries import registrar_auditoria_lgpd_sql, buscar_colaborador_por_id_sql
 
 
-class SqlAtestadosRepository:
+class SqlAtestadosRepository(SqlRepositoryBase):
     def __init__(self, conn=None):
         self._conn = conn
         self._in_tx = False
 
-    def _acquire_conn(self):
-        if self._conn is not None:
-            return self._conn, False
-        return get_connection(), True
 
     def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
         conn, should_close = self._acquire_conn()
@@ -25,7 +21,7 @@ class SqlAtestadosRepository:
                 conn.close()
 
     def inserir_documento_prontuario(self, doc: dict) -> int:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -52,26 +48,30 @@ class SqlAtestadosRepository:
                 ),
             )
             doc_id = int(c.lastrowid or 0)
-            conn.commit()
+            if _own:
+                conn.commit()
             return doc_id
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def buscar_documento_prontuario(self, doc_id: int) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT * FROM documentos_prontuario WHERE id = ?", (doc_id,))
             row = c.fetchone()
             return dict(row) if row else None
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def inserir_ajuste_atestado(self, dados_ajuste: dict, detalhes_atestado: dict) -> dict:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -112,16 +112,19 @@ class SqlAtestadosRepository:
                 ),
             )
             atestado_id = int(c.lastrowid or 0)
-            conn.commit()
+            if _own:
+                conn.commit()
             return {"id": atestado_id, "atestado_id": atestado_id, "ajuste_id": ajuste_id}
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def buscar_atestado_por_id(self, atestado_id: int) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -165,10 +168,11 @@ class SqlAtestadosRepository:
             row = c.fetchone()
             return dict(row) if row else None
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def listar_atestados_colaborador(self, colaborador_id: int) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -204,7 +208,8 @@ class SqlAtestadosRepository:
             )
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def atualizar_status_atestado(
         self,
@@ -215,7 +220,7 @@ class SqlAtestadosRepository:
         justificativa_decisao: str,
         data_aprovacao: str,
     ) -> None:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -237,12 +242,15 @@ class SqlAtestadosRepository:
                     ajuste_id,
                 ),
             )
-            conn.commit()
+            if _own:
+                conn.commit()
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def registrar_auditoria_lgpd(
         self,
@@ -253,8 +261,7 @@ class SqlAtestadosRepository:
         detalhes: Optional[str] = None,
         ip_origem: str = "127.0.0.1",
     ) -> None:
-        conn, should_close = self._acquire_conn()
-        try:
+        with self._session(write=True) as (conn, _):
             registrar_auditoria_lgpd_sql(
                 conn=conn,
                 usuario_id=usuario_id,
@@ -264,6 +271,3 @@ class SqlAtestadosRepository:
                 detalhes=detalhes,
                 ip_origem=ip_origem,
             )
-        finally:
-            if should_close:
-                conn.close()

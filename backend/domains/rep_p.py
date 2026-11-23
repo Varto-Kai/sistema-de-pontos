@@ -17,6 +17,10 @@ from ..core.exceptions import (
     ForbiddenError,
     ResourceNotFoundError,
 )
+from ..services.error_reporter import (
+    ErroGravacaoOficialPonto,
+    registrar_erro_ponto,
+)
 from ..core.ports import RepPRepositoryPort
 from ..portaria671 import Portaria671AFD
 from ..calculation_engine import CalculationEngine
@@ -311,30 +315,33 @@ def registrar_marcacao(
     alerta_auditoria = "; ".join(alertas_lista) if alertas_lista else None
     score_facial = comando.evidencia.score_facial
 
-    # Transação atômica para atribuição sequencial de NSR e encadeamento SHA-256
-    try:
-        repo.iniciar_transacao_nsr()
+    # Gravação oficial prioritária sob trava NSR exclusiva na camada de banco (Portaria 671 / TASK-132)
+    def _gravar_oficial(repo_tx: RepPRepositoryPort) -> dict:
+        if comando.idempotency_key:
+            existente_tx = repo_tx.buscar_marcacao_por_idempotency_key(colab["id"], comando.idempotency_key)
+            if existente_tx:
+                return {"idempotente": True, "existente": existente_tx}
 
-        ultimo = repo.obter_ultimo_registro_cadeia()
+        ultimo = repo_tx.obter_ultimo_registro_cadeia()
         if ultimo:
-            novo_nsr = (ultimo["nsr"] + 1) if (isinstance(ultimo, dict) and ultimo.get("nsr") is not None) else 1
-            hash_anterior = (ultimo.get("hash_sha256") if isinstance(ultimo, dict) else None) or Portaria671AFD.GENESIS_HASH
+            novo_nsr_tx = (ultimo["nsr"] + 1) if (isinstance(ultimo, dict) and ultimo.get("nsr") is not None) else 1
+            hash_ant_tx = (ultimo.get("hash_sha256") if isinstance(ultimo, dict) else None) or Portaria671AFD.GENESIS_HASH
         else:
-            novo_nsr = 1
-            hash_anterior = Portaria671AFD.GENESIS_HASH
+            novo_nsr_tx = 1
+            hash_ant_tx = Portaria671AFD.GENESIS_HASH
 
-        hash_registro = Portaria671AFD.calcular_hash_registro_tipo_7(
-            nsr=novo_nsr,
+        hash_reg_tx = Portaria671AFD.calcular_hash_registro_tipo_7(
+            nsr=novo_nsr_tx,
             data_hora_marcacao_iso=dt_marcacao,
             cpf=colab["cpf"],
             data_hora_gravacao_iso=dt_gravacao,
             tipo_coletor=comando.tipo_coletor,
             indicador_conexao=indicador_conexao,
-            hash_anterior=hash_anterior
+            hash_anterior=hash_ant_tx
         )
 
-        registro = {
-            "nsr": novo_nsr,
+        registro_tx = {
+            "nsr": novo_nsr_tx,
             "colaborador_id": colab["id"],
             "cpf": colab["cpf"],
             "data_hora_marcacao": dt_marcacao,
@@ -347,19 +354,83 @@ def registrar_marcacao(
             "distancia_sede_metros": distancia,
             "foto_base64": comando.foto_base64,
             "reconhecimento_facial_score": score_facial,
-            "hash_sha256": hash_registro,
-            "hash_anterior": hash_anterior,
+            "hash_sha256": hash_reg_tx,
+            "hash_anterior": hash_ant_tx,
             "idempotency_key": comando.idempotency_key,
             "alerta_auditoria": alerta_auditoria,
             "marcador_monotonico": comando.marcador_monotonico,
             "device_id": comando.device_id
         }
+        event_id_tx = repo_tx.inserir_marcacao_oficial(
+            registro=registro_tx,
+            justificativa_voluntaria=comando.justificativa,
+        )
+        return {
+            "idempotente": False,
+            "registro": registro_tx,
+            "event_id": event_id_tx,
+        }
 
-        repo.inserir_marcacao(registro=registro, justificativa_voluntaria=comando.justificativa)
-        repo.confirmar_transacao()
-    except Exception:
-        repo.desfazer_transacao()
+    try:
+        resultado_oficial = repo.executar_com_trava_nsr(_gravar_oficial)
+    except ErroGravacaoOficialPonto:
         raise
+    except Exception as exc:
+        codigo_erro = registrar_erro_ponto(
+            erro=exc,
+            colaborador_id=colab["id"],
+            contexto={
+                "cpf": colab.get("cpf"),
+                "tipo_coletor": comando.tipo_coletor,
+                "indicador_conexao": indicador_conexao,
+                "idempotency_key": comando.idempotency_key,
+                "device_id": comando.device_id,
+                "foto_base64": comando.foto_base64,
+            },
+        )
+        raise ErroGravacaoOficialPonto(codigo_erro=codigo_erro) from exc
+
+    if resultado_oficial.get("idempotente"):
+        existente = resultado_oficial["existente"]
+        alerta_exist = existente.get("alerta_auditoria") or ""
+        score_exist = existente.get("reconhecimento_facial_score")
+        return {
+            "sucesso": True,
+            "idempotente": True,
+            "mensagem": "Ponto já registrado anteriormente (resposta idempotente).",
+            "alerta_auditoria": existente.get("alerta_auditoria"),
+            "reconhecimento_facial_score": score_exist,
+            "comprovante": _montar_comprovante(
+                nsr=existente["nsr"],
+                colaborador_nome=existente.get("colaborador_nome") or colab["nome"],
+                cpf=existente.get("colaborador_cpf") or colab["cpf"],
+                dt_marcacao=existente["data_hora_marcacao"],
+                dt_gravacao=existente["data_hora_gravacao"],
+                marcador_monotonico=existente.get("marcador_monotonico"),
+                tipo_coletor=existente["tipo_coletor"],
+                indicador_conexao=existente["indicador_conexao"],
+                latitude=existente.get("latitude"),
+                longitude=existente.get("longitude"),
+                distancia=existente.get("distancia_sede_metros"),
+                dentro_da_cerca=("FORA_GEOFENCE" not in alerta_exist),
+                tem_foto=bool(existente.get("foto_base64")),
+                hash_sha256=existente["hash_sha256"],
+                hash_anterior=existente["hash_anterior"],
+                score_facial=score_exist,
+            ),
+        }
+
+    registro = resultado_oficial["registro"]
+    novo_nsr = registro["nsr"]
+    hash_registro = registro["hash_sha256"]
+    hash_anterior = registro["hash_anterior"]
+
+    # Atualização imediata e isolada das tabelas de consulta (nunca cancela o registro oficial)
+    repo.projetar_marcacao_isolada(
+        registro=registro,
+        justificativa_voluntaria=comando.justificativa,
+        event_id=resultado_oficial.get("event_id"),
+    )
 
     # Se a marcação ocorreu em folga compensatória planejada, emite evento de invalidação na stream do colaborador (TASK-085)
     if "BATIDA_EM_FOLGA_COMPENSATORIA" in alertas_lista:

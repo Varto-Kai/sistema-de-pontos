@@ -2,19 +2,15 @@
 from datetime import datetime
 from typing import List, Optional
 
-from ..database import get_connection
+from .base import SqlRepositoryBase
 from .shared_queries import registrar_auditoria_lgpd_sql, buscar_colaborador_por_id_sql
 
 
-class SqlColaboradoresRepository:
+class SqlColaboradoresRepository(SqlRepositoryBase):
     def __init__(self, conn=None):
         self._conn = conn
         self._in_tx = False
 
-    def _acquire_conn(self):
-        if self._conn is not None:
-            return self._conn, False
-        return get_connection(), True
 
     def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
         conn, should_close = self._acquire_conn()
@@ -32,7 +28,7 @@ class SqlColaboradoresRepository:
         departamento: Optional[str] = None,
         busca: Optional[str] = None,
     ) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             clauses: List[str] = []
@@ -89,10 +85,11 @@ class SqlColaboradoresRepository:
             )
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def buscar_colaborador_detalhe(self, colaborador_id: int) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -117,40 +114,44 @@ class SqlColaboradoresRepository:
             row = c.fetchone()
             return dict(row) if row else None
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def buscar_colaborador_por_cpf(self, cpf: str) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT * FROM colaboradores WHERE cpf = ?", (cpf,))
             row = c.fetchone()
             return dict(row) if row else None
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def buscar_colaborador_por_matricula(self, matricula: str) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT * FROM colaboradores WHERE matricula = ?", (matricula,))
             row = c.fetchone()
             return dict(row) if row else None
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def obter_empresa_padrao(self) -> dict:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT * FROM empresas LIMIT 1")
             row = c.fetchone()
             return dict(row) if row else {"id": 1}
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def criar_colaborador(self, data: dict) -> int:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -219,13 +220,16 @@ class SqlColaboradoresRepository:
                     pa_datas["status"],
                 ),
             )
-            conn.commit()
+            if _own:
+                conn.commit()
             return colab_id
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def atualizar_colaborador(self, colaborador_id: int, data: dict) -> Optional[dict]:
         allowed_fields = (
@@ -256,24 +260,27 @@ class SqlColaboradoresRepository:
         if not updates:
             return self.buscar_colaborador_detalhe(colaborador_id)
 
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             set_sql = ", ".join(f"{k} = ?" for k, _ in updates)
             params = [v for _, v in updates] + [colaborador_id]
             c.execute(f"UPDATE colaboradores SET {set_sql} WHERE id = ?", tuple(params))
-            conn.commit()
+            if _own:
+                conn.commit()
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
         return self.buscar_colaborador_detalhe(colaborador_id)
 
     def alterar_status_colaborador(
         self, colaborador_id: int, novo_status: str, data_desligamento: Optional[str] = None
     ) -> None:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -285,15 +292,18 @@ class SqlColaboradoresRepository:
                 """,
                 (novo_status, novo_status, data_desligamento, colaborador_id),
             )
-            conn.commit()
+            if _own:
+                conn.commit()
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def revogar_acessos_colaborador(self, colaborador_id: int) -> dict:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT id, email, ativo, token_version FROM usuarios WHERE colaborador_id = ?", (colaborador_id,))
@@ -330,7 +340,9 @@ class SqlColaboradoresRepository:
                 )
                 convites_revogados += c.rowcount or 0
 
-            conn.commit()
+            if _own:
+
+                conn.commit()
             return {
                 "usuario_revogado": usuario_revogado,
                 "token_version": nova_tv,
@@ -338,10 +350,12 @@ class SqlColaboradoresRepository:
                 "convites_revogados": convites_revogados,
             }
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def registrar_auditoria_lgpd(
         self,
@@ -352,8 +366,7 @@ class SqlColaboradoresRepository:
         detalhes: Optional[str] = None,
         ip_origem: str = "127.0.0.1",
     ) -> None:
-        conn, should_close = self._acquire_conn()
-        try:
+        with self._session(write=True) as (conn, _):
             registrar_auditoria_lgpd_sql(
                 conn=conn,
                 usuario_id=usuario_id,
@@ -363,9 +376,6 @@ class SqlColaboradoresRepository:
                 detalhes=detalhes,
                 ip_origem=ip_origem,
             )
-        finally:
-            if should_close:
-                conn.close()
 
     def buscar_biometria_colaborador(self, colaborador_id: int) -> Optional[dict]:
         conn, should_close = self._acquire_conn()
@@ -416,10 +426,12 @@ class SqlColaboradoresRepository:
                     """,
                     (colaborador_id, embedding_vetor_json, foto_base64, termo_lgpd_id, now_iso, usuario_id)
                 )
-            conn.commit()
+            if should_close:
+                conn.commit()
             return {"sucesso": True, "atualizado_em": now_iso}
         except Exception:
-            conn.rollback()
+            if should_close:
+                conn.rollback()
             raise
         finally:
             if should_close:
@@ -451,9 +463,11 @@ class SqlColaboradoresRepository:
                 "UPDATE colaboradores SET pin_ponto_hash = ? WHERE id = ?",
                 (pin_hash, colaborador_id)
             )
-            conn.commit()
+            if should_close:
+                conn.commit()
         except Exception:
-            conn.rollback()
+            if should_close:
+                conn.rollback()
             raise
         finally:
             if should_close:

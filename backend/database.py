@@ -1,9 +1,11 @@
+import logging
 import os
 import re
 import sqlite3
 import threading
 from contextlib import nullcontext
 _sqlite_lock = threading.RLock()
+_db_logger = logging.getLogger(__name__)
 from datetime import datetime
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
@@ -49,14 +51,14 @@ if IS_POSTGRES:
 elif ":memory:" in DATABASE_URL:
     engine = create_engine(
         DATABASE_URL,
-        connect_args={"check_same_thread": False},
+        connect_args={"check_same_thread": False, "timeout": 15.0},
         poolclass=StaticPool,
         future=True
     )
 else:
     engine = create_engine(
         DATABASE_URL,
-        connect_args={"check_same_thread": False},
+        connect_args={"check_same_thread": False, "timeout": 15.0},
         future=True
     )
 
@@ -141,7 +143,7 @@ class SQLAlchemyCompatCursor:
                     self._cur.execute(translated_sql)
             except sqlite3.OperationalError as e:
                 if "cannot start a transaction within a transaction" in str(e):
-                    pass
+                    _db_logger.debug("SQLite já em transação ao executar: %s", translated_sql[:80])
                 else:
                     raise
 
@@ -954,6 +956,18 @@ def init_db():
     );
     """)
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_totens_empresa ON totens(empresa_id);")
+
+    # ---------------------------------------------------------
+    # Controle de marca d'água para projeções assíncronas / retomada (TASK-132)
+    # ---------------------------------------------------------
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS projection_watermarks (
+        projection_name TEXT PRIMARY KEY,
+        last_event_id INTEGER NOT NULL DEFAULT 0,
+        last_nsr INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+    );
+    """)
 
     # Inserir dados padrão caso o banco esteja vazio (apenas em development/test via backend/seeds/seed_base.py)
     from .seeds.seed_base import seed_dados_base

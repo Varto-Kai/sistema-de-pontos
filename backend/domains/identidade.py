@@ -744,7 +744,7 @@ def validar_restricao_multi_admin(
 ) -> dict:
     """
     Aplica a invariante matemática de Governança Multi-Admin: `(total_admins_ativos - 1) < 2`.
-    Deve ser executada sob transação pessimista ativa (`repo.iniciar_transacao_admin()`).
+    Executada sob trava exclusiva na camada de infraestrutura via `executar_com_trava_admin`.
     """
     usuario_alvo = repo.buscar_usuario_por_id(user_id_alvo)
     if not usuario_alvo:
@@ -777,17 +777,16 @@ def alterar_role_usuario(
     if role_norm not in VALID_ROLES:
         raise BusinessRuleError(f"Perfil '{nova_role}' inválido. Permitidos: {VALID_ROLES}.")
 
-    repo.iniciar_transacao_admin()
-    try:
+    def _executar(repo_tx: IdentidadeRepositoryPort) -> dict:
         usuario_alvo = validar_restricao_multi_admin(
             user_id_alvo=user_id_alvo,
-            repo=repo,
+            repo=repo_tx,
             nova_role=role_norm,
             inativando=False
         )
         role_anterior = usuario_alvo["role"]
-        repo.atualizar_role_usuario(user_id_alvo, role_norm)
-        repo.registrar_auditoria_lgpd(
+        repo_tx.atualizar_role_usuario(user_id_alvo, role_norm)
+        repo_tx.registrar_auditoria_lgpd(
             usuario_id=admin_user["id"],
             acao="ALTERACAO_ROLE_USUARIO",
             tipo_recurso="usuarios",
@@ -799,7 +798,6 @@ def alterar_role_usuario(
             }),
             ip_origem=client_ip
         )
-        repo.confirmar_transacao()
         return {
             "sucesso": True,
             "id": user_id_alvo,
@@ -807,11 +805,8 @@ def alterar_role_usuario(
             "role_anterior": role_anterior,
             "nova_role": role_norm,
         }
-    except Exception:
-        repo.desfazer_transacao()
-        raise
-    finally:
-        repo.fechar()
+
+    return repo.executar_com_trava_admin(_executar)
 
 
 def inativar_conta_usuario(
@@ -820,15 +815,14 @@ def inativar_conta_usuario(
     repo: IdentidadeRepositoryPort,
     client_ip: str = "127.0.0.1"
 ) -> dict:
-    repo.iniciar_transacao_admin()
-    try:
+    def _executar(repo_tx: IdentidadeRepositoryPort) -> dict:
         usuario_alvo = validar_restricao_multi_admin(
             user_id_alvo=user_id_alvo,
-            repo=repo,
+            repo=repo_tx,
             inativando=True
         )
-        repo.inativar_usuario(user_id_alvo)
-        repo.registrar_auditoria_lgpd(
+        repo_tx.inativar_usuario(user_id_alvo)
+        repo_tx.registrar_auditoria_lgpd(
             usuario_id=admin_user["id"],
             acao="DESCOMISSIONAMENTO_USUARIO",
             tipo_recurso="usuarios",
@@ -840,7 +834,6 @@ def inativar_conta_usuario(
             }),
             ip_origem=client_ip
         )
-        repo.confirmar_transacao()
         return {
             "sucesso": True,
             "id": user_id_alvo,
@@ -848,11 +841,8 @@ def inativar_conta_usuario(
             "ativo": False,
             "mensagem": "Conta de usuário inativada com segurança.",
         }
-    except Exception:
-        repo.desfazer_transacao()
-        raise
-    finally:
-        repo.fechar()
+
+    return repo.executar_com_trava_admin(_executar)
 
 
 def criar_lote_convites(

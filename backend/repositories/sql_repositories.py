@@ -12,7 +12,7 @@ utilizando a engine SQLAlchemy / PostgreSQL 16 (`backend/database.py`).
 import calendar
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Any
-from ..database import get_connection
+from .base import SqlRepositoryBase
 from .shared_queries import (
     registrar_auditoria_lgpd_sql,
     buscar_colaborador_por_id_sql,
@@ -20,58 +20,19 @@ from .shared_queries import (
 )
 
 
-class SqlIdentidadeRepository:
+class SqlIdentidadeRepository(SqlRepositoryBase):
     """Implementação SQL concreta de `IdentidadeRepositoryPort`."""
 
     def __init__(self, conn=None):
-        self._conn = conn
-        self._in_tx = False
-        self._has_admin_lock = False
+        super().__init__(conn=conn)
 
-    def _acquire_conn(self):
-        if self._conn is not None:
-            return self._conn, False
-        return get_connection(), True
-
-    def iniciar_transacao_admin(self) -> None:
-        if self._conn is None:
-            self._conn = get_connection()
-        is_pg = getattr(self._conn, "_is_postgres", False)
-        if not is_pg and not self._has_admin_lock:
-            _sqlite_admin_lock.acquire()
-            self._has_admin_lock = True
-        self._in_tx = True
-        c = self._conn.cursor()
-        if is_pg:
-            c.execute("SELECT pg_advisory_xact_lock(2001);")
-        else:
-            c.execute("BEGIN IMMEDIATE")
-
-    def confirmar_transacao(self) -> None:
-        if self._conn is not None:
-            self._conn.commit()
-        self._in_tx = False
-
-    def desfazer_transacao(self) -> None:
-        if self._conn is not None:
-            try:
-                self._conn.rollback()
-            except Exception:
-                pass
-        self._in_tx = False
+    def executar_com_trava_admin(self, operacao):
+        from .unit_of_work import SqlUnitOfWork
+        with SqlUnitOfWork(conn=self._conn, lock_mode="admin") as uow:
+            return operacao(uow.repo(SqlIdentidadeRepository))
 
     def fechar(self) -> None:
-        self._in_tx = False
-        try:
-            if self._has_admin_lock:
-                self._has_admin_lock = False
-                _sqlite_admin_lock.release()
-        finally:
-            if self._conn is not None:
-                try:
-                    self._conn.close()
-                finally:
-                    self._conn = None
+        pass
 
     def buscar_usuario_por_id(self, user_id: int) -> Optional[dict]:
         with _sqlite_user_lock:
@@ -140,8 +101,9 @@ class SqlIdentidadeRepository:
             SET termo_lgpd_aceito = 1, termo_lgpd_data = ? 
             WHERE id = ?
             """, (aceito_em, usuario_id))
-            if not self._in_tx:
-                conn.commit()
+            if should_close:
+                if should_close:
+                    conn.commit()
         finally:
             if should_close:
                 conn.close()
@@ -155,8 +117,7 @@ class SqlIdentidadeRepository:
         detalhes: Optional[str] = None,
         ip_origem: str = "127.0.0.1"
     ) -> None:
-        conn, should_close = self._acquire_conn()
-        try:
+        with self._session(write=True) as (conn, _):
             registrar_auditoria_lgpd_sql(
                 conn=conn,
                 usuario_id=usuario_id,
@@ -166,11 +127,6 @@ class SqlIdentidadeRepository:
                 detalhes=detalhes,
                 ip_origem=ip_origem,
             )
-            if not self._in_tx and should_close:
-                conn.commit()
-        finally:
-            if should_close:
-                conn.close()
 
     def listar_auditoria_lgpd(self) -> List[dict]:
         conn, should_close = self._acquire_conn()
@@ -249,8 +205,9 @@ class SqlIdentidadeRepository:
                 convite_data.get("criado_por_usuario_id"),
             ))
             convite_id = c.lastrowid
-            if not self._in_tx:
-                conn.commit()
+            if should_close:
+                if should_close:
+                    conn.commit()
             return int(convite_id or 0)
         finally:
             if should_close:
@@ -318,8 +275,9 @@ class SqlIdentidadeRepository:
             WHERE LOWER(email) = ? AND usado_em IS NULL AND revogado = 0
             """, (email.lower().strip(),))
             affected = c.rowcount
-            if not self._in_tx:
-                conn.commit()
+            if should_close:
+                if should_close:
+                    conn.commit()
             return affected
         finally:
             if should_close:
@@ -335,8 +293,9 @@ class SqlIdentidadeRepository:
             SET usado_em = ?
             WHERE id = ?
             """, (ts, convite_id))
-            if not self._in_tx:
-                conn.commit()
+            if should_close:
+                if should_close:
+                    conn.commit()
         finally:
             if should_close:
                 conn.close()
@@ -462,8 +421,9 @@ class SqlIdentidadeRepository:
             VALUES (?, ?, 'Termo de Ciência de Coleta de Ponto e Biometria Facial para Fins Trabalhistas (Art. 7, II e Art. 11, II, a da LGPD)', ?, ?)
             """, (user_id, versao_termo, ip_origem, now_str))
 
-            if not self._in_tx:
-                conn.commit()
+            if should_close:
+                if should_close:
+                    conn.commit()
 
             c.execute("""
             SELECT u.*, c.nome as colaborador_nome, c.matricula, c.cargo, c.gestor_id
@@ -482,8 +442,9 @@ class SqlIdentidadeRepository:
         try:
             c = conn.cursor()
             c.execute("UPDATE usuarios SET role = ? WHERE id = ?", (nova_role, user_id))
-            if not self._in_tx:
-                conn.commit()
+            if should_close:
+                if should_close:
+                    conn.commit()
         finally:
             if should_close:
                 conn.close()
@@ -493,8 +454,9 @@ class SqlIdentidadeRepository:
         try:
             c = conn.cursor()
             c.execute("UPDATE usuarios SET ativo = 0 WHERE id = ?", (user_id,))
-            if not self._in_tx:
-                conn.commit()
+            if should_close:
+                if should_close:
+                    conn.commit()
         finally:
             if should_close:
                 conn.close()
@@ -542,8 +504,9 @@ class SqlIdentidadeRepository:
                     "INSERT INTO configuracoes_sistema (chave, valor, atualizado_em) VALUES (?, ?, ?)",
                     (chave, valor, now_str)
                 )
-            if not self._in_tx:
-                conn.commit()
+            if should_close:
+                if should_close:
+                    conn.commit()
         finally:
             if should_close:
                 conn.close()
@@ -564,8 +527,9 @@ class SqlIdentidadeRepository:
                 lote_data["criado_em"],
                 lote_data["criado_por"],
             ))
-            if not self._in_tx:
-                conn.commit()
+            if should_close:
+                if should_close:
+                    conn.commit()
         finally:
             if should_close:
                 conn.close()
@@ -581,8 +545,9 @@ class SqlIdentidadeRepository:
             SET enviados = ?, falhas = ?, status = ?
             WHERE id = ?
             """, (enviados, falhas, status, lote_id))
-            if not self._in_tx:
-                conn.commit()
+            if should_close:
+                if should_close:
+                    conn.commit()
         finally:
             if should_close:
                 conn.close()
@@ -599,7 +564,7 @@ class SqlIdentidadeRepository:
                 conn.close()
 
 
-class SqlRepPRepository:
+class SqlRepPRepository(SqlRepositoryBase):
     """Implementação SQL concreta de `RepPRepositoryPort`."""
 
     def __init__(self, conn=None):
@@ -609,7 +574,7 @@ class SqlRepPRepository:
 
     def _get_conn(self):
         if self._conn is None:
-            self._conn = get_connection()
+            self._conn, _ = self._acquire_conn()
         return self._conn
 
     def fechar(self) -> None:
@@ -638,58 +603,277 @@ class SqlRepPRepository:
     def buscar_marcacao_por_idempotency_key(
         self, colaborador_id: int, idempotency_key: str
     ) -> Optional[dict]:
-        c = self._get_conn().cursor()
-        c.execute("""
-        SELECT m.*, c.nome as colaborador_nome, c.cpf as colaborador_cpf
-        FROM marcacoes m
-        JOIN colaboradores c ON m.colaborador_id = c.id
-        WHERE m.colaborador_id = ? AND m.idempotency_key = ?
-        LIMIT 1
-        """, (colaborador_id, idempotency_key))
-        row = c.fetchone()
-        return dict(row) if row else None
+        with self._session(write=False) as (conn, _):
+            c = conn.cursor()
+            c.execute("""
+            SELECT m.*, c.nome as colaborador_nome, c.cpf as colaborador_cpf
+            FROM marcacoes m
+            JOIN colaboradores c ON m.colaborador_id = c.id
+            WHERE m.colaborador_id = ? AND m.idempotency_key = ?
+            LIMIT 1
+            """, (colaborador_id, idempotency_key))
+            row = c.fetchone()
+            if row:
+                return dict(row)
+
+            # Fallback na fonte oficial (event_store) caso a projeção ainda não tenha sido gravada
+            import json as _json
+            c.execute("""
+            SELECT payload FROM event_store
+            WHERE stream_id = 'rep_p-global' AND aggregate_id = ? AND event_type = 'MarcacaoRegistrada'
+            ORDER BY version DESC LIMIT 20
+            """, (str(colaborador_id),))
+            for ev_row in c.fetchall():
+                raw_p = ev_row["payload"]
+                payload = _json.loads(raw_p) if isinstance(raw_p, str) else (raw_p or {})
+                reg = payload.get("registro") or {}
+                if reg.get("idempotency_key") == idempotency_key:
+                    return dict(reg)
+            return None
 
     def verificar_dispositivo_conhecido(self, colaborador_id: int, device_id: str) -> bool:
-        c = self._get_conn().cursor()
-        c.execute("""
-        SELECT 1 FROM marcacoes 
-        WHERE colaborador_id = ? AND device_id = ? 
-        LIMIT 1
-        """, (colaborador_id, device_id))
-        return c.fetchone() is not None
+        with self._session(write=False) as (conn, _):
+            c = conn.cursor()
+            c.execute("""
+            SELECT 1 FROM marcacoes 
+            WHERE colaborador_id = ? AND device_id = ? 
+            LIMIT 1
+            """, (colaborador_id, device_id))
+            return c.fetchone() is not None
 
     def buscar_ultima_marcacao_colaborador(self, colaborador_id: int) -> Optional[dict]:
-        c = self._get_conn().cursor()
-        c.execute("""
-        SELECT data_hora_marcacao, data_hora_gravacao FROM marcacoes 
-        WHERE colaborador_id = ? ORDER BY nsr DESC LIMIT 1
-        """, (colaborador_id,))
-        row = c.fetchone()
-        return dict(row) if row else None
+        with self._session(write=False) as (conn, _):
+            c = conn.cursor()
+            c.execute("""
+            SELECT nsr, data_hora_marcacao, data_hora_gravacao FROM marcacoes 
+            WHERE colaborador_id = ? ORDER BY nsr DESC LIMIT 1
+            """, (colaborador_id,))
+            row = c.fetchone()
+            best = dict(row) if row else None
 
-    def iniciar_transacao_nsr(self) -> None:
-        conn = self._get_conn()
-        is_pg = getattr(conn, "_is_postgres", False)
-        if not is_pg and not self._has_nsr_lock:
-            _sqlite_nsr_lock.acquire()
-            self._has_nsr_lock = True
-        if not is_pg:
-            if self._conn is not None:
-                try:
-                    self._conn.rollback()
-                    self._conn.close()
-                except Exception:
-                    pass
-                self._conn = None
-            conn = self._get_conn()
-        c = conn.cursor()
-        c.execute("BEGIN IMMEDIATE")
+            import json as _json
+            c.execute("""
+            SELECT payload FROM event_store
+            WHERE stream_id = 'rep_p-global' AND aggregate_id = ? AND event_type = 'MarcacaoRegistrada'
+            ORDER BY version DESC LIMIT 1
+            """, (str(colaborador_id),))
+            ev_row = c.fetchone()
+            if ev_row:
+                raw_p = ev_row["payload"]
+                payload = _json.loads(raw_p) if isinstance(raw_p, str) else (raw_p or {})
+                reg = payload.get("registro") or {}
+                if reg and (best is None or int(reg.get("nsr", 0)) > int(best.get("nsr", 0))):
+                    best = {
+                        "nsr": reg.get("nsr"),
+                        "data_hora_marcacao": reg.get("data_hora_marcacao"),
+                        "data_hora_gravacao": reg.get("data_hora_gravacao"),
+                    }
+            return best
+
+    def executar_com_trava_nsr(self, operacao):
+        from .unit_of_work import SqlUnitOfWork
+        with SqlUnitOfWork(conn=self._conn, lock_mode="nsr") as uow:
+            return operacao(uow.repo(SqlRepPRepository))
 
     def obter_ultimo_registro_cadeia(self) -> Optional[dict]:
-        c = self._get_conn().cursor()
-        c.execute("SELECT nsr, hash_sha256 FROM marcacoes ORDER BY nsr DESC LIMIT 1")
-        row = c.fetchone()
-        return dict(row) if row else None
+        with self._session(write=False) as (conn, _):
+            c = conn.cursor()
+            c.execute("SELECT nsr, hash_sha256 FROM marcacoes ORDER BY nsr DESC LIMIT 1")
+            row = c.fetchone()
+            best = dict(row) if row else None
+
+            import json as _json
+            c.execute("""
+            SELECT payload FROM event_store
+            WHERE stream_id = 'rep_p-global' AND event_type = 'MarcacaoRegistrada'
+            ORDER BY version DESC LIMIT 1
+            """)
+            ev_row = c.fetchone()
+            if ev_row:
+                raw_p = ev_row["payload"]
+                payload = _json.loads(raw_p) if isinstance(raw_p, str) else (raw_p or {})
+                reg = payload.get("registro") or {}
+                if reg and (best is None or int(reg.get("nsr", 0)) > int(best.get("nsr", 0))):
+                    best = {
+                        "nsr": reg.get("nsr"),
+                        "hash_sha256": reg.get("hash_sha256"),
+                    }
+            return best
+
+    def inserir_marcacao_oficial(
+        self, registro: dict, justificativa_voluntaria: Optional[str] = None
+    ) -> int:
+        from ..core.events import DomainEvent
+        from .sql_event_store import SqlEventStoreRepository
+
+        with self._session(write=True) as (conn, _):
+            c = conn.cursor()
+            c.execute(
+                "SELECT COALESCE(MAX(version), 0) AS max_v FROM event_store WHERE stream_id = 'rep_p-global'"
+            )
+            max_row = c.fetchone()
+            expected_version = int(max_row["max_v"]) if max_row else 0
+            next_version = expected_version + 1
+
+            evento = DomainEvent(
+                stream_id="rep_p-global",
+                aggregate_type="rep_p",
+                aggregate_id=str(registro["colaborador_id"]),
+                version=next_version,
+                event_type="MarcacaoRegistrada",
+                payload={
+                    "registro": registro,
+                    "justificativa_voluntaria": justificativa_voluntaria,
+                },
+                metadata={"nsr": registro["nsr"]},
+                ocorrido_em=datetime.now(timezone.utc),
+            )
+            es_repo = SqlEventStoreRepository(conn=conn)
+            es_repo.append_to_stream("rep_p-global", [evento], expected_version=expected_version)
+
+            c.execute(
+                "SELECT id FROM event_store WHERE stream_id = 'rep_p-global' AND version = ?",
+                (next_version,),
+            )
+            ev_row = c.fetchone()
+            return int(ev_row["id"]) if ev_row else 0
+
+    def _aplicar_projecao_na_conexao(
+        self, conn, registro: dict, justificativa_voluntaria: Optional[str] = None, event_id: Optional[int] = None
+    ) -> None:
+        c = conn.cursor()
+        c.execute("SELECT 1 FROM marcacoes WHERE nsr = ? LIMIT 1", (registro["nsr"],))
+        if c.fetchone() is None:
+            c.execute("""
+            INSERT INTO marcacoes (
+                nsr, colaborador_id, cpf, data_hora_marcacao, data_hora_gravacao,
+                tipo_coletor, indicador_conexao, latitude, longitude, precisao_gps,
+                distancia_sede_metros, foto_base64, reconhecimento_facial_score,
+                hash_sha256, hash_anterior, idempotency_key, alerta_auditoria,
+                marcador_monotonico, device_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                registro["nsr"],
+                registro["colaborador_id"],
+                registro["cpf"],
+                registro["data_hora_marcacao"],
+                registro["data_hora_gravacao"],
+                registro["tipo_coletor"],
+                registro["indicador_conexao"],
+                registro["latitude"],
+                registro["longitude"],
+                registro["precisao_gps"],
+                registro["distancia_sede_metros"],
+                registro["foto_base64"],
+                registro["reconhecimento_facial_score"],
+                registro["hash_sha256"],
+                registro["hash_anterior"],
+                registro["idempotency_key"],
+                registro["alerta_auditoria"],
+                registro["marcador_monotonico"],
+                registro["device_id"]
+            ))
+
+        if justificativa_voluntaria and str(justificativa_voluntaria).strip():
+            c.execute("SELECT 1 FROM ajustes WHERE marcacao_id = ? LIMIT 1", (registro["nsr"],))
+            if c.fetchone() is None:
+                dt_marcacao = registro["data_hora_marcacao"]
+                data_hoje = dt_marcacao[:10]
+                hora_batida_str = dt_marcacao[11:16]
+                c.execute("""
+                INSERT INTO ajustes (
+                    colaborador_id, data_ajuste, hora_ajuste, tipo_ajuste,
+                    marcacao_id, justificativa, motivo_legal, status
+                ) VALUES (?, ?, ?, 'INCLUSAO_PONTO', ?, ?, 'Observação voluntária do colaborador', 'PENDENTE')
+                """, (
+                    registro["colaborador_id"],
+                    data_hoje,
+                    hora_batida_str,
+                    registro["nsr"],
+                    str(justificativa_voluntaria).strip()
+                ))
+
+        if event_id is not None and event_id > 0:
+            now_iso = datetime.now(timezone.utc).isoformat()
+            c.execute("""
+            INSERT INTO projection_watermarks (projection_name, last_event_id, last_nsr, updated_at)
+            VALUES ('marcacoes', ?, ?, ?)
+            ON CONFLICT(projection_name) DO UPDATE SET
+                last_event_id = CASE
+                    WHEN EXCLUDED.last_event_id > projection_watermarks.last_event_id THEN EXCLUDED.last_event_id
+                    ELSE projection_watermarks.last_event_id
+                END,
+                last_nsr = CASE
+                    WHEN EXCLUDED.last_nsr > projection_watermarks.last_nsr THEN EXCLUDED.last_nsr
+                    ELSE projection_watermarks.last_nsr
+                END,
+                updated_at = EXCLUDED.updated_at
+            """, (event_id, registro["nsr"], now_iso))
+
+    def projetar_marcacao_isolada(
+        self,
+        registro: dict,
+        justificativa_voluntaria: Optional[str] = None,
+        event_id: Optional[int] = None,
+    ) -> bool:
+        from .unit_of_work import SqlUnitOfWork
+        from ..services.error_reporter import registrar_erro_ponto
+
+        try:
+            with SqlUnitOfWork() as uow:
+                self._aplicar_projecao_na_conexao(
+                    uow.conn,
+                    registro=registro,
+                    justificativa_voluntaria=justificativa_voluntaria,
+                    event_id=event_id,
+                )
+            return True
+        except Exception as exc:
+            registrar_erro_ponto(
+                erro=exc,
+                colaborador_id=registro.get("colaborador_id"),
+                contexto={"etapa": "projecao_marcacao_isolada", "nsr": registro.get("nsr")},
+            )
+            return False
+
+    def sincronizar_projecoes_pendentes(self) -> int:
+        import json as _json
+        from .unit_of_work import SqlUnitOfWork
+
+        sincronizados = 0
+        with self._session(write=False) as (conn, _):
+            c = conn.cursor()
+            c.execute(
+                "SELECT last_event_id FROM projection_watermarks WHERE projection_name = 'marcacoes'"
+            )
+            wm_row = c.fetchone()
+            last_event_id = int(wm_row["last_event_id"]) if wm_row else 0
+
+            c.execute(
+                """
+                SELECT id, payload FROM event_store
+                WHERE stream_id = 'rep_p-global' AND event_type = 'MarcacaoRegistrada' AND id > ?
+                ORDER BY id ASC
+                """,
+                (last_event_id,),
+            )
+            pendentes = c.fetchall()
+
+        for row in pendentes:
+            raw_p = row["payload"]
+            payload = _json.loads(raw_p) if isinstance(raw_p, str) else (raw_p or {})
+            reg = payload.get("registro")
+            if not reg:
+                continue
+            with SqlUnitOfWork() as uow:
+                self._aplicar_projecao_na_conexao(
+                    uow.conn,
+                    registro=reg,
+                    justificativa_voluntaria=payload.get("justificativa_voluntaria"),
+                    event_id=int(row["id"]),
+                )
+            sincronizados += 1
+        return sincronizados
 
     def inserir_marcacao(
         self, registro: dict, justificativa_voluntaria: Optional[str] = None
@@ -742,25 +926,11 @@ class SqlRepPRepository:
                 justificativa_voluntaria.strip()
             ))
 
-    def confirmar_transacao(self) -> None:
-        try:
-            self._get_conn().commit()
-        finally:
-            if self._has_nsr_lock:
-                self._has_nsr_lock = False
-                _sqlite_nsr_lock.release()
-
-    def desfazer_transacao(self) -> None:
-        try:
-            if self._conn is not None:
-                self._conn.rollback()
-        finally:
-            if self._has_nsr_lock:
-                self._has_nsr_lock = False
-                _sqlite_nsr_lock.release()
+    def fechar(self) -> None:
+        pass
 
     def listar_marcacoes(self, colaborador_id: Optional[int], limite: int) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             if colaborador_id:
@@ -788,10 +958,11 @@ class SqlRepPRepository:
                 """, (limite,))
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def buscar_marcacao_por_id(self, marcacao_id: int) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("""
@@ -803,10 +974,11 @@ class SqlRepPRepository:
             row = c.fetchone()
             return dict(row) if row else None
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def listar_marcacoes_dia(self, colaborador_id: int, data_iso: str) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("""
@@ -817,10 +989,11 @@ class SqlRepPRepository:
             """, (colaborador_id, f"{data_iso}%"))
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def verificar_folga_compensatoria(self, colaborador_id: int, data_iso: str) -> bool:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("""
@@ -831,21 +1004,24 @@ class SqlRepPRepository:
         except Exception:
             return False
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def registrar_invalidacao_folga(self, colaborador_id: int, data_iso: str, novo_nsr: int) -> None:
         try:
             from .sql_event_store import SqlEventStoreRepository
+            from .unit_of_work import SqlUnitOfWork
             from ..domains.escalas import invalidar_folga_por_comparecimento_dominio
-            es_repo = SqlEventStoreRepository(conn=self._conn)
-            proj_repo = SqlEscalasProjectionRepository(conn=self._conn)
-            invalidar_folga_por_comparecimento_dominio(
-                colaborador_id=colaborador_id,
-                data_iso=data_iso,
-                novo_nsr=novo_nsr,
-                event_store=es_repo,
-                proj_repo=proj_repo,
-            )
+            with SqlUnitOfWork() as uow:
+                es_repo = uow.repo(SqlEventStoreRepository)
+                proj_repo = uow.repo(SqlEscalasProjectionRepository)
+                invalidar_folga_por_comparecimento_dominio(
+                    colaborador_id=colaborador_id,
+                    data_iso=data_iso,
+                    novo_nsr=novo_nsr,
+                    event_store=es_repo,
+                    proj_repo=proj_repo,
+                )
         except Exception:
             pass
 
@@ -889,17 +1065,13 @@ class SqlRepPRepository:
         return c.rowcount
 
 
-class SqlCltRepository:
+class SqlCltRepository(SqlRepositoryBase):
     """Implementação SQL concreta de `CltRepositoryPort`."""
 
     def __init__(self, conn=None):
         self._conn = conn
         self._in_tx = False
 
-    def _acquire_conn(self):
-        if self._conn is not None:
-            return self._conn, False
-        return get_connection(), True
 
     def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
         conn, should_close = self._acquire_conn()
@@ -916,7 +1088,7 @@ class SqlCltRepository:
         data_inicio: Optional[str] = None,
         data_fim: Optional[str] = None,
     ) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             if data_inicio and data_fim:
@@ -935,7 +1107,8 @@ class SqlCltRepository:
                 """, (colaborador_id, f"{mes_ano}%"))
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def listar_ajustes_periodo(
         self,
@@ -946,7 +1119,7 @@ class SqlCltRepository:
     ) -> List[dict]:
         from datetime import datetime, timedelta
         import calendar
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             if data_inicio and data_fim:
@@ -996,10 +1169,11 @@ class SqlCltRepository:
 
             return rows
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def buscar_espelho_mensal(self, colaborador_id: int, mes_ano: str) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("""
@@ -1028,7 +1202,8 @@ class SqlCltRepository:
             latest["versoes"] = rows
             return latest
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def listar_datas_afastamento_periodo(
         self,
@@ -1037,7 +1212,7 @@ class SqlCltRepository:
         data_inicio: Optional[str] = None,
         data_fim: Optional[str] = None,
     ) -> dict:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             if data_inicio and data_fim:
                 inicio_periodo = data_inicio
@@ -1088,20 +1263,17 @@ class SqlCltRepository:
 
             return datas_map
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
 
-class SqlPtrpRepository:
+class SqlPtrpRepository(SqlRepositoryBase):
     """Implementação SQL concreta de `PtrpRepositoryPort`."""
 
     def __init__(self, conn=None):
         self._conn = conn
         self._in_tx = False
 
-    def _acquire_conn(self):
-        if self._conn is not None:
-            return self._conn, False
-        return get_connection(), True
 
     def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
         conn, should_close = self._acquire_conn()
@@ -1113,19 +1285,20 @@ class SqlPtrpRepository:
 
 
     def obter_competencia(self, mes_ano: str) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT * FROM competencias WHERE mes_ano = ?", (mes_ano,))
             row = c.fetchone()
             return dict(row) if row else None
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def inserir_ajuste(
         self, dados_ajuste: dict, desconsiderar_marcacao_id: Optional[int] = None
     ) -> int:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("""
@@ -1157,13 +1330,16 @@ class SqlPtrpRepository:
                 WHERE id = ?
                 """, (dados_ajuste["justificativa"], desconsiderar_marcacao_id))
 
-            conn.commit()
+            if _own:
+
+                conn.commit()
             return ajuste_id
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def listar_ajustes(self, colaborador_id: Optional[int] = None) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             if colaborador_id:
@@ -1183,10 +1359,11 @@ class SqlPtrpRepository:
                 """)
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def buscar_ajuste_por_id(self, ajuste_id: int) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("""
@@ -1198,7 +1375,8 @@ class SqlPtrpRepository:
             row = c.fetchone()
             return dict(row) if row else None
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def atualizar_decisao_ajuste(
         self,
@@ -1211,7 +1389,7 @@ class SqlPtrpRepository:
         desconsiderar_marcacao_id: Optional[int] = None,
         motivo_desconsideracao: Optional[str] = None
     ) -> None:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("""
@@ -1231,9 +1409,12 @@ class SqlPtrpRepository:
                 WHERE id = ?
                 """, (motivo_desconsideracao or justificativa_decisao, desconsiderar_marcacao_id))
 
-            conn.commit()
+            if _own:
+
+                conn.commit()
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def listar_liderados_gestor(self, role: str, colaborador_id: Optional[int]) -> List[dict]:
         conn, should_close = self._acquire_conn()
@@ -1246,7 +1427,7 @@ class SqlPtrpRepository:
     def listar_ajustes_pendentes_equipe(self, liderados_ids: List[int]) -> List[dict]:
         if not liderados_ids:
             return []
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             placeholders = ",".join("?" for _ in liderados_ids)
@@ -1260,10 +1441,11 @@ class SqlPtrpRepository:
             """, liderados_ids)
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def contar_marcacoes_dia(self, colaborador_id: int, data_iso: str) -> int:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("""
@@ -1272,16 +1454,18 @@ class SqlPtrpRepository:
             """, (colaborador_id, f"{data_iso}%"))
             return c.fetchone()["qtd"]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def listar_todos_colaboradores(self) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT * FROM colaboradores ORDER BY id ASC")
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def salvar_fechamento_competencia(
         self,
@@ -1291,7 +1475,7 @@ class SqlPtrpRepository:
         fechado_por: str,
         espelhos_calculados: List[dict]
     ) -> None:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT id FROM competencias WHERE mes_ano = ?", (mes_ano,))
@@ -1352,9 +1536,12 @@ class SqlPtrpRepository:
                         tot["saldo_banco_minutos"]
                     ))
 
-            conn.commit()
+            if _own:
+
+                conn.commit()
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def salvar_reabertura_competencia(
         self,
@@ -1364,7 +1551,7 @@ class SqlPtrpRepository:
         reaberto_por: str,
         motivo: str
     ) -> None:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("""
@@ -1392,12 +1579,15 @@ class SqlPtrpRepository:
                     ) VALUES (?, ?, ?, 0, 'ABERTO')
                     """, (cid, mes_ano, nova_versao))
 
-            conn.commit()
+            if _own:
+
+                conn.commit()
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def listar_historico_espelhos_competencia(self, mes_ano: str) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("""
@@ -1409,10 +1599,11 @@ class SqlPtrpRepository:
             """, (mes_ano,))
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def buscar_ultimo_espelho_colaborador(self, colaborador_id: int, mes_ano: str) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("""
@@ -1424,7 +1615,8 @@ class SqlPtrpRepository:
             row = c.fetchone()
             return dict(row) if row else None
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def salvar_assinatura_espelho(
         self,
@@ -1435,7 +1627,7 @@ class SqlPtrpRepository:
         ip_assinatura: str,
         hash_espelho: str
     ) -> None:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("""
@@ -1465,9 +1657,12 @@ class SqlPtrpRepository:
                 ) VALUES (?, ?, ?, 1, ?, ?, ?, 'AGUARDANDO_GESTOR', 'FECHADO')
                 """, (colaborador_id, mes_ano, versao, data_assinatura, ip_assinatura, hash_espelho))
 
-            conn.commit()
+            if _own:
+
+                conn.commit()
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def registrar_auditoria_lgpd(
         self,
@@ -1478,8 +1673,7 @@ class SqlPtrpRepository:
         detalhes: Optional[str] = None,
         ip_origem: str = "127.0.0.1"
     ) -> None:
-        conn, should_close = self._acquire_conn()
-        try:
+        with self._session(write=True) as (conn, _):
             registrar_auditoria_lgpd_sql(
                 conn=conn,
                 usuario_id=usuario_id,
@@ -1489,25 +1683,18 @@ class SqlPtrpRepository:
                 detalhes=detalhes,
                 ip_origem=ip_origem,
             )
-        finally:
-            if should_close:
-                conn.close()
 
 
-class SqlFiscalRepository:
+class SqlFiscalRepository(SqlRepositoryBase):
     """Implementação SQL concreta de `FiscalRepositoryPort`."""
 
     def __init__(self, conn=None):
         self._conn = conn
         self._in_tx = False
 
-    def _acquire_conn(self):
-        if self._conn is not None:
-            return self._conn, False
-        return get_connection(), True
 
     def listar_todas_marcacoes_ordenadas(self) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("""
@@ -1518,20 +1705,22 @@ class SqlFiscalRepository:
             """)
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def obter_empresa_padrao(self) -> dict:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT * FROM empresas LIMIT 1")
             row = c.fetchone()
             return dict(row) if row else {"cnpj": "00000000000000", "razao_social": "EMPRESA EXEMPLO"}
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def buscar_empresa_por_id(self, empresa_id: int) -> dict:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT * FROM empresas WHERE id = ?", (empresa_id,))
@@ -1541,7 +1730,8 @@ class SqlFiscalRepository:
                 row = c.fetchone()
             return dict(row) if row else {"id": empresa_id, "razao_social": "EMPRESA PADRÃO", "cnpj": "00.000.000/0001-00"}
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def listar_marcacoes_intervalo(
         self,
@@ -1549,7 +1739,7 @@ class SqlFiscalRepository:
         data_fim: Optional[str],
         colaborador_id: Optional[int] = None
     ) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             query = "SELECT * FROM marcacoes WHERE 1=1"
@@ -1567,7 +1757,8 @@ class SqlFiscalRepository:
             c.execute(query, params)
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def listar_colaboradores_fiscal(
         self,
@@ -1576,7 +1767,7 @@ class SqlFiscalRepository:
         filtro_colaborador_id: Optional[int] = None,
         empresa_id: Optional[int] = None
     ) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             if filtro_colaborador_id is not None:
@@ -1599,7 +1790,8 @@ class SqlFiscalRepository:
                     )
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def listar_ajustes_intervalo(
         self,
@@ -1608,7 +1800,7 @@ class SqlFiscalRepository:
         data_fim: str,
         apenas_inclusao: Optional[bool] = None
     ) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             if apenas_inclusao is True:
@@ -1633,19 +1825,21 @@ class SqlFiscalRepository:
                 """, (colaborador_id, data_inicio, data_fim))
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def obter_competencia(self, mes_ano: str) -> Optional[dict]:
         return SqlPtrpRepository().obter_competencia(mes_ano)
 
     def listar_rubricas_empresa(self, empresa_id: int) -> dict:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT * FROM rubricas_folha WHERE empresa_id = ?", (empresa_id,))
             return {r["tipo_evento"]: dict(r) for r in c.fetchall()}
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def registrar_auditoria_lgpd(
         self,
@@ -1656,8 +1850,7 @@ class SqlFiscalRepository:
         detalhes: Optional[str] = None,
         ip_origem: str = "127.0.0.1"
     ) -> None:
-        conn, should_close = self._acquire_conn()
-        try:
+        with self._session(write=True) as (conn, _):
             registrar_auditoria_lgpd_sql(
                 conn=conn,
                 usuario_id=usuario_id,
@@ -1667,12 +1860,9 @@ class SqlFiscalRepository:
                 detalhes=detalhes,
                 ip_origem=ip_origem,
             )
-        finally:
-            if should_close:
-                conn.close()
 
 
-class SqlEscalasProjectionRepository:
+class SqlEscalasProjectionRepository(SqlRepositoryBase):
     """
     Implementação SQL concreta de `EscalasProjectionPort` (TASK-085 / ADR-006).
     Gerencia as projeções de leitura CQRS (`escalas_planejadas`, `solicitacoes_escala`)
@@ -1682,10 +1872,6 @@ class SqlEscalasProjectionRepository:
     def __init__(self, conn=None):
         self._conn = conn
 
-    def _acquire_conn(self):
-        if self._conn is not None:
-            return self._conn, False
-        return get_connection(), True
 
     def obter_turnos(self, empresa_id: Optional[int] = None) -> List[dict]:
         conn, should_close = self._acquire_conn()
@@ -1732,7 +1918,8 @@ class SqlEscalasProjectionRepository:
                     turno_data.get("quorum_minimo", 4), turno_data.get("cor_identificadora", "#0284C7"),
                     turno_data.get("ativo", 1), turno_data["id"]
                 ))
-                conn.commit()
+                if should_close:
+                    conn.commit()
                 return turno_data["id"]
             else:
                 c.execute("""
@@ -1746,7 +1933,8 @@ class SqlEscalasProjectionRepository:
                     turno_data.get("intervalo_minutos", 60), turno_data.get("quorum_minimo", 4),
                     turno_data.get("cor_identificadora", "#0284C7"), turno_data.get("ativo", 1)
                 ))
-                conn.commit()
+                if should_close:
+                    conn.commit()
                 return int(c.lastrowid or 0)
         finally:
             if should_close:
@@ -1887,7 +2075,8 @@ class SqlEscalasProjectionRepository:
                         actual_payload["data_solicitada"], actual_payload["turno_solicitado_id"],
                         actual_payload["motivo"], actual_payload.get("status", "PENDENTE"), actual_version, now_iso
                     ))
-                conn.commit()
+                if should_close:
+                    conn.commit()
 
             elif actual_type == "SolicitacaoEscalaHomologada":
                 solic_id = int(actual_payload["solicitacao_id"])
@@ -1910,7 +2099,8 @@ class SqlEscalasProjectionRepository:
                     actual_version,
                     solic_id
                 ))
-                conn.commit()
+                if should_close:
+                    conn.commit()
 
             elif actual_type == "SolicitacaoEscalaRecusada":
                 solic_id = int(actual_payload["solicitacao_id"])
@@ -1929,7 +2119,8 @@ class SqlEscalasProjectionRepository:
                     actual_version,
                     solic_id
                 ))
-                conn.commit()
+                if should_close:
+                    conn.commit()
 
             elif actual_type in ("EscalaDiariaAtribuida", "FolgaCompensatoriaAgendada", "PlantaoEmergencialAlocado"):
                 colab_id = actual_payload["colaborador_id"]
@@ -1968,7 +2159,8 @@ class SqlEscalasProjectionRepository:
                         colab_id, turno_id, data_str, inicio_p, fim_p,
                         tipo_dia, origem, solic_origem, version, now_iso
                     ))
-                conn.commit()
+                if should_close:
+                    conn.commit()
         finally:
             if should_close:
                 conn.close()

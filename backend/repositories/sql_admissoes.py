@@ -2,19 +2,15 @@
 from datetime import datetime
 from typing import List, Optional
 
-from ..database import get_connection
+from .base import SqlRepositoryBase
 from .shared_queries import registrar_auditoria_lgpd_sql, buscar_colaborador_por_id_sql
 
 
-class SqlAdmissoesRepository:
+class SqlAdmissoesRepository(SqlRepositoryBase):
     def __init__(self, conn=None):
         self._conn = conn
         self._in_tx = False
 
-    def _acquire_conn(self):
-        if self._conn is not None:
-            return self._conn, False
-        return get_connection(), True
 
     def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
         conn, should_close = self._acquire_conn()
@@ -25,37 +21,40 @@ class SqlAdmissoesRepository:
                 conn.close()
 
     def buscar_colaborador_por_cpf(self, cpf: str) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT * FROM colaboradores WHERE cpf = ?", (cpf,))
             row = c.fetchone()
             return dict(row) if row else None
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def buscar_colaborador_por_matricula(self, matricula: str) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT * FROM colaboradores WHERE matricula = ?", (matricula,))
             row = c.fetchone()
             return dict(row) if row else None
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def obter_empresa_padrao(self) -> dict:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT * FROM empresas LIMIT 1")
             row = c.fetchone()
             return dict(row) if row else {"id": 1}
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def criar_processo_admissao(self, dados: dict) -> dict:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -86,16 +85,19 @@ class SqlAdmissoesRepository:
                 ),
             )
             new_id = int(c.lastrowid or 0)
-            conn.commit()
+            if _own:
+                conn.commit()
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
         return self.buscar_processo_por_id(new_id) or {}
 
     def listar_processos_admissao(self, status: Optional[str] = None) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             clauses = ["1=1"]
@@ -114,20 +116,22 @@ class SqlAdmissoesRepository:
             )
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def buscar_processo_por_id(self, processo_id: int) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT * FROM processos_admissao WHERE id = ?", (processo_id,))
             row = c.fetchone()
             return dict(row) if row else None
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def buscar_processo_por_token_hash(self, token_hash: str) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -137,7 +141,8 @@ class SqlAdmissoesRepository:
             row = c.fetchone()
             return dict(row) if row else None
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def submeter_dados_candidato(
         self,
@@ -146,7 +151,7 @@ class SqlAdmissoesRepository:
         docs_json: str,
         submetido_em: str,
     ) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -160,12 +165,15 @@ class SqlAdmissoesRepository:
                 """,
                 (dados_json, docs_json, submetido_em, processo_id),
             )
-            conn.commit()
+            if _own:
+                conn.commit()
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
         return self.buscar_processo_por_id(processo_id)
 
     def efetivar_admissao_acid(
@@ -176,7 +184,7 @@ class SqlAdmissoesRepository:
         periodo_aquisitivo_dados: dict,
         efetivado_em: str,
     ) -> dict:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -269,13 +277,16 @@ class SqlAdmissoesRepository:
                 """,
                 (colab_id, efetivado_em, processo_id),
             )
-            conn.commit()
+            if _own:
+                conn.commit()
             return {"colaborador_id": colab_id, "processo_id": processo_id}
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def registrar_auditoria_lgpd(
         self,
@@ -286,8 +297,7 @@ class SqlAdmissoesRepository:
         detalhes: Optional[str] = None,
         ip_origem: str = "127.0.0.1",
     ) -> None:
-        conn, should_close = self._acquire_conn()
-        try:
+        with self._session(write=True) as (conn, _):
             registrar_auditoria_lgpd_sql(
                 conn=conn,
                 usuario_id=usuario_id,
@@ -297,6 +307,3 @@ class SqlAdmissoesRepository:
                 detalhes=detalhes,
                 ip_origem=ip_origem,
             )
-        finally:
-            if should_close:
-                conn.close()

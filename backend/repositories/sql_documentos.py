@@ -2,19 +2,15 @@
 from datetime import datetime
 from typing import List, Optional
 
-from ..database import get_connection
+from .base import SqlRepositoryBase
 from .shared_queries import registrar_auditoria_lgpd_sql, buscar_colaborador_por_id_sql
 
 
-class SqlDocumentosRepository:
+class SqlDocumentosRepository(SqlRepositoryBase):
     def __init__(self, conn=None):
         self._conn = conn
         self._in_tx = False
 
-    def _acquire_conn(self):
-        if self._conn is not None:
-            return self._conn, False
-        return get_connection(), True
 
     def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
         conn, should_close = self._acquire_conn()
@@ -25,7 +21,7 @@ class SqlDocumentosRepository:
                 conn.close()
 
     def listar_liderados_gestor(self, role: str, colaborador_id: Optional[int]) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             if role == "admin":
@@ -42,7 +38,8 @@ class SqlDocumentosRepository:
                 )
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def listar_documentos(
         self,
@@ -53,7 +50,7 @@ class SqlDocumentosRepository:
         visivel_colaborador_only: bool = False,
         excluir_atestados_terceiros_cid: Optional[int] = None,
     ) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             clauses = ["1=1"]
@@ -99,10 +96,11 @@ class SqlDocumentosRepository:
             )
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def buscar_documento_por_id(self, doc_id: int) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -120,10 +118,11 @@ class SqlDocumentosRepository:
             row = c.fetchone()
             return dict(row) if row else None
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def criar_documento(self, dados: dict) -> dict:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -150,16 +149,19 @@ class SqlDocumentosRepository:
                 ),
             )
             doc_id = int(c.lastrowid or 0)
-            conn.commit()
+            if _own:
+                conn.commit()
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
         return self.buscar_documento_por_id(doc_id) or {}
 
     def atualizar_documento(self, doc_id: int, dados: dict) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             set_clauses = []
@@ -180,30 +182,36 @@ class SqlDocumentosRepository:
                 return self.buscar_documento_por_id(doc_id)
             params.append(doc_id)
             c.execute(f"UPDATE documentos_prontuario SET {', '.join(set_clauses)} WHERE id = ?", tuple(params))
-            conn.commit()
+            if _own:
+                conn.commit()
             return self.buscar_documento_por_id(doc_id)
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def excluir_documento(self, doc_id: int) -> bool:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("DELETE FROM documentos_prontuario WHERE id = ?", (doc_id,))
             deleted = c.rowcount > 0
-            conn.commit()
+            if _own:
+                conn.commit()
             return deleted
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def listar_pastas(self, empresa_id: int = 1) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -219,10 +227,11 @@ class SqlDocumentosRepository:
             )
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def buscar_pasta_por_slug(self, slug: str, empresa_id: int = 1) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -232,10 +241,11 @@ class SqlDocumentosRepository:
             row = c.fetchone()
             return dict(row) if row else None
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def criar_pasta(self, dados: dict) -> dict:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             now_iso = dados.get("criado_em") or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -257,17 +267,20 @@ class SqlDocumentosRepository:
                 ),
             )
             pasta_id = int(c.lastrowid or 0)
-            conn.commit()
+            if _own:
+                conn.commit()
             c.execute("SELECT * FROM ged_configuracoes_pastas WHERE id = ?", (pasta_id,))
             return dict(c.fetchone() or {})
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def atualizar_pasta(self, pasta_id: int, dados: dict) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             set_clauses = []
@@ -293,32 +306,38 @@ class SqlDocumentosRepository:
                 return dict(row) if row else None
             params.append(pasta_id)
             c.execute(f"UPDATE ged_configuracoes_pastas SET {', '.join(set_clauses)} WHERE id = ?", tuple(params))
-            conn.commit()
+            if _own:
+                conn.commit()
             c.execute("SELECT * FROM ged_configuracoes_pastas WHERE id = ?", (pasta_id,))
             row = c.fetchone()
             return dict(row) if row else None
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def excluir_pasta(self, pasta_id: int) -> bool:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("DELETE FROM ged_configuracoes_pastas WHERE id = ?", (pasta_id,))
             deleted = c.rowcount > 0
-            conn.commit()
+            if _own:
+                conn.commit()
             return deleted
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def criar_envelope(self, dados: dict, signatarios: List[dict]) -> dict:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             now_iso = dados.get("criado_em") or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -365,16 +384,19 @@ class SqlDocumentosRepository:
                         "PENDENTE",
                     ),
                 )
-            conn.commit()
+            if _own:
+                conn.commit()
             return self.buscar_envelope_por_id(envelope_id) or {}
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def buscar_envelope_por_id(self, envelope_id: int) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT * FROM ged_envelopes_read_model WHERE id = ?", (envelope_id,))
@@ -389,10 +411,11 @@ class SqlDocumentosRepository:
             env["signatarios"] = [dict(r) for r in c.fetchall()]
             return env
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def listar_envelopes(self, empresa_id: int = 1, status: Optional[str] = None) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             if status:
@@ -428,7 +451,8 @@ class SqlDocumentosRepository:
                 env["signatarios"] = [dict(s) for s in c.fetchall()]
             return envelopes
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def registrar_auditoria_lgpd(
         self,
@@ -439,8 +463,7 @@ class SqlDocumentosRepository:
         detalhes: Optional[str] = None,
         ip_origem: str = "127.0.0.1",
     ) -> None:
-        conn, should_close = self._acquire_conn()
-        try:
+        with self._session(write=True) as (conn, _):
             registrar_auditoria_lgpd_sql(
                 conn=conn,
                 usuario_id=usuario_id,
@@ -450,6 +473,3 @@ class SqlDocumentosRepository:
                 detalhes=detalhes,
                 ip_origem=ip_origem,
             )
-        finally:
-            if should_close:
-                conn.close()
