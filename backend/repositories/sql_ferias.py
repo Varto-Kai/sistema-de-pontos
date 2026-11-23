@@ -2,7 +2,7 @@
 from datetime import date, datetime, timedelta
 from typing import List, Optional
 
-from ..database import get_connection
+from .base import SqlRepositoryBase
 from .shared_queries import registrar_auditoria_lgpd_sql, buscar_colaborador_por_id_sql
 
 
@@ -41,15 +41,11 @@ def calcular_datas_periodo_aquisitivo(
     }
 
 
-class SqlFeriasRepository:
+class SqlFeriasRepository(SqlRepositoryBase):
     def __init__(self, conn=None):
         self._conn = conn
         self._in_tx = False
 
-    def _acquire_conn(self):
-        if self._conn is not None:
-            return self._conn, False
-        return get_connection(), True
 
     def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
         conn, should_close = self._acquire_conn()
@@ -60,7 +56,7 @@ class SqlFeriasRepository:
                 conn.close()
 
     def listar_liderados_gestor(self, role: str, colaborador_id: Optional[int]) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             if role == "admin":
@@ -76,10 +72,11 @@ class SqlFeriasRepository:
                 c.execute("SELECT * FROM colaboradores WHERE id = ?", (colaborador_id,))
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def listar_periodos_aquisitivos(self, colaborador_id: int) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -92,7 +89,8 @@ class SqlFeriasRepository:
             )
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def garantir_periodo_aquisitivo_atual(
         self, colaborador_id: int, data_admissao: Optional[str] = None
@@ -105,7 +103,7 @@ class SqlFeriasRepository:
             data_admissao=data_admissao,
             retroagir_se_ausente=(data_admissao is None),
         )
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -125,23 +123,27 @@ class SqlFeriasRepository:
                     datas["status"],
                 ),
             )
-            conn.commit()
+            if _own:
+                conn.commit()
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
         return self.listar_periodos_aquisitivos(colaborador_id)
 
     def buscar_periodo_aquisitivo(self, periodo_id: int) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT * FROM periodos_aquisitivos WHERE id = ?", (periodo_id,))
             row = c.fetchone()
             return dict(row) if row else None
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def listar_solicitacoes_ferias(
         self,
@@ -149,7 +151,7 @@ class SqlFeriasRepository:
         status: Optional[str] = None,
         periodo_aquisitivo_id: Optional[int] = None,
     ) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             clauses = ["1=1"]
@@ -189,10 +191,11 @@ class SqlFeriasRepository:
             )
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def buscar_solicitacao_ferias(self, solicitacao_id: int) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -216,10 +219,11 @@ class SqlFeriasRepository:
             row = c.fetchone()
             return dict(row) if row else None
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def criar_solicitacao_ferias(self, dados: dict) -> int:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -245,13 +249,16 @@ class SqlFeriasRepository:
                 ),
             )
             new_id = int(c.lastrowid or 0)
-            conn.commit()
+            if _own:
+                conn.commit()
             return new_id
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def atualizar_status_solicitacao_ferias(
         self,
@@ -261,7 +268,7 @@ class SqlFeriasRepository:
         justificativa_decisao: Optional[str],
         decidido_em: str,
     ) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -281,18 +288,21 @@ class SqlFeriasRepository:
                     solicitacao_id,
                 ),
             )
-            conn.commit()
+            if _own:
+                conn.commit()
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
         return self.buscar_solicitacao_ferias(solicitacao_id)
 
     def consumir_dias_periodo_aquisitivo(
         self, periodo_id: int, dias_gozados_add: int, dias_vendidos_add: int
     ) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT * FROM periodos_aquisitivos WHERE id = ?", (periodo_id,))
@@ -313,30 +323,36 @@ class SqlFeriasRepository:
                 """,
                 (novo_gozado, novo_vendido, novo_status, periodo_id),
             )
-            conn.commit()
+            if _own:
+                conn.commit()
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
         return self.buscar_periodo_aquisitivo(periodo_id)
 
     def atualizar_status_contratual_colaborador(
         self, colaborador_id: int, status_contratual: str
     ) -> None:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
                 "UPDATE colaboradores SET status_contratual = ? WHERE id = ?",
                 (status_contratual, colaborador_id),
             )
-            conn.commit()
+            if _own:
+                conn.commit()
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def registrar_auditoria_lgpd(
         self,
@@ -347,8 +363,7 @@ class SqlFeriasRepository:
         detalhes: Optional[str] = None,
         ip_origem: str = "127.0.0.1",
     ) -> None:
-        conn, should_close = self._acquire_conn()
-        try:
+        with self._session(write=True) as (conn, _):
             registrar_auditoria_lgpd_sql(
                 conn=conn,
                 usuario_id=usuario_id,
@@ -358,6 +373,3 @@ class SqlFeriasRepository:
                 detalhes=detalhes,
                 ip_origem=ip_origem,
             )
-        finally:
-            if should_close:
-                conn.close()

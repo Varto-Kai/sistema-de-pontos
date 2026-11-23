@@ -1,5 +1,5 @@
 """
-Consultas e Operações SQL Compartilhadas (Shared Persistence Helpers — TASK-092).
+Consultas e Operações SQL Compartilhadas (Shared Persistence Helpers — TASK-092 / TASK-132).
 
 Unifica operações transversais que antes eram duplicadas em múltiplos repositórios:
 - Inserção de registros de auditoria LGPD
@@ -7,8 +7,9 @@ Unifica operações transversais que antes eram duplicadas em múltiplos reposit
 - Resolução hierárquica de liderados por perfil (gestor / admin / colaborador)
 """
 from datetime import datetime
-from typing import Optional, List, Any
-from ..database import get_connection
+from typing import Any, List, Optional
+
+from .base import SqlRepositoryBase
 
 
 def registrar_auditoria_lgpd_sql(
@@ -20,12 +21,8 @@ def registrar_auditoria_lgpd_sql(
     detalhes: Optional[str] = None,
     ip_origem: str = "127.0.0.1",
 ) -> None:
-    should_close = False
-    if conn is None:
-        conn = get_connection()
-        should_close = True
-    try:
-        c = conn.cursor()
+    with SqlRepositoryBase(conn=conn)._session(write=True) as (active_conn, _):
+        c = active_conn.cursor()
         c.execute(
             """
             INSERT INTO auditoria_lgpd (usuario_id, acao, tipo_recurso, recurso_id, ip_origem, detalhes, criado_em)
@@ -41,25 +38,14 @@ def registrar_auditoria_lgpd_sql(
                 datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             ),
         )
-        conn.commit()
-    finally:
-        if should_close:
-            conn.close()
 
 
 def buscar_colaborador_por_id_sql(conn: Optional[Any], colaborador_id: int) -> Optional[dict]:
-    should_close = False
-    if conn is None:
-        conn = get_connection()
-        should_close = True
-    try:
-        c = conn.cursor()
+    with SqlRepositoryBase(conn=conn)._session(write=False) as (active_conn, _):
+        c = active_conn.cursor()
         c.execute("SELECT * FROM colaboradores WHERE id = ?", (colaborador_id,))
         row = c.fetchone()
         return dict(row) if row else None
-    finally:
-        if should_close:
-            conn.close()
 
 
 def listar_liderados_gestor_sql(
@@ -69,12 +55,8 @@ def listar_liderados_gestor_sql(
     incluir_desligados: bool = False,
     incluir_proprio: bool = True,
 ) -> List[dict]:
-    should_close = False
-    if conn is None:
-        conn = get_connection()
-        should_close = True
-    try:
-        c = conn.cursor()
+    with SqlRepositoryBase(conn=conn)._session(write=False) as (active_conn, _):
+        c = active_conn.cursor()
         status_filter = "" if incluir_desligados else "AND COALESCE(status_contratual, 'ATIVO') != 'DESLIGADO'"
 
         if role in ("admin", "rh"):
@@ -126,7 +108,7 @@ def listar_liderados_gestor_sql(
             return liderados
 
         # Colaborador comum: retorna a si mesmo
-        colab = buscar_colaborador_por_id_sql(conn, cid)
+        colab = buscar_colaborador_por_id_sql(active_conn, cid)
         if colab:
             return [{
                 "id": colab["id"],
@@ -136,6 +118,3 @@ def listar_liderados_gestor_sql(
                 "departamento": colab.get("departamento"),
             }]
         return []
-    finally:
-        if should_close:
-            conn.close()

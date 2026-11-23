@@ -15,22 +15,17 @@ from ..core.events import (
     OptimisticConcurrencyError,
     SnapshotStorePort,
 )
-from ..database import get_connection
+from .base import SqlRepositoryBase
 
 
-class SqlEventStoreRepository(EventStorePort, SnapshotStorePort):
+class SqlEventStoreRepository(SqlRepositoryBase, EventStorePort, SnapshotStorePort):
     """
     Repositório SQL unificado de Event Store e Snapshots.
     Suporta concorrência otimista (OCC), isolamento por stream e Time Travel.
     """
 
     def __init__(self, conn=None):
-        self._conn = conn
-
-    def _acquire_conn(self):
-        if self._conn is not None:
-            return self._conn, False
-        return get_connection(), True
+        super().__init__(conn=conn)
 
     @staticmethod
     def _parse_json(value: Any) -> dict[str, Any]:
@@ -133,7 +128,8 @@ class SqlEventStoreRepository(EventStorePort, SnapshotStorePort):
                         ) from exc
                     raise
 
-            conn.commit()
+            if should_close:
+                conn.commit()
         finally:
             if should_close:
                 conn.close()
@@ -225,7 +221,8 @@ class SqlEventStoreRepository(EventStorePort, SnapshotStorePort):
                     criado_str
                 )
             )
-            conn.commit()
+            if should_close:
+                conn.commit()
         finally:
             if should_close:
                 conn.close()

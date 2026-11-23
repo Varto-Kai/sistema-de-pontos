@@ -1,3 +1,4 @@
+from .base import SqlRepositoryBase
 from .sql_repositories import (
     SqlIdentidadeRepository,
     SqlRepPRepository,
@@ -22,6 +23,7 @@ from .shared_queries import (
 )
 
 __all__ = [
+    "SqlRepositoryBase",
     "SqlIdentidadeRepository",
     "SqlRepPRepository",
     "SqlCltRepository",

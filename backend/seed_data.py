@@ -1,17 +1,22 @@
 import os
 from datetime import datetime, timedelta
-from .database import get_connection, init_db
+from .database import init_db
 from .portaria671 import Portaria671AFD
+from .repositories.unit_of_work import SqlUnitOfWork
 
 def seed_sample_data():
     init_db()
-    conn = get_connection()
+    with SqlUnitOfWork() as uow:
+        conn = uow.conn
+        _seed_sample_data_na_conexao(conn)
+
+
+def _seed_sample_data_na_conexao(conn):
     c = conn.cursor()
 
     # Verificar se já existem marcações
     c.execute("SELECT COUNT(*) as cnt FROM marcacoes")
     if c.fetchone()["cnt"] > 0:
-        conn.close()
         print("Marcações já existem no banco.")
         return
 
@@ -98,7 +103,6 @@ def seed_sample_data():
     """)
 
     conn.commit()
-    conn.close()
     print("Dados de demonstração populados com sucesso!")
 
 if __name__ == "__main__":

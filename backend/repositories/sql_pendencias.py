@@ -1,7 +1,7 @@
 """Implementação SQL concreta de `PendenciasRepositoryPort` (Sprint 1 — TASK-088)."""
 from typing import List, Optional
 
-from ..database import get_connection
+from .base import SqlRepositoryBase
 from .shared_queries import listar_liderados_gestor_sql
 
 
@@ -15,15 +15,11 @@ def _build_in_filter(column: str, ids: Optional[List[int]], params: List[object]
     return f" AND {column} IN ({placeholders})"
 
 
-class SqlPendenciasRepository:
+class SqlPendenciasRepository(SqlRepositoryBase):
     def __init__(self, conn=None):
         self._conn = conn
         self._in_tx = False
 
-    def _acquire_conn(self):
-        if self._conn is not None:
-            return self._conn, False
-        return get_connection(), True
 
     def listar_liderados_gestor(self, role: str, colaborador_id: Optional[int]) -> List[dict]:
         conn, should_close = self._acquire_conn()
@@ -36,7 +32,7 @@ class SqlPendenciasRepository:
     def listar_ajustes_pendentes(
         self, liderados_ids: Optional[List[int]] = None, limit: int = 50, offset: int = 0
     ) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             params: List[object] = []
@@ -62,12 +58,13 @@ class SqlPendenciasRepository:
             )
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def listar_atestados_pendentes(
         self, liderados_ids: Optional[List[int]] = None, limit: int = 50, offset: int = 0
     ) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             params: List[object] = []
@@ -104,12 +101,13 @@ class SqlPendenciasRepository:
             )
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def listar_inconsistencias_abertas(
         self, liderados_ids: Optional[List[int]] = None, limit: int = 50, offset: int = 0
     ) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             params: List[object] = []
@@ -134,12 +132,13 @@ class SqlPendenciasRepository:
             )
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def listar_solicitacoes_escala_pendentes(
         self, liderados_ids: Optional[List[int]] = None, limit: int = 50, offset: int = 0
     ) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             params: List[object] = []
@@ -164,20 +163,22 @@ class SqlPendenciasRepository:
             )
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def buscar_inconsistencia_por_id(self, inconsistencia_id: int) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute("SELECT * FROM inconsistencias_coleta WHERE id = ?", (inconsistencia_id,))
             row = c.fetchone()
             return dict(row) if row else None
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def resolver_inconsistencia(self, inconsistencia_id: int, resolvido_em: str) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -188,18 +189,21 @@ class SqlPendenciasRepository:
                 """,
                 (resolvido_em, inconsistencia_id),
             )
-            conn.commit()
+            if _own:
+                conn.commit()
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
         return self.buscar_inconsistencia_por_id(inconsistencia_id)
 
     def listar_ferias_pendentes(
         self, liderados_ids: Optional[List[int]] = None, limit: int = 50, offset: int = 0
     ) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             params: List[object] = []
@@ -224,4 +228,5 @@ class SqlPendenciasRepository:
             )
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()

@@ -44,6 +44,11 @@ async def lifespan(app: FastAPI):
         )
     except Exception as exc:
         logger.error(f"Erro ao executar provisionamento Day-0 no lifespan: {exc}")
+    try:
+        from .repositories.sql_repositories import SqlRepPRepository
+        SqlRepPRepository().sincronizar_projecoes_pendentes()
+    except Exception as exc:
+        logger.error(f"Erro ao sincronizar projeções pendentes no lifespan: {exc}")
     yield
     engine.dispose()
 
@@ -58,6 +63,15 @@ setup_security_hardening(app)
 @app.exception_handler(DomainError)
 async def domain_error_handler(request: Request, exc: DomainError):
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail}, headers=exc.headers or None)
+
+from .services.error_reporter import ErroGravacaoOficialPonto
+
+@app.exception_handler(ErroGravacaoOficialPonto)
+async def official_punch_error_handler(request: Request, exc: ErroGravacaoOficialPonto):
+    return JSONResponse(
+        status_code=500,
+        content={"detail": exc.mensagem_usuario, "codigo_erro": exc.codigo_erro},
+    )
 
 for r in ALL_ROUTERS:
     app.include_router(r)

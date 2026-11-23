@@ -145,8 +145,8 @@ class InMemoryRepPRepository:
         do_colab = [m for m in self.marcacoes if m["colaborador_id"] == colaborador_id]
         return do_colab[-1] if do_colab else None
 
-    def iniciar_transacao_nsr(self) -> None:
-        pass
+    def executar_com_trava_nsr(self, operacao):
+        return operacao(self)
 
     def obter_ultimo_registro_cadeia(self) -> Optional[dict]:
         return self.marcacoes[-1] if self.marcacoes else None
@@ -158,11 +158,22 @@ class InMemoryRepPRepository:
         if justificativa_voluntaria:
             self.ajustes.append({"nsr": registro["nsr"], "justificativa": justificativa_voluntaria})
 
-    def confirmar_transacao(self) -> None:
-        pass
+    def inserir_marcacao_oficial(
+        self, registro: dict, justificativa_voluntaria: Optional[str] = None
+    ) -> int:
+        self.inserir_marcacao(registro, justificativa_voluntaria=justificativa_voluntaria)
+        return len(self.marcacoes)
 
-    def desfazer_transacao(self) -> None:
-        pass
+    def projetar_marcacao_isolada(
+        self,
+        registro: dict,
+        justificativa_voluntaria: Optional[str] = None,
+        event_id: Optional[int] = None,
+    ) -> bool:
+        return True
+
+    def sincronizar_projecoes_pendentes(self) -> int:
+        return 0
 
     def fechar(self) -> None:
         pass

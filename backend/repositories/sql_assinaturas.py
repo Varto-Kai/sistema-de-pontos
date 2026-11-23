@@ -2,19 +2,15 @@
 from datetime import datetime
 from typing import List, Optional
 
-from ..database import get_connection
+from .base import SqlRepositoryBase
 from .shared_queries import registrar_auditoria_lgpd_sql, buscar_colaborador_por_id_sql
 
 
-class SqlAssinaturasRepository:
+class SqlAssinaturasRepository(SqlRepositoryBase):
     def __init__(self, conn=None):
         self._conn = conn
         self._in_tx = False
 
-    def _acquire_conn(self):
-        if self._conn is not None:
-            return self._conn, False
-        return get_connection(), True
 
     def obter_competencia(self, mes_ano: str) -> Optional[dict]:
         conn, should_close = self._acquire_conn()
@@ -36,7 +32,7 @@ class SqlAssinaturasRepository:
                 conn.close()
 
     def listar_liderados_gestor(self, role: str, colaborador_id: Optional[int]) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             if role == "admin":
@@ -55,10 +51,11 @@ class SqlAssinaturasRepository:
                 )
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def buscar_ultimo_espelho_colaborador(self, colaborador_id: int, mes_ano: str) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -86,10 +83,11 @@ class SqlAssinaturasRepository:
             d["status_assinatura"] = d.pop("status_assinatura_calc")
             return d
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def listar_versoes_espelho_colaborador(self, colaborador_id: int, mes_ano: str) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -102,12 +100,13 @@ class SqlAssinaturasRepository:
             )
             return [dict(r) for r in c.fetchall()]
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def registrar_contestacao_espelho(
         self, colaborador_id: int, mes_ano: str, versao: int, motivo: str
     ) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -119,12 +118,15 @@ class SqlAssinaturasRepository:
                 """,
                 (motivo, colaborador_id, mes_ano, versao),
             )
-            conn.commit()
+            if _own:
+                conn.commit()
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
         return self.buscar_ultimo_espelho_colaborador(colaborador_id, mes_ano)
 
     def criar_versao_retificada_espelho(
@@ -136,7 +138,7 @@ class SqlAssinaturasRepository:
         atualizado_por: str,
         atualizado_em: str,
     ) -> dict:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -160,18 +162,21 @@ class SqlAssinaturasRepository:
                     totais.get("saldo_banco_minutos", 0),
                 ),
             )
-            conn.commit()
+            if _own:
+                conn.commit()
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
         return self.buscar_ultimo_espelho_colaborador(colaborador_id, mes_ano) or {}
 
     def listar_painel_assinaturas(
         self, mes_ano: str, liderados_ids: Optional[List[int]] = None
     ) -> List[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             clauses = ["COALESCE(c.status_contratual, 'ATIVO') != 'DESLIGADO'"]
@@ -266,7 +271,8 @@ class SqlAssinaturasRepository:
                     })
             return items
         finally:
-            conn.close()
+            if _own:
+                conn.close()
 
     def salvar_contra_assinatura_gestor(
         self,
@@ -278,7 +284,7 @@ class SqlAssinaturasRepository:
         ip_assinatura_gestor: str,
         hash_contra_assinatura: str,
     ) -> Optional[dict]:
-        conn = get_connection()
+        conn, _own = self._acquire_conn()
         try:
             c = conn.cursor()
             c.execute(
@@ -302,12 +308,15 @@ class SqlAssinaturasRepository:
                     versao,
                 ),
             )
-            conn.commit()
+            if _own:
+                conn.commit()
         except Exception:
-            conn.rollback()
+            if _own:
+                conn.rollback()
             raise
         finally:
-            conn.close()
+            if _own:
+                conn.close()
         return self.buscar_ultimo_espelho_colaborador(colaborador_id, mes_ano)
 
     def registrar_auditoria_lgpd(
@@ -319,8 +328,7 @@ class SqlAssinaturasRepository:
         detalhes: Optional[str] = None,
         ip_origem: str = "127.0.0.1",
     ) -> None:
-        conn, should_close = self._acquire_conn()
-        try:
+        with self._session(write=True) as (conn, _):
             registrar_auditoria_lgpd_sql(
                 conn=conn,
                 usuario_id=usuario_id,
@@ -330,6 +338,3 @@ class SqlAssinaturasRepository:
                 detalhes=detalhes,
                 ip_origem=ip_origem,
             )
-        finally:
-            if should_close:
-                conn.close()

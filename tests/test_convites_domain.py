@@ -226,14 +226,8 @@ class InMemoryIdentidadeRepository:
     def contar_admins_ativos(self) -> int:
         return sum(1 for u in self.usuarios if u.get("ativo", 1) == 1 and u["role"] == "admin")
 
-    def iniciar_transacao_admin(self) -> None:
-        self.in_tx = True
-
-    def confirmar_transacao(self) -> None:
-        self.in_tx = False
-
-    def desfazer_transacao(self) -> None:
-        self.in_tx = False
+    def executar_com_trava_admin(self, operacao):
+        return operacao(self)
 
     def fechar(self) -> None:
         self.in_tx = False

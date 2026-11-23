@@ -4,22 +4,13 @@ backend/repositories/sql_totens.py: Repositório SQL concreto para Gestão de To
 from datetime import datetime
 from typing import List, Optional
 
-from ..database import get_connection
+from .base import SqlRepositoryBase
 from .shared_queries import registrar_auditoria_lgpd_sql
 
 
-class SqlTotensRepository:
-    def __init__(self, conn=None):
-        self._conn = conn
-
-    def _acquire_conn(self):
-        if self._conn is not None:
-            return self._conn, False
-        return get_connection(), True
-
+class SqlTotensRepository(SqlRepositoryBase):
     def criar_totem(self, dados: dict) -> dict:
-        conn, should_close = self._acquire_conn()
-        try:
+        with self._session(write=True) as (conn, _):
             c = conn.cursor()
             now_iso = datetime.now().isoformat()
             c.execute(
@@ -45,18 +36,10 @@ class SqlTotensRepository:
                 ),
             )
             totem_id = c.lastrowid
-            conn.commit()
-            return self.buscar_totem_por_id(totem_id)
-        except Exception:
-            conn.rollback()
-            raise
-        finally:
-            if should_close:
-                conn.close()
+        return self.buscar_totem_por_id(totem_id)
 
     def buscar_totem_por_id(self, totem_id: int) -> Optional[dict]:
-        conn, should_close = self._acquire_conn()
-        try:
+        with self._session(write=False) as (conn, _):
             c = conn.cursor()
             c.execute(
                 """
@@ -70,13 +53,9 @@ class SqlTotensRepository:
             )
             row = c.fetchone()
             return dict(row) if row else None
-        finally:
-            if should_close:
-                conn.close()
 
     def buscar_totem_por_token_hash(self, token_hash: str) -> Optional[dict]:
-        conn, should_close = self._acquire_conn()
-        try:
+        with self._session(write=False) as (conn, _):
             c = conn.cursor()
             c.execute(
                 """
@@ -90,24 +69,16 @@ class SqlTotensRepository:
             )
             row = c.fetchone()
             return dict(row) if row else None
-        finally:
-            if should_close:
-                conn.close()
 
     def buscar_totem_por_identificador(self, identificador_dispositivo: str) -> Optional[dict]:
-        conn, should_close = self._acquire_conn()
-        try:
+        with self._session(write=False) as (conn, _):
             c = conn.cursor()
             c.execute("SELECT * FROM totens WHERE identificador_dispositivo = ?", (identificador_dispositivo,))
             row = c.fetchone()
             return dict(row) if row else None
-        finally:
-            if should_close:
-                conn.close()
 
     def listar_totens(self, empresa_id: Optional[int] = None) -> List[dict]:
-        conn, should_close = self._acquire_conn()
-        try:
+        with self._session(write=False) as (conn, _):
             c = conn.cursor()
             if empresa_id:
                 c.execute(
@@ -130,9 +101,6 @@ class SqlTotensRepository:
                     """
                 )
             return [dict(r) for r in c.fetchall()]
-        finally:
-            if should_close:
-                conn.close()
 
     def atualizar_heartbeat_totem(
         self,
@@ -141,8 +109,7 @@ class SqlTotensRepository:
         versao_app: Optional[str],
         ip_origem: Optional[str]
     ) -> None:
-        conn, should_close = self._acquire_conn()
-        try:
+        with self._session(write=True) as (conn, _):
             c = conn.cursor()
             now_iso = datetime.now().isoformat()
             c.execute(
@@ -156,26 +123,11 @@ class SqlTotensRepository:
                 """,
                 (now_iso, bateria_nivel, versao_app, ip_origem, totem_id),
             )
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
-        finally:
-            if should_close:
-                conn.close()
 
     def revogar_totem(self, totem_id: int) -> None:
-        conn, should_close = self._acquire_conn()
-        try:
+        with self._session(write=True) as (conn, _):
             c = conn.cursor()
             c.execute("UPDATE totens SET ativo = 0 WHERE id = ?", (totem_id,))
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
-        finally:
-            if should_close:
-                conn.close()
 
     def registrar_auditoria_lgpd(
         self,
@@ -186,8 +138,7 @@ class SqlTotensRepository:
         detalhes: Optional[str] = None,
         ip_origem: str = "127.0.0.1",
     ) -> None:
-        conn, should_close = self._acquire_conn()
-        try:
+        with self._session(write=True) as (conn, _):
             registrar_auditoria_lgpd_sql(
                 conn=conn,
                 usuario_id=usuario_id,
@@ -197,6 +148,3 @@ class SqlTotensRepository:
                 detalhes=detalhes,
                 ip_origem=ip_origem,
             )
-        finally:
-            if should_close:
-                conn.close()
