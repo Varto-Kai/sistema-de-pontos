@@ -132,6 +132,23 @@ def test_mock_location_e_dispositivo_novo_combinados(client, colab_headers):
     assert "DISPOSITIVO_NOVO" in data["alerta_auditoria"]
 
 
+def test_web_nao_pode_suprimir_dispositivo_novo_spoofando_coletor_totem(client, colab_headers):
+    """
+    Anti-spoofing: cliente HTTP em /api/ponto/registrar enviando tipo_coletor='05' com device_id novo
+    não possui confiança server-attested e deve continuar recebendo DISPOSITIVO_NOVO.
+    """
+    res = client.post("/api/ponto/registrar", json={
+        "senha": "colab123",
+        "tipo_coletor": "05",
+        "device_id": "SPOOFED_KIOSK_DEVICE_999",
+        "idempotency_key": "TESTE_TICKET_07_SPOOF_COLETOR_05"
+    }, headers=colab_headers)
+
+    assert res.status_code == 200
+    data = res.json()
+    assert "DISPOSITIVO_NOVO" in (data.get("alerta_auditoria") or "")
+
+
 def test_colaborador_isento_ponto_art62_nao_grava_gps(client, colab_headers):
     """
     FR-023 / Cenário 6.3:

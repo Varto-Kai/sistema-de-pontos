@@ -7,9 +7,10 @@ import hashlib
 import json
 import re
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import List, Optional, Tuple
 from pydantic import BaseModel, Field
 
+from ..calculation_engine import CalculationEngine
 from ..core.exceptions import (
     BusinessRuleError,
     UnauthorizedError,
@@ -23,7 +24,7 @@ from ..core.ports import (
     BiometriaFacialPort,
 )
 from ..security import SecurityEngine
-from .rep_p import RegistroPontoRequest, _gravar_ponto_core
+from .rep_p import ComandoRegistroMarcacao, EvidenciaAutenticacao, registrar_marcacao
 
 
 class ParearTotemRequest(BaseModel):
@@ -195,8 +196,7 @@ class TotemFallbackPinRequest(BaseModel):
     data_hora_marcacao: Optional[str] = None
 
 
-def processar_fallback_pin_totem_dominio(
-    req: TotemFallbackPinRequest,
+def _resolver_empresa_totem(
     totem: dict,
     rep_p_repo: RepPRepositoryPort,
     colab_repo: ColaboradoresRepositoryPort,
@@ -204,8 +204,20 @@ def processar_fallback_pin_totem_dominio(
     empresa = rep_p_repo.buscar_empresa_por_id(totem.get("empresa_id"))
     if not empresa:
         empresa = colab_repo.obter_empresa_padrao()
+    return empresa
 
-    ident = req.identificador.strip()
+
+def _validar_colaborador_ativo(colab: dict) -> None:
+    if colab.get("status_contratual") and colab["status_contratual"].lower() != "ativo":
+        raise BusinessRuleError("Colaborador inativo no sistema.")
+
+
+def _autenticar_colaborador_pin_com_codigo(
+    identificador: str,
+    pin: str,
+    colab_repo: ColaboradoresRepositoryPort,
+) -> Tuple[Optional[dict], Optional[Tuple[str, Exception]]]:
+    ident = identificador.strip()
     ident_limpo = re.sub(r"\D", "", ident)
 
     colab = colab_repo.buscar_colaborador_por_matricula(ident)
@@ -214,46 +226,49 @@ def processar_fallback_pin_totem_dominio(
     if not colab and ident_limpo:
         colab = colab_repo.buscar_colaborador_por_cpf(ident_limpo)
     if not colab:
-        raise ResourceNotFoundError("Colaborador não encontrado com a matrícula ou CPF informado.")
+        return None, (
+            "COLABORADOR_NAO_ENCONTRADO",
+            ResourceNotFoundError("Colaborador não encontrado com a matrícula ou CPF informado."),
+        )
 
-    if colab.get("status_contratual") and colab["status_contratual"].lower() != "ativo":
-        raise BusinessRuleError("Colaborador inativo no sistema.")
+    try:
+        _validar_colaborador_ativo(colab)
+    except BusinessRuleError as exc:
+        return None, ("COLABORADOR_INATIVO", exc)
 
     if not colab.get("pin_ponto_hash"):
-        raise BusinessRuleError("Colaborador não possui PIN de ponto cadastrado.")
+        return None, (
+            "PIN_NAO_CADASTRADO",
+            BusinessRuleError("Colaborador não possui PIN de ponto cadastrado."),
+        )
 
-    if not SecurityEngine.verify_password(req.pin, colab["pin_ponto_hash"]):
-        raise BusinessRuleError("PIN de ponto incorreto.")
+    if not SecurityEngine.verify_password(pin, colab["pin_ponto_hash"]):
+        return None, (
+            "PIN_INCORRETO",
+            BusinessRuleError("PIN de ponto incorreto."),
+        )
 
-    ponto_req = RegistroPontoRequest(
-        colaborador_id=colab["id"],
-        senha="TOTEM_FALLBACK_PIN",
-        tipo_coletor="05",
-        indicador_conexao="0",
-        latitude=empresa.get("lat_sede"),
-        longitude=empresa.get("lng_sede"),
-        precisao_gps=5.0,
-        foto_base64=req.foto_base64,
-        idempotency_key=req.idempotency_key,
-        data_hora_marcacao=req.data_hora_marcacao,
-        device_id=totem.get("identificador_dispositivo")
-    )
+    return colab, None
 
-    res_core = _gravar_ponto_core(
-        repo=rep_p_repo,
-        colab=colab,
-        empresa=empresa,
-        req=ponto_req,
-        alerta_extra="BIOMETRIA_FALLBACK_PIN"
-    )
 
+def _autenticar_colaborador_pin(
+    identificador: str,
+    pin: str,
+    colab_repo: ColaboradoresRepositoryPort,
+) -> dict:
+    colab, erro = _autenticar_colaborador_pin_com_codigo(identificador, pin, colab_repo)
+    if erro is not None:
+        raise erro[1]
+    return colab  # type: ignore[return-value]
+
+
+def _montar_resposta_totem(colab: dict, res_core: dict, mensagem: str) -> dict:
     comprovante = res_core["comprovante"]
     nome_completo = colab.get("nome", "")
     primeiro_nome = nome_completo.split()[0] if nome_completo else ""
-
-    return {
+    resposta = {
         "sucesso": True,
-        "mensagem": "Ponto registrado com sucesso via PIN!",
+        "mensagem": mensagem,
         "colaborador_id": colab["id"],
         "colaborador_nome": nome_completo,
         "primeiro_nome": primeiro_nome,
@@ -261,8 +276,48 @@ def processar_fallback_pin_totem_dominio(
         "data_hora_marcacao": comprovante["data_hora_marcacao"],
         "hash_sha256": comprovante["hash_sha256"],
         "alerta_auditoria": res_core.get("alerta_auditoria"),
-        "comprovante": comprovante
+        "comprovante": comprovante,
     }
+    score_facial = res_core.get("reconhecimento_facial_score")
+    if score_facial is not None:
+        resposta["score_facial"] = score_facial
+    return resposta
+
+
+def processar_fallback_pin_totem_dominio(
+    req: TotemFallbackPinRequest,
+    totem: dict,
+    rep_p_repo: RepPRepositoryPort,
+    colab_repo: ColaboradoresRepositoryPort,
+) -> dict:
+    try:
+        empresa = _resolver_empresa_totem(totem, rep_p_repo, colab_repo)
+        colab = _autenticar_colaborador_pin(req.identificador, req.pin, colab_repo)
+
+        comando = ComandoRegistroMarcacao(
+            tipo_coletor="05",
+            indicador_conexao="0",
+            latitude=empresa.get("lat_sede"),
+            longitude=empresa.get("lng_sede"),
+            precisao_gps=5.0,
+            foto_base64=req.foto_base64,
+            idempotency_key=req.idempotency_key,
+            data_hora_marcacao=req.data_hora_marcacao,
+            device_id=totem.get("identificador_dispositivo"),
+            alerta_extra="BIOMETRIA_FALLBACK_PIN",
+            evidencia=EvidenciaAutenticacao(score_facial=None, dispositivo_confiavel=True),
+        )
+
+        res_core = registrar_marcacao(
+            repo=rep_p_repo,
+            colab=colab,
+            empresa=empresa,
+            comando=comando,
+        )
+
+        return _montar_resposta_totem(colab, res_core, "Ponto registrado com sucesso via PIN!")
+    finally:
+        rep_p_repo.fechar()
 
 
 class TotemReconhecerRegistrarRequest(BaseModel):
@@ -279,85 +334,77 @@ def processar_reconhecimento_e_registro_totem_dominio(
     colab_repo: ColaboradoresRepositoryPort,
     biometria_port: BiometriaFacialPort,
 ) -> dict:
-    # 1. Prova de vida (Liveness passivo)
-    liveness_ok, score_liveness, motivo = biometria_port.validar_liveness(req.foto_base64)
-    if not liveness_ok or score_liveness < 0.5:
-        raise BusinessRuleError(f"Falha na prova de vida (liveness): {motivo}. Por favor, posicione-se em frente à câmera ou utilize seu PIN de ponto.")
+    try:
+        # 1. Prova de vida (Liveness passivo)
+        liveness_ok, score_liveness, motivo = biometria_port.validar_liveness(req.foto_base64)
+        if not liveness_ok or score_liveness < 0.5:
+            raise BusinessRuleError(f"Falha na prova de vida (liveness): {motivo}. Por favor, posicione-se em frente à câmera ou utilize seu PIN de ponto.")
 
-    # 2. Extração do embedding do frame enviado
-    vetor_captura = biometria_port.extrair_embedding(req.foto_base64)
+        # 2. Extração do embedding do frame enviado
+        vetor_captura = biometria_port.extrair_embedding(req.foto_base64)
 
-    # 3. Listagem de biometrias ativas da organização
-    biometrias = colab_repo.listar_biometrias_ativas()
-    if not biometrias:
-        raise BusinessRuleError("Nenhuma biometria cadastrada no sistema. Utilize o PIN de ponto.")
+        # 3. Listagem de biometrias ativas da organização
+        biometrias = colab_repo.listar_biometrias_ativas()
+        if not biometrias:
+            raise BusinessRuleError("Nenhuma biometria cadastrada no sistema. Utilize o PIN de ponto.")
 
-    melhor_match = None
-    maior_score = 0.0
+        melhor_match = None
+        maior_score = 0.0
 
-    for bio in biometrias:
-        try:
-            vetor_cadastrado = json.loads(bio["embedding_vetor"])
-            score = biometria_port.calcular_similaridade(vetor_captura, vetor_cadastrado)
-            if score > maior_score:
-                maior_score = score
-                melhor_match = bio
-        except Exception:
-            continue
+        for bio in biometrias:
+            try:
+                vetor_cadastrado = json.loads(bio["embedding_vetor"])
+                score = biometria_port.calcular_similaridade(vetor_captura, vetor_cadastrado)
+                if score > maior_score:
+                    maior_score = score
+                    melhor_match = bio
+            except Exception:
+                continue
 
-    # Threshold de 85% para match facial
-    if not melhor_match or maior_score < 0.85:
-        raise BusinessRuleError(f"Face não reconhecida com confiança suficiente (score: {round(maior_score * 100, 1)}% < 85%). Por favor, tente novamente ou utilize o PIN de ponto.")
+        # Threshold de 85% para match facial
+        if not melhor_match or maior_score < 0.85:
+            raise BusinessRuleError(f"Face não reconhecida com confiança suficiente (score: {round(maior_score * 100, 1)}% < 85%). Por favor, tente novamente ou utilize o PIN de ponto.")
 
-    # 4. Obter empresa/filial do totem
-    empresa = rep_p_repo.buscar_empresa_por_id(totem.get("empresa_id"))
-    if not empresa:
-        empresa = colab_repo.obter_empresa_padrao()
+        # 4. Obter empresa/filial do totem e validar colaborador ativo
+        empresa = _resolver_empresa_totem(totem, rep_p_repo, colab_repo)
 
-    colab = colab_repo.buscar_colaborador_detalhe(melhor_match["colaborador_id"])
-    if not colab:
-        raise ResourceNotFoundError("Colaborador associado à face não encontrado.")
+        colab = colab_repo.buscar_colaborador_detalhe(melhor_match["colaborador_id"])
+        if not colab:
+            raise ResourceNotFoundError("Colaborador associado à face não encontrado.")
 
-    # 5. Registro do Ponto sob coletor 05 (Totem Compartilhado)
-    ponto_req = RegistroPontoRequest(
-        colaborador_id=colab["id"],
-        senha="TOTEM_BIOMETRIA_TOUCHLESS",
-        tipo_coletor="05",
-        indicador_conexao="0",
-        latitude=empresa.get("lat_sede"),
-        longitude=empresa.get("lng_sede"),
-        precisao_gps=5.0,
-        foto_base64=req.foto_base64,
-        idempotency_key=req.idempotency_key,
-        data_hora_marcacao=req.data_hora_marcacao,
-        device_id=totem.get("identificador_dispositivo")
-    )
+        _validar_colaborador_ativo(colab)
 
-    res_core = _gravar_ponto_core(
-        repo=rep_p_repo,
-        colab=colab,
-        empresa=empresa,
-        req=ponto_req,
-        alerta_extra=None
-    )
+        # 5. Registro do Ponto sob coletor 05 (Totem Compartilhado)
+        comando = ComandoRegistroMarcacao(
+            tipo_coletor="05",
+            indicador_conexao="0",
+            latitude=empresa.get("lat_sede"),
+            longitude=empresa.get("lng_sede"),
+            precisao_gps=5.0,
+            foto_base64=req.foto_base64,
+            idempotency_key=req.idempotency_key,
+            data_hora_marcacao=req.data_hora_marcacao,
+            device_id=totem.get("identificador_dispositivo"),
+            evidencia=EvidenciaAutenticacao(
+                score_facial=round(maior_score, 4),
+                dispositivo_confiavel=True,
+            ),
+        )
 
-    comprovante = res_core["comprovante"]
-    nome_completo = colab.get("nome", "")
-    primeiro_nome = nome_completo.split()[0] if nome_completo else ""
+        res_core = registrar_marcacao(
+            repo=rep_p_repo,
+            colab=colab,
+            empresa=empresa,
+            comando=comando,
+        )
 
-    return {
-        "sucesso": True,
-        "mensagem": "Ponto registrado com sucesso via Reconhecimento Facial!",
-        "colaborador_id": colab["id"],
-        "colaborador_nome": nome_completo,
-        "primeiro_nome": primeiro_nome,
-        "nsr": comprovante["nsr"],
-        "data_hora_marcacao": comprovante["data_hora_marcacao"],
-        "hash_sha256": comprovante["hash_sha256"],
-        "score_facial": round(maior_score, 4),
-        "alerta_auditoria": res_core.get("alerta_auditoria"),
-        "comprovante": comprovante
-    }
+        return _montar_resposta_totem(
+            colab,
+            res_core,
+            "Ponto registrado com sucesso via Reconhecimento Facial!",
+        )
+    finally:
+        rep_p_repo.fechar()
 
 
 class TotemBatidaOfflineItem(BaseModel):
@@ -372,82 +419,86 @@ class TotemSincronizarRequest(BaseModel):
     batidas: List[TotemBatidaOfflineItem]
 
 
+def _offline_sort_key(pair: Tuple[int, TotemBatidaOfflineItem]) -> Tuple[int, object]:
+    _, item = pair
+    try:
+        return (0, CalculationEngine.parse_iso_datetime(item.data_hora_marcacao))
+    except Exception:
+        return (1, item.data_hora_marcacao or "")
+
+
 def sincronizar_batidas_offline_totem_dominio(
     req: TotemSincronizarRequest,
     totem: dict,
     rep_p_repo: RepPRepositoryPort,
     colab_repo: ColaboradoresRepositoryPort,
 ) -> dict:
-    empresa = rep_p_repo.buscar_empresa_por_id(totem.get("empresa_id"))
-    if not empresa:
-        empresa = colab_repo.obter_empresa_padrao()
+    try:
+        empresa = _resolver_empresa_totem(totem, rep_p_repo, colab_repo)
 
-    detalhes = []
-    qtd_sucesso = 0
+        detalhes = []
+        falhas = []
+        qtd_sucesso = 0
 
-    for item in req.batidas:
-        ident = item.identificador.strip()
-        ident_limpo = re.sub(r"\D", "", ident)
+        batidas_ordenadas = sorted(enumerate(req.batidas), key=_offline_sort_key)
 
-        colab = colab_repo.buscar_colaborador_por_matricula(ident)
-        if not colab:
-            colab = colab_repo.buscar_colaborador_por_cpf(ident)
-        if not colab and ident_limpo:
-            colab = colab_repo.buscar_colaborador_por_cpf(ident_limpo)
+        for orig_idx, item in batidas_ordenadas:
+            colab, erro_info = _autenticar_colaborador_pin_com_codigo(
+                item.identificador, item.pin, colab_repo
+            )
+            if erro_info is not None:
+                codigo_erro, exc = erro_info
+                falhas.append({
+                    "index": orig_idx,
+                    "idempotency_key": item.idempotency_key,
+                    "identificador": item.identificador,
+                    "motivo": getattr(exc, "detail", str(exc)),
+                    "codigo_erro": codigo_erro,
+                })
+                continue
 
-        if not colab:
-            continue
+            comando = ComandoRegistroMarcacao(
+                tipo_coletor="05",
+                indicador_conexao="1",
+                latitude=empresa.get("lat_sede"),
+                longitude=empresa.get("lng_sede"),
+                precisao_gps=5.0,
+                foto_base64=item.foto_base64,
+                idempotency_key=item.idempotency_key,
+                data_hora_marcacao=item.data_hora_marcacao,
+                device_id=totem.get("identificador_dispositivo"),
+                alerta_extra="BIOMETRIA_FALLBACK_PIN",
+                evidencia=EvidenciaAutenticacao(score_facial=None, dispositivo_confiavel=True),
+            )
 
-        if colab.get("status_contratual") and colab["status_contratual"].lower() != "ativo":
-            continue
+            res_core = registrar_marcacao(
+                repo=rep_p_repo,
+                colab=colab,
+                empresa=empresa,
+                comando=comando,
+            )
 
-        if not colab.get("pin_ponto_hash"):
-            continue
+            comprovante = res_core["comprovante"]
+            detalhes.append({
+                "colaborador_id": colab["id"],
+                "colaborador_nome": colab["nome"],
+                "nsr": comprovante["nsr"],
+                "data_hora_marcacao": comprovante["data_hora_marcacao"],
+                "hash_sha256": comprovante["hash_sha256"],
+                "hash_anterior": comprovante.get("hash_anterior"),
+                "tipo_coletor": "05",
+                "coletor": comprovante.get("coletor", "Totem Compartilhado"),
+                "indicador_conexao": comprovante.get("indicador_conexao", "1"),
+                "idempotency_key": item.idempotency_key
+            })
+            qtd_sucesso += 1
 
-        if not SecurityEngine.verify_password(item.pin, colab["pin_ponto_hash"]):
-            continue
-
-        ponto_req = RegistroPontoRequest(
-            colaborador_id=colab["id"],
-            senha="TOTEM_OFFLINE_SYNC",
-            tipo_coletor="05",
-            indicador_conexao="1",
-            latitude=empresa.get("lat_sede"),
-            longitude=empresa.get("lng_sede"),
-            precisao_gps=5.0,
-            foto_base64=item.foto_base64,
-            idempotency_key=item.idempotency_key,
-            data_hora_marcacao=item.data_hora_marcacao,
-            device_id=totem.get("identificador_dispositivo")
-        )
-
-        res_core = _gravar_ponto_core(
-            repo=rep_p_repo,
-            colab=colab,
-            empresa=empresa,
-            req=ponto_req,
-            default_indicador_conexao="1",
-            alerta_extra="BIOMETRIA_FALLBACK_PIN"
-        )
-
-        comprovante = res_core["comprovante"]
-        detalhes.append({
-            "colaborador_id": colab["id"],
-            "colaborador_nome": colab["nome"],
-            "nsr": comprovante["nsr"],
-            "data_hora_marcacao": comprovante["data_hora_marcacao"],
-            "hash_sha256": comprovante["hash_sha256"],
-            "hash_anterior": comprovante.get("hash_anterior"),
-            "tipo_coletor": "05",
-            "coletor": comprovante.get("coletor", "Totem Compartilhado"),
-            "indicador_conexao": comprovante.get("indicador_conexao", "1"),
-            "idempotency_key": item.idempotency_key
-        })
-        qtd_sucesso += 1
-
-    return {
-        "sucesso": True,
-        "total_enviadas": len(req.batidas),
-        "sincronizadas": qtd_sucesso,
-        "detalhes": detalhes
-    }
+        return {
+            "sucesso": True,
+            "total_enviadas": len(req.batidas),
+            "sincronizadas": qtd_sucesso,
+            "detalhes": detalhes,
+            "falhas": falhas,
+        }
+    finally:
+        rep_p_repo.fechar()

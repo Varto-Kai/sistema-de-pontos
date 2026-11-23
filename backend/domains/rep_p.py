@@ -9,7 +9,7 @@ import uuid
 import base64
 from datetime import datetime, date, timedelta, timezone
 from typing import Optional, List, Union
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..core.exceptions import (
     BusinessRuleError,
@@ -73,6 +73,36 @@ class SincronizarPontosRequest(BaseModel):
     batidas: List[Union[BatidaOfflineRequest, RegistroPontoRequest]]
 
 
+class EvidenciaAutenticacao(BaseModel):
+    """Evidência de autenticação construída exclusivamente no servidor pelos canais de coleta."""
+
+    model_config = ConfigDict(frozen=True)
+
+    score_facial: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    dispositivo_confiavel: bool = False
+
+
+class ComandoRegistroMarcacao(BaseModel):
+    """Comando interno agnóstico de canal para ingestão de Marcação no REP-P."""
+
+    model_config = ConfigDict(frozen=True)
+
+    tipo_coletor: str = "02"
+    indicador_conexao: str = "0"
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    precisao_gps: Optional[float] = 10.0
+    foto_base64: Optional[str] = None
+    data_hora_marcacao: Optional[str] = None
+    marcador_monotonico: Optional[str] = None
+    justificativa: Optional[str] = None
+    idempotency_key: Optional[str] = None
+    mock_location_detected: Optional[bool] = False
+    device_id: Optional[str] = None
+    alerta_extra: Optional[str] = None
+    evidencia: EvidenciaAutenticacao = Field(default_factory=EvidenciaAutenticacao)
+
+
 COLETOR_NOMES = {
     "01": "Aplicativo Mobile Tangerino (Android/iOS)",
     "02": "Navegador Web / Computador",
@@ -112,8 +142,16 @@ def _montar_comprovante(
     dentro_da_cerca: bool,
     tem_foto: bool,
     hash_sha256: str,
-    hash_anterior: str
+    hash_anterior: str,
+    score_facial: Optional[float] = None,
 ) -> dict:
+    if score_facial is not None:
+        reconhecimento_txt = f"Autenticado (Match {round(score_facial * 100, 1)}%)"
+    elif tem_foto:
+        reconhecimento_txt = "Foto de auditoria registrada (sem validação biométrica)"
+    else:
+        reconhecimento_txt = "Dispensado / Não utilizado"
+
     return {
         "nsr": nsr,
         "colaborador": colaborador_nome,
@@ -130,32 +168,33 @@ def _montar_comprovante(
             "distancia_sede_metros": distancia,
             "dentro_cerca": dentro_da_cerca
         },
-        "reconhecimento_facial": "Autenticado (Match 98.4%)" if tem_foto else "Dispensado / Não utilizado",
+        "reconhecimento_facial": reconhecimento_txt,
         "hash_sha256": hash_sha256,
         "hash_anterior": hash_anterior,
         "conformidade": "Portaria MTP nº 671/2021 - Registro Tipo 7 (REP-P)"
     }
 
 
-def _gravar_ponto_core(
+def registrar_marcacao(
     repo: RepPRepositoryPort,
     colab: dict,
     empresa: dict,
-    req: RegistroPontoRequest,
-    default_indicador_conexao: Optional[str] = None,
-    alerta_extra: Optional[str] = None
+    comando: ComandoRegistroMarcacao,
 ) -> dict:
-    indicador_conexao = "1" if default_indicador_conexao == "1" else (req.indicador_conexao or "0")
+    """Ponto de entrada público e agnóstico de canal para ingestão de Marcação (Portaria 671)."""
+    indicador_conexao = comando.indicador_conexao or "0"
 
     # Cenário 1.3: Verificação de Idempotência via Porta de Repositório
-    if req.idempotency_key:
-        existente = repo.buscar_marcacao_por_idempotency_key(colab["id"], req.idempotency_key)
+    if comando.idempotency_key:
+        existente = repo.buscar_marcacao_por_idempotency_key(colab["id"], comando.idempotency_key)
         if existente:
             alerta_exist = existente.get("alerta_auditoria") or ""
+            score_exist = existente.get("reconhecimento_facial_score")
             return {
                 "sucesso": True,
                 "mensagem": "Ponto já registrado anteriormente (resposta idempotente).",
                 "alerta_auditoria": existente.get("alerta_auditoria"),
+                "reconhecimento_facial_score": score_exist,
                 "comprovante": _montar_comprovante(
                     nsr=existente["nsr"],
                     colaborador_nome=existente["colaborador_nome"],
@@ -171,21 +210,22 @@ def _gravar_ponto_core(
                     dentro_da_cerca=("FORA_GEOFENCE" not in alerta_exist),
                     tem_foto=bool(existente.get("foto_base64")),
                     hash_sha256=existente["hash_sha256"],
-                    hash_anterior=existente["hash_anterior"]
+                    hash_anterior=existente["hash_anterior"],
+                    score_facial=score_exist,
                 )
             }
 
     # FR-023 / Cenário 6.3: Isenção de Controle de Jornada (Art. 62 CLT) -> minimização de dados LGPD
     isento_ponto = bool(colab.get("isento_ponto"))
-    lat_efetiva = None if isento_ponto else req.latitude
-    lng_efetiva = None if isento_ponto else req.longitude
-    precisao_efetiva = None if isento_ponto else req.precisao_gps
+    lat_efetiva = None if isento_ponto else comando.latitude
+    lng_efetiva = None if isento_ponto else comando.longitude
+    precisao_efetiva = None if isento_ponto else comando.precisao_gps
 
     distancia = None
     dentro_da_cerca = True
     alertas_lista = []
-    if alerta_extra:
-        alertas_lista.append(alerta_extra)
+    if comando.alerta_extra:
+        alertas_lista.append(comando.alerta_extra)
 
     if not isento_ponto and lat_efetiva and lng_efetiva and empresa.get("lat_sede") and empresa.get("lng_sede"):
         distancia = calcular_distancia_haversine(
@@ -196,12 +236,12 @@ def _gravar_ponto_core(
             alertas_lista.append("FORA_GEOFENCE")
 
     # Cenário 6.1: Mock location detectado -> sinalizar sem jamais bloquear
-    if req.mock_location_detected:
+    if comando.mock_location_detected:
         alertas_lista.append("LOCALIZACAO_SUSPEITA")
 
     # Cenário 6.2: Dispositivo novo não vinculado anteriormente ao colaborador -> sinalizar sem bloquear
-    if req.device_id:
-        if not repo.verificar_dispositivo_conhecido(colab["id"], req.device_id):
+    if comando.device_id and not comando.evidencia.dispositivo_confiavel:
+        if not repo.verificar_dispositivo_conhecido(colab["id"], comando.device_id):
             alertas_lista.append("DISPOSITIVO_NOVO")
 
     fuso = "-03:00"
@@ -211,7 +251,7 @@ def _gravar_ponto_core(
     if indicador_conexao == "0":
         dt_marcacao = dt_gravacao
     else:
-        data_orig = req.data_hora_marcacao or req.data_hora_custom
+        data_orig = comando.data_hora_marcacao
         if data_orig:
             dt_marcacao = data_orig
             try:
@@ -269,6 +309,7 @@ def _gravar_ponto_core(
         pass
 
     alerta_auditoria = "; ".join(alertas_lista) if alertas_lista else None
+    score_facial = comando.evidencia.score_facial
 
     # Transação atômica para atribuição sequencial de NSR e encadeamento SHA-256
     try:
@@ -287,12 +328,10 @@ def _gravar_ponto_core(
             data_hora_marcacao_iso=dt_marcacao,
             cpf=colab["cpf"],
             data_hora_gravacao_iso=dt_gravacao,
-            tipo_coletor=req.tipo_coletor,
+            tipo_coletor=comando.tipo_coletor,
             indicador_conexao=indicador_conexao,
             hash_anterior=hash_anterior
         )
-
-        score_facial = 0.98 if req.foto_base64 else None
 
         registro = {
             "nsr": novo_nsr,
@@ -300,29 +339,27 @@ def _gravar_ponto_core(
             "cpf": colab["cpf"],
             "data_hora_marcacao": dt_marcacao,
             "data_hora_gravacao": dt_gravacao,
-            "tipo_coletor": req.tipo_coletor,
+            "tipo_coletor": comando.tipo_coletor,
             "indicador_conexao": indicador_conexao,
             "latitude": lat_efetiva,
             "longitude": lng_efetiva,
             "precisao_gps": precisao_efetiva,
             "distancia_sede_metros": distancia,
-            "foto_base64": req.foto_base64,
+            "foto_base64": comando.foto_base64,
             "reconhecimento_facial_score": score_facial,
             "hash_sha256": hash_registro,
             "hash_anterior": hash_anterior,
-            "idempotency_key": req.idempotency_key,
+            "idempotency_key": comando.idempotency_key,
             "alerta_auditoria": alerta_auditoria,
-            "marcador_monotonico": req.marcador_monotonico,
-            "device_id": req.device_id
+            "marcador_monotonico": comando.marcador_monotonico,
+            "device_id": comando.device_id
         }
 
-        repo.inserir_marcacao(registro=registro, justificativa_voluntaria=req.justificativa)
+        repo.inserir_marcacao(registro=registro, justificativa_voluntaria=comando.justificativa)
         repo.confirmar_transacao()
     except Exception:
         repo.desfazer_transacao()
         raise
-    finally:
-        repo.fechar()
 
     # Se a marcação ocorreu em folga compensatória planejada, emite evento de invalidação na stream do colaborador (TASK-085)
     if "BATIDA_EM_FOLGA_COMPENSATORIA" in alertas_lista:
@@ -337,22 +374,24 @@ def _gravar_ponto_core(
         cpf=colab["cpf"],
         dt_marcacao=dt_marcacao,
         dt_gravacao=dt_gravacao,
-        marcador_monotonico=req.marcador_monotonico,
-        tipo_coletor=req.tipo_coletor,
+        marcador_monotonico=comando.marcador_monotonico,
+        tipo_coletor=comando.tipo_coletor,
         indicador_conexao=indicador_conexao,
         latitude=lat_efetiva,
         longitude=lng_efetiva,
         distancia=distancia,
         dentro_da_cerca=dentro_da_cerca,
-        tem_foto=bool(req.foto_base64),
+        tem_foto=bool(comando.foto_base64),
         hash_sha256=hash_registro,
-        hash_anterior=hash_anterior
+        hash_anterior=hash_anterior,
+        score_facial=score_facial,
     )
 
     return {
         "sucesso": True,
         "mensagem": "Ponto registrado com sucesso e assinado digitalmente!",
         "alerta_auditoria": alerta_auditoria,
+        "reconhecimento_facial_score": score_facial,
         "comprovante": comprovante
     }
 
@@ -395,7 +434,22 @@ def registrar_ponto_online(
             raise ResourceNotFoundError("Colaborador não encontrado")
 
         empresa = repo.buscar_empresa_por_id(colab["empresa_id"])
-        return _gravar_ponto_core(repo, colab, empresa, req)
+        comando = ComandoRegistroMarcacao(
+            tipo_coletor=req.tipo_coletor,
+            indicador_conexao=req.indicador_conexao or "0",
+            latitude=req.latitude,
+            longitude=req.longitude,
+            precisao_gps=req.precisao_gps,
+            foto_base64=req.foto_base64,
+            data_hora_marcacao=req.data_hora_marcacao or req.data_hora_custom,
+            marcador_monotonico=req.marcador_monotonico,
+            justificativa=req.justificativa,
+            idempotency_key=req.idempotency_key,
+            mock_location_detected=req.mock_location_detected,
+            device_id=req.device_id,
+            evidencia=EvidenciaAutenticacao(score_facial=None, dispositivo_confiavel=False),
+        )
+        return registrar_marcacao(repo, colab, empresa, comando)
     finally:
         repo.fechar()
 
@@ -542,7 +596,22 @@ def sincronizar_pontos_offline(
                     "Marcação offline sem prova de presença (senha ou assinatura offline requerida)."
                 )
 
-            res = _gravar_ponto_core(repo, colab, empresa, batida, default_indicador_conexao="1")
+            comando = ComandoRegistroMarcacao(
+                tipo_coletor=getattr(batida, "tipo_coletor", "02"),
+                indicador_conexao="1",
+                latitude=getattr(batida, "latitude", None),
+                longitude=getattr(batida, "longitude", None),
+                precisao_gps=getattr(batida, "precisao_gps", 10.0),
+                foto_base64=getattr(batida, "foto_base64", None),
+                data_hora_marcacao=getattr(batida, "data_hora_marcacao", None) or getattr(batida, "data_hora_custom", None),
+                marcador_monotonico=getattr(batida, "marcador_monotonico", None),
+                justificativa=getattr(batida, "justificativa", None),
+                idempotency_key=getattr(batida, "idempotency_key", None),
+                mock_location_detected=getattr(batida, "mock_location_detected", False),
+                device_id=getattr(batida, "device_id", None),
+                evidencia=EvidenciaAutenticacao(score_facial=None, dispositivo_confiavel=False),
+            )
+            res = registrar_marcacao(repo, colab, empresa, comando)
             resultados.append(res)
     finally:
         repo.fechar()

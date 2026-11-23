@@ -102,7 +102,10 @@ def test_coleta_totem_fallback_pin_portaria671():
     assert p1["primeiro_nome"] == "Victor"
     assert p1["nsr"] == 1
     assert "BIOMETRIA_FALLBACK_PIN" in p1["alerta_auditoria"]
+    assert "DISPOSITIVO_NOVO" not in (p1.get("alerta_auditoria") or "")
+    assert "score_facial" not in p1
     assert p1["comprovante"]["coletor"] == "Totem Compartilhado"
+    assert p1["comprovante"]["reconhecimento_facial"] == "Foto de auditoria registrada (sem validação biométrica)"
     assert p1["comprovante"]["modo"] == "Online (Servidor Autoritativo)"
     assert p1["comprovante"]["geolocalizacao"]["latitude"] is not None
 
@@ -137,3 +140,5 @@ def test_coleta_totem_fallback_pin_portaria671():
     assert len(lista) == 2
     assert all(m["tipo_coletor"] == "05" for m in lista)
     assert all("BIOMETRIA_FALLBACK_PIN" in (m["alerta_auditoria"] or "") for m in lista)
+    assert all("DISPOSITIVO_NOVO" not in (m["alerta_auditoria"] or "") for m in lista)
+    assert all(m["reconhecimento_facial_score"] is None for m in lista)

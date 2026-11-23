@@ -135,3 +135,38 @@ def test_concurrent_punches_receive_strictly_consecutive_nsrs(client, clean_envi
     for i in range(len(nsrs) - 1):
         assert nsrs[i+1] == nsrs[i] + 1, f"Lacuna detectada entre {nsrs[i]} e {nsrs[i+1]}"
 
+
+def test_web_selfie_sem_matching_grava_score_none_e_preserva_no_replay(client, auth_headers):
+    """
+    Selfies enviadas por Web/Mobile sem matching biométrico devem gravar reconhecimento_facial_score=None
+    e exibir rótulo honesto de foto de auditoria sem validação biométrica, inclusive no replay idempotente.
+    """
+    payload = {
+        "senha": "colab123",
+        "tipo_coletor": "02",
+        "foto_base64": "data:image/jpeg;base64,/9j/4AAQSkZJRg==_WEB_SELFIE",
+        "idempotency_key": "test-web-selfie-replay-01"
+    }
+
+    res1 = client.post("/api/ponto/registrar", json=payload, headers=auth_headers)
+    assert res1.status_code == 200, res1.text
+    d1 = res1.json()
+    assert d1["reconhecimento_facial_score"] is None
+    assert d1["comprovante"]["reconhecimento_facial"] == "Foto de auditoria registrada (sem validação biométrica)"
+
+    res2 = client.post("/api/ponto/registrar", json=payload, headers=auth_headers)
+    assert res2.status_code == 200, res2.text
+    d2 = res2.json()
+    assert d2["comprovante"]["nsr"] == d1["comprovante"]["nsr"]
+    assert d2["reconhecimento_facial_score"] is None
+    assert d2["comprovante"]["reconhecimento_facial"] == "Foto de auditoria registrada (sem validação biométrica)"
+
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT reconhecimento_facial_score FROM marcacoes WHERE idempotency_key = ?",
+        ("test-web-selfie-replay-01",)
+    ).fetchone()
+    conn.close()
+    assert row is not None
+    assert row["reconhecimento_facial_score"] is None
+

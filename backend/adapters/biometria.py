@@ -63,10 +63,3 @@ class LocalBiometriaAdapter(BiometriaFacialPort):
             return False, 0.15, "PROVA_DE_VIDA_FALHOU_SPOOFING_DETECTADO"
 
         return True, 0.98, "LIVENESS_PASSIVO_CONFIRMADO"
-
-
-class MockBiometriaAdapter(LocalBiometriaAdapter):
-    """
-    Adaptador determinístico para testes herméticos e suítes de CI sem dependências externas.
-    """
-    pass

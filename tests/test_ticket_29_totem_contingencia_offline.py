@@ -85,6 +85,7 @@ def test_totem_contingencia_offline_sincronizacao():
     assert sync_data["sucesso"] is True
     assert sync_data["sincronizadas"] == 2
     assert len(sync_data["detalhes"]) == 2
+    assert sync_data["falhas"] == []
 
     d1 = sync_data["detalhes"][0]
     d2 = sync_data["detalhes"][1]
@@ -110,3 +111,79 @@ def test_totem_contingencia_offline_sincronizacao():
     assert len(lista) == 2
     assert all(m["tipo_coletor"] == "05" for m in lista)
     assert all(m["indicador_conexao"] == "1" for m in lista)
+    assert all("DISPOSITIVO_NOVO" not in (m["alerta_auditoria"] or "") for m in lista)
+
+    # 8. Lote misto fora de ordem cronológica + falhas por item (índice original 0-based e codigo_erro fechado)
+    conn = get_connection()
+    conn.execute("UPDATE colaboradores SET status_contratual = 'INATIVO' WHERE id = 3")
+    conn.commit()
+    conn.close()
+
+    lote_misto = {
+        "batidas": [
+            {
+                "identificador": "MAT-9999",
+                "pin": "7788",
+                "idempotency_key": "idemp-off-fail-0",
+                "data_hora_marcacao": "2026-11-18T08:00:00-03:00"
+            },
+            {
+                "identificador": "MAT-1001",
+                "pin": "7788",
+                "idempotency_key": "idemp-off-ok-later",
+                "data_hora_marcacao": "2026-11-18T12:00:00-03:00"
+            },
+            {
+                "identificador": "MAT-1001",
+                "pin": "0000",
+                "idempotency_key": "idemp-off-fail-2",
+                "data_hora_marcacao": "2026-11-18T09:00:00-03:00"
+            },
+            {
+                "identificador": "MAT-1002",
+                "pin": "7788",
+                "idempotency_key": "idemp-off-fail-3",
+                "data_hora_marcacao": "2026-11-18T10:00:00-03:00"
+            },
+            {
+                "identificador": "MAT-1003",
+                "pin": "7788",
+                "idempotency_key": "idemp-off-fail-4",
+                "data_hora_marcacao": "timestamp-malformado"
+            },
+            {
+                "identificador": "MAT-1001",
+                "pin": "7788",
+                "idempotency_key": "idemp-off-ok-earlier",
+                "data_hora_marcacao": "2026-11-18T07:30:00-03:00"
+            },
+        ]
+    }
+
+    res_misto = client.post("/api/totem/sincronizar", headers=totem_hdrs, json=lote_misto)
+    assert res_misto.status_code == 200, res_misto.text
+    misto = res_misto.json()
+    assert misto["sucesso"] is True
+    assert misto["total_enviadas"] == 6
+    assert misto["sincronizadas"] == 2
+    assert [d["idempotency_key"] for d in misto["detalhes"]] == [
+        "idemp-off-ok-earlier",
+        "idemp-off-ok-later",
+    ]
+    assert misto["detalhes"][0]["nsr"] < misto["detalhes"][1]["nsr"]
+
+    falhas_por_chave = {f["idempotency_key"]: f for f in misto["falhas"]}
+    assert set(falhas_por_chave.keys()) == {
+        "idemp-off-fail-0",
+        "idemp-off-fail-2",
+        "idemp-off-fail-3",
+        "idemp-off-fail-4",
+    }
+    assert falhas_por_chave["idemp-off-fail-0"]["index"] == 0
+    assert falhas_por_chave["idemp-off-fail-0"]["codigo_erro"] == "COLABORADOR_NAO_ENCONTRADO"
+    assert falhas_por_chave["idemp-off-fail-2"]["index"] == 2
+    assert falhas_por_chave["idemp-off-fail-2"]["codigo_erro"] == "PIN_INCORRETO"
+    assert falhas_por_chave["idemp-off-fail-3"]["index"] == 3
+    assert falhas_por_chave["idemp-off-fail-3"]["codigo_erro"] == "PIN_NAO_CADASTRADO"
+    assert falhas_por_chave["idemp-off-fail-4"]["index"] == 4
+    assert falhas_por_chave["idemp-off-fail-4"]["codigo_erro"] == "COLABORADOR_INATIVO"

@@ -98,9 +98,27 @@ def test_reconhecimento_facial_touchless_lifecycle():
     assert dados1["primeiro_nome"] == "Victor"
     assert dados1["nsr"] == 1
     assert dados1["score_facial"] >= 0.85
+    assert "DISPOSITIVO_NOVO" not in (dados1.get("alerta_auditoria") or "")
+    expected_match_txt = f"Autenticado (Match {round(dados1['score_facial'] * 100, 1)}%)"
+    assert dados1["comprovante"]["reconhecimento_facial"] == expected_match_txt
     assert dados1["comprovante"]["coletor"] == "Totem Compartilhado"
     assert dados1["comprovante"]["geolocalizacao"]["latitude"] is not None
     hash1 = dados1["hash_sha256"]
+
+    # 7b. Replay idempotente preserva score_facial e comprovante exatos sem novo NSR
+    res_replay = client.post(
+        "/api/totem/reconhecer-e-registrar",
+        headers=totem_hdrs,
+        json={
+            "foto_base64": FOTO_VICTOR_REF,
+            "idempotency_key": "idemp-touchless-01"
+        }
+    )
+    assert res_replay.status_code == 200
+    dados_replay = res_replay.json()
+    assert dados_replay["nsr"] == 1
+    assert dados_replay["score_facial"] == dados1["score_facial"]
+    assert dados_replay["comprovante"]["reconhecimento_facial"] == expected_match_txt
 
     # 8. Batida subsequente em curto intervalo (< 60s) -> Gravada livremente com POSSIVEL_DUPLICIDADE (Portaria 671)
     res_match2 = client.post(
@@ -118,3 +136,21 @@ def test_reconhecimento_facial_touchless_lifecycle():
     assert dados2["nsr"] == 2
     assert dados2["comprovante"]["hash_anterior"] == hash1
     assert "POSSIVEL_DUPLICIDADE" in (dados2["alerta_auditoria"] or "")
+
+    # 9. Colaborador inativo deve ser rejeitado com HTTP 400 no reconhecimento facial
+    conn = get_connection()
+    conn.execute("UPDATE colaboradores SET status_contratual = 'INATIVO' WHERE id = 1")
+    conn.commit()
+    conn.close()
+
+    res_inativo = client.post(
+        "/api/totem/reconhecer-e-registrar",
+        headers=totem_hdrs,
+        json={
+            "foto_base64": FOTO_VICTOR_REF,
+            "idempotency_key": "idemp-touchless-inativo"
+        }
+    )
+    assert res_inativo.status_code == 400
+    detail_inativo = res_inativo.json().get("detail", "").lower()
+    assert "inativo" in detail_inativo or "nenhuma biometria" in detail_inativo
