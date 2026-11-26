@@ -31,15 +31,14 @@
 
 ## 2. Identidade Visual de Kairós (Sistema de Ponto & Compliance Fiscal)
 
-- **Conceito:** *Modern HR & Telemetry SaaS (Padrão de Coesão Tipográfica Inspirado na Plataforma Flit)* — navegação superior fluida (*Top Dynamic Action Bar* com relógio atômico ao vivo), tipografia unificada em **Manrope**, cartões de alta precisão (`rounded-3xl` / `rounded-2xl`), anéis de progresso (Donut SVG), gráficos executivos e suporte nativo a **Modo Claro e Modo Escuro Deep Oceanic Cyan**.
-- **Display / Marca / Acentos:** `Manrope` (Google Fonts: 600, 700, 800 — geometria limpa, peso sólido e autoridade moderna)
-- **Interface / Textos / Navegação:** `Manrope` (Google Fonts: 400, 500, 600 — coesão absoluta, alta legibilidade e números tabulares precisos)
-- **Registros Fiscais / NSR / NTP / Hashes SHA-256:** `Fira Code` (Google Fonts: 400, 500, 600 — números tabulares e precisão técnica cirúrgica)
-- **Paleta Dominante (Deep Oceanic Cyan):**
-  - **Acento Primário:** Nordic Cyan (`#0284C7` / `#38BDF8` / `#0EA5E9`)
-  - **Bases & Superfícies:** Deep Oceanic Midnight (`#0A101D`) / Canvas Claro (`#F8FAFC`) / Cards (`#FFFFFF` no claro, `#0D1524` e `#131E33` no escuro)
-  - **Bordas & Estrutura:** Oceanic Border (`#1E2D44`) / Slate 200 (`#E2E8F0`)
-  - **Semântica:** Soft Emerald (`#10B981`), Amber Muted (`#F59E0B`), Rose (`#F43F5E`)
+- **Conceito:** *Cockpit Editorial — Papel & Selo* — navegação superior fluida (*Top Dynamic Action Bar* com relógio atômico ao vivo), base quente de papel e tinta (não vidro), hairlines de 1px sem sombras pesadas, cartões de precisão (`rounded-[20px]` / `rounded-3xl`), botões `pill`, anéis de progresso (Donut SVG), gráficos executivos e suporte nativo a **Modo Claro (Papel) e Modo Escuro (Tinta)**.
+- **Justificativa da Evolução:** Substituição do *Deep Oceanic Cyan* (que reprovava WCAG AA como cor de texto em `#0284C7` sobre `#F8FAFC` com 3,92:1 e convergia para o clichê de SaaS de RH) e adoção da tipografia sorteada pelo `design-taste-frontend` (`Urbanist` + `DM Mono`).
+- **Display / Marca / Interface:** `Urbanist` (Google Fonts: 400, 500, 600 — contraste de peso 400 vs 600, geometria limpa, números tabulares). Proibido `font-bold`/`font-extrabold` fora do tile da marca.
+- **Registros Fiscais / NSR / NTP / Hashes SHA-256 / Labels:** `DM Mono` (Google Fonts: 400, 500 — números tabulares e precisão técnica cirúrgica).
+- **Paleta Dominante (Papel & Selo):**
+  - **Modo Claro (Papel):** Fundo `#F4F1EA` · Superfície `#FBFAF6` · Card `#FFFFFF` · Tinta `#14150F` · Secundário `#5F6157` · Borda `#DFDACD` · Acento/CTA `#17352A` (verde-tinta estrutural) · **Selo de Verificação:** `#C2410C` (vermelhão exclusivo de comprovação/assinatura/cadeia íntegra; nunca estado ou CTA)
+  - **Modo Escuro (Tinta):** Fundo `#0E100D` · Superfície `#161913` · Card `#1C201A` · Tinta `#F2F0E8` · Secundário `#9A9C90` · Borda `#2A2E26` · Acento `#A8D8BE` · CTA `#F2F0E8` sobre `#0E100D` · **Selo de Verificação:** `#FF6B35`
+  - **Semântica & Gráficos:** Ok `#2F7D4F` (`#5FBF8A` dark), Aviso `#8A6D00` (`#E5B84B` dark), Perigo `#BE123C` (`#FB7185` dark), Info/Noturno `#3F6E8C` (`#7FA3B8` dark). Proibido violeta/índigo em `--chart-*`.
 
 ---
 
@@ -87,6 +86,6 @@ Single-context repo layout. See `docs/agents/domain.md`.
 
 ### QA & E2E Integration (SDD)
 
-Especialista em QA, Testes Funcionais e Integração E2E com SDD como única fonte da verdade. See `docs/agents/qa-sdd-agent.md` and `.skills/engineering/qa-sdd/SKILL.md`.
+Especialista em QA, Testes Funcionais e Integração E2E com SDD como única fonte da verdade. See `docs/agents/qa-sdd-agent.md` and `.agents/skills/qa-sdd/SKILL.md`.
 
 

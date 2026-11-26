@@ -5,7 +5,7 @@ import { useThemeStore } from '@/core/theme/theme-store';
 export const ThemeToggle: React.FC = () => {
   const { resolvedTheme, toggleTheme } = useThemeStore();
   const isDark = resolvedTheme === 'dark';
-  const label = isDark ? 'Mudar para Modo Claro' : 'Mudar para Modo Escuro';
+  const label = isDark ? 'Mudar para Modo Claro (Papel)' : 'Mudar para Modo Escuro (Tinta)';
 
   return (
     <button
@@ -14,12 +14,12 @@ export const ThemeToggle: React.FC = () => {
       onClick={toggleTheme}
       title={label}
       aria-label={label}
-      className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
+      className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--p-line)] bg-[var(--p-surface)] text-[var(--p-ink)] hover:border-[var(--p-line-strong)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-accent)] focus-visible:ring-offset-2 cursor-pointer"
     >
       {isDark ? (
-        <Sun className="w-5 h-5 text-orange-400" />
+        <Sun className="w-4 h-4 text-[var(--warn)]" aria-hidden="true" />
       ) : (
-        <Moon className="w-5 h-5 text-indigo-600" />
+        <Moon className="w-4 h-4 text-[var(--p-accent)]" aria-hidden="true" />
       )}
     </button>
   );

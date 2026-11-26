@@ -1915,7 +1915,7 @@ class SqlEscalasProjectionRepository(SqlRepositoryBase):
                 """, (
                     turno_data["nome"], turno_data["horario_inicio"], turno_data["horario_fim"],
                     turno_data.get("duracao_minutos", 480), turno_data.get("intervalo_minutos", 60),
-                    turno_data.get("quorum_minimo", 4), turno_data.get("cor_identificadora", "#0284C7"),
+                    turno_data.get("quorum_minimo", 4), turno_data.get("cor_identificadora", "#17352A"),
                     turno_data.get("ativo", 1), turno_data["id"]
                 ))
                 if should_close:
@@ -1931,7 +1931,7 @@ class SqlEscalasProjectionRepository(SqlRepositoryBase):
                     turno_data["empresa_id"], turno_data["nome"], turno_data["horario_inicio"],
                     turno_data["horario_fim"], turno_data.get("duracao_minutos", 480),
                     turno_data.get("intervalo_minutos", 60), turno_data.get("quorum_minimo", 4),
-                    turno_data.get("cor_identificadora", "#0284C7"), turno_data.get("ativo", 1)
+                    turno_data.get("cor_identificadora", "#17352A"), turno_data.get("ativo", 1)
                 ))
                 if should_close:
                     conn.commit()

@@ -576,12 +576,16 @@ def init_db():
         duracao_minutos INTEGER NOT NULL DEFAULT 480,
         intervalo_minutos INTEGER NOT NULL DEFAULT 60,
         quorum_minimo INTEGER NOT NULL DEFAULT 4,
-        cor_identificadora TEXT DEFAULT '#0284C7',
+        cor_identificadora TEXT DEFAULT '#17352A',
         ativo INTEGER NOT NULL DEFAULT 1,
         FOREIGN KEY(empresa_id) REFERENCES empresas(id) ON DELETE CASCADE
     );
     """)
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_turnos_empresa_ativo ON turnos_trabalho(empresa_id, ativo);")
+    # Migração idempotente de cores legadas (Deep Oceanic Cyan -> Papel & Selo)
+    cursor.execute("UPDATE turnos_trabalho SET cor_identificadora = '#17352A' WHERE UPPER(cor_identificadora) = '#0284C7';")
+    cursor.execute("UPDATE turnos_trabalho SET cor_identificadora = '#3F7A63' WHERE UPPER(cor_identificadora) = '#38BDF8';")
+    cursor.execute("UPDATE turnos_trabalho SET cor_identificadora = '#3F6E8C' WHERE UPPER(cor_identificadora) = '#0EA5E9';")
 
     # 2. Projeção de Leitura CQRS: Solicitações de Escala
     cursor.execute(f"""

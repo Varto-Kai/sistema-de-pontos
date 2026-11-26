@@ -2,155 +2,167 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
-  --font-display: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-sans: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'Fira Code', monospace;
-}
+/*
+ * Kairós — Cockpit Editorial (Papel & Selo)
+ * software · split · palette papel-e-selo (brand override) · Urbanist + DM Mono
+ * nav-mega · footer-columns · close-word · inverse-band · pill · initial
+ * grounds bg-dots + bg-band · effect grain-gradient (entrada/público)
+ * moments liquid-type (login) + giant-type-pass (admissão pública)
+ */
 
 :root {
-  --background: hsl(0 0% 100%);
-  --foreground: hsl(222.2 84% 4.9%);
+  /* Papel (Modo Claro) */
+  --p-bg: #F4F1EA;
+  --p-surface: #FBFAF6;
+  --p-card: #FFFFFF;
+  --p-ink: #14150F;
+  --p-muted: #5F6157;
+  --p-line: #DFDACD;
+  --p-line-strong: #C9C2B0;
 
-  --card: hsl(0 0% 100%);
-  --card-foreground: hsl(222.2 84% 4.9%);
+  --p-accent: #17352A;
+  --p-action: #17352A;
+  --p-action-ink: #F4F1EA;
+  --p-seal: #C2410C;
 
-  --popover: hsl(0 0% 100%);
-  --popover-foreground: hsl(222.2 84% 4.9%);
+  --p-inv-bg: #14150F;
+  --p-inv-ink: #F4F1EA;
 
-  /* Blue accent as requested */
-  --primary: hsl(221.2 83.2% 53.3%);
-  --primary-foreground: hsl(210 40% 98%);
+  --ok: #2F7D4F;
+  --warn: #8A6D00;
+  --danger: #BE123C;
+  --info: #3F6E8C;
 
-  --secondary: hsl(210 40% 96.1%);
-  --secondary-foreground: hsl(222.2 47.4% 11.2%);
+  --chart-1: #17352A;
+  --chart-2: #3F7A63;
+  --chart-3: #86C0A4;
+  --chart-4: #C2410C;
+  --chart-5: #3F6E8C;
 
-  --muted: hsl(210 40% 96.1%);
-  --muted-foreground: hsl(215.4 16.3% 46.9%);
+  /* Raio & Elevação */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 20px;
+  --r-xl: 24px;
+  --r-btn: 999px;
+  --shadow-float: 0 24px 60px -24px rgb(20 21 15 / 0.35);
 
-  --accent: hsl(210 40% 96.1%);
-  --accent-foreground: hsl(222.2 47.4% 11.2%);
+  /* Motion */
+  --m-in: 150ms;
+  --m-out: 120ms;
+  --m-press: 90ms;
+  --m-panel: 200ms;
+  --m-close: 120ms;
+  --m-slide: 240ms;
+  --m-image: 600ms;
+  --m-image-out: 400ms;
+  --m-cycle: 3200ms;
+  --m-lift: -2px;
+  --m-zoom: 1.03;
+  --m-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --m-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --m-ease-io: cubic-bezier(0.65, 0, 0.35, 1);
 
-  --destructive: hsl(0 84.2% 60.2%);
-  --destructive-foreground: hsl(210 40% 98%);
+  /* Aliasing shadcn / Tailwind */
+  --background: var(--p-bg);
+  --foreground: var(--p-ink);
+  --card: var(--p-card);
+  --card-foreground: var(--p-ink);
+  --popover: var(--p-card);
+  --popover-foreground: var(--p-ink);
+  --primary: var(--p-action);
+  --primary-foreground: var(--p-action-ink);
+  --secondary: var(--p-surface);
+  --secondary-foreground: var(--p-ink);
+  --muted: var(--p-surface);
+  --muted-foreground: var(--p-muted);
+  --accent: var(--p-surface);
+  --accent-foreground: var(--p-ink);
+  --destructive: var(--danger);
+  --destructive-foreground: #FFFFFF;
+  --border: var(--p-line);
+  --input: var(--p-line-strong);
+  --ring: var(--p-accent);
+  --radius: var(--r-lg);
 
-  --border: hsl(214.3 31.8% 91.4%);
-  --input: hsl(214.3 31.8% 91.4%);
-  --ring: hsl(221.2 83.2% 53.3%);
+  /* Sidebar tokens (para compatibilidade até a P2 substituir pelo TopBar) */
+  --sidebar: var(--p-surface);
+  --sidebar-foreground: var(--p-ink);
+  --sidebar-primary: var(--p-action);
+  --sidebar-primary-foreground: var(--p-action-ink);
+  --sidebar-accent: var(--p-bg);
+  --sidebar-accent-foreground: var(--p-ink);
+  --sidebar-border: var(--p-line);
+  --sidebar-ring: var(--p-accent);
 
-  --radius: 0.5rem;
-
-  --sidebar: hsl(0 0% 98%);
-  --sidebar-foreground: hsl(240 5.3% 26.1%);
-  --sidebar-primary: hsl(221.2 83.2% 53.3%);
-  --sidebar-primary-foreground: hsl(0 0% 98%);
-  --sidebar-accent: hsl(240 4.8% 95.9%);
-  --sidebar-accent-foreground: hsl(240 5.9% 10%);
-  --sidebar-border: hsl(220 13% 91%);
-  --sidebar-ring: hsl(221.2 83.2% 53.3%);
-
-  /* Chart colors - official blue theme */
-  --chart-1: #2563eb;
-  --chart-2: #38bdf8;
-  --chart-3: #6366f1;
-  --chart-4: #0ea5e9;
-  --chart-5: #1d4ed8;
-
-  /* Legacy variables compatibility */
-  --p-bg: var(--background);
-  --p-surface: var(--card);
-  --p-surface-card: var(--card);
-  --p-ink: var(--foreground);
-  --p-muted: var(--muted-foreground);
-  --p-border: var(--border);
-  --p-accent: var(--primary);
-  --p-accent-cyan: var(--primary);
+  /* Compatibilidade legada */
+  --p-surface-card: var(--p-card);
+  --p-border: var(--p-line);
+  --p-accent-cyan: var(--p-accent);
 }
 
 .dark {
-  --background: hsl(222.2 84% 4.9%);
-  --foreground: hsl(210 40% 98%);
+  /* Tinta (Modo Escuro) */
+  --p-bg: #0E100D;
+  --p-surface: #161913;
+  --p-card: #1C201A;
+  --p-ink: #F2F0E8;
+  --p-muted: #9A9C90;
+  --p-line: #2A2E26;
+  --p-line-strong: #3A4034;
 
-  --card: hsl(222.2 84% 4.9%);
-  --card-foreground: hsl(210 40% 98%);
+  --p-accent: #A8D8BE;
+  --p-action: #F2F0E8;
+  --p-action-ink: #0E100D;
+  --p-seal: #FF6B35;
 
-  --popover: hsl(222.2 84% 4.9%);
-  --popover-foreground: hsl(210 40% 98%);
+  --p-inv-bg: #F2F0E8;
+  --p-inv-ink: #0E100D;
 
-  /* Blue accent in dark */
-  --primary: hsl(217.2 91.2% 59.8%);
-  --primary-foreground: hsl(222.2 47.4% 11.2%);
+  --ok: #5FBF8A;
+  --warn: #E5B84B;
+  --danger: #FB7185;
+  --info: #7FA3B8;
 
-  --secondary: hsl(217.2 32.6% 17.5%);
-  --secondary-foreground: hsl(210 40% 98%);
+  --chart-1: #A8D8BE;
+  --chart-2: #6FB394;
+  --chart-3: #3F7A63;
+  --chart-4: #FF6B35;
+  --chart-5: #7FA3B8;
 
-  --muted: hsl(217.2 32.6% 17.5%);
-  --muted-foreground: hsl(215 20.2% 65.1%);
-
-  --accent: hsl(217.2 32.6% 17.5%);
-  --accent-foreground: hsl(210 40% 98%);
-
-  --destructive: hsl(0 62.8% 30.6%);
-  --destructive-foreground: hsl(210 40% 98%);
-
-  --border: hsl(217.2 32.6% 17.5%);
-  --input: hsl(217.2 32.6% 17.5%);
-  --ring: hsl(224.3 76.3% 48%);
-
-  --sidebar: hsl(240 5.9% 10%);
-  --sidebar-foreground: hsl(240 4.8% 95.9%);
-  --sidebar-primary: hsl(217.2 91.2% 59.8%);
-  --sidebar-primary-foreground: hsl(0 0% 100%);
-  --sidebar-accent: hsl(240 3.7% 15.9%);
-  --sidebar-accent-foreground: hsl(240 4.8% 95.9%);
-  --sidebar-border: hsl(240 3.7% 15.9%);
-  --sidebar-ring: hsl(217.2 91.2% 59.8%);
-
-  --chart-1: #3b82f6;
-  --chart-2: #60a5fa;
-  --chart-3: #818cf8;
-  --chart-4: #38bdf8;
-  --chart-5: #1d4ed8;
-
-  /* Legacy variables compatibility */
-  --p-bg: var(--background);
-  --p-surface: var(--card);
-  --p-surface-card: var(--card);
-  --p-ink: var(--foreground);
-  --p-muted: var(--muted-foreground);
-  --p-border: var(--border);
-  --p-accent: var(--primary);
-  --p-accent-cyan: var(--primary);
+  --destructive-foreground: #0E100D;
 }
 
 @theme inline {
+  --font-display: "Urbanist", sans-serif;
+  --font-sans: "Urbanist", sans-serif;
+  --font-mono: "DM Mono", ui-monospace, monospace;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
-
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
-
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
-
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
-
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
-
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
-
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
-
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+
+  --color-seal: var(--p-seal);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --color-info: var(--info);
 
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
@@ -167,22 +179,123 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+  --radius-xl: var(--r-xl);
+  --radius-btn: var(--r-btn);
 }
 
 @layer base {
   * {
     border-color: var(--border);
   }
+
+  html {
+    scroll-padding-top: 80px;
+  }
+
   body {
-    background-color: var(--background);
-    color: var(--foreground);
+    background-color: var(--p-bg);
+    color: var(--p-ink);
     font-family: var(--font-sans);
-    letter-spacing: -0.012em;
+    font-weight: 400;
+    letter-spacing: -0.01em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background-color: var(--p-accent);
+    color: var(--p-bg);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--p-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Escala Tipográfica — Cockpit Editorial */
+.t-display-xl {
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem, 5vw, 4.5rem);
+  line-height: 1.02;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+}
+
+.t-display-l {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 3.4vw, 3rem);
+  line-height: 1.05;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+
+.t-display-m {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  line-height: 1.1;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.t-h3 {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  line-height: 1.4;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.t-label {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.33;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.t-micro {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 1.27;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+}
+
+.t-stat {
+  font-family: var(--font-display);
+  font-size: clamp(2.25rem, 4vw, 3.5rem);
+  line-height: 1;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.t-stat-sm {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  line-height: 1;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.t-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

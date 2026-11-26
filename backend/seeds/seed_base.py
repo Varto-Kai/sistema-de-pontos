@@ -113,9 +113,9 @@ def seed_dados_base(cursor: Any, is_postgres: bool = False) -> None:
         cursor.execute("""
         INSERT INTO turnos_trabalho (empresa_id, nome, horario_inicio, horario_fim, duracao_minutos, intervalo_minutos, quorum_minimo, cor_identificadora, ativo)
         VALUES 
-        (1, 'Manhã', '07:00', '15:20', 480, 60, 4, '#0284C7', 1),
-        (1, 'Tarde', '15:00', '23:20', 480, 60, 4, '#38BDF8', 1),
-        (1, 'Noite / Madrugada', '23:00', '07:00', 480, 60, 2, '#0EA5E9', 1)
+        (1, 'Manhã', '07:00', '15:20', 480, 60, 4, '#17352A', 1),
+        (1, 'Tarde', '15:00', '23:20', 480, 60, 4, '#3F7A63', 1),
+        (1, 'Noite / Madrugada', '23:00', '07:00', 480, 60, 2, '#3F6E8C', 1)
         """)
 
     # 6. Atualizar Gênero para Compliance Trabalhista (Art. 386 CLT)
@@ -156,7 +156,7 @@ def seed_dados_base(cursor: Any, is_postgres: bool = False) -> None:
                 """<h2>COMUNICADO DE ADVERTÊNCIA DISCIPLINAR</h2>
 <p>Ao(À) Colaborador(a): <strong>{{colaborador_nome}}</strong>, portador(a) do CPF nº <strong>{{colaborador_cpf}}</strong>, CTPS/Matrícula nº <strong>{{colaborador_matricula}}</strong>.</p>
 <p>Vimos por meio desta adverti-lo(a) formalmente quanto ao seguinte fato ocorrido em <strong>{{data_ocorrencia}}</strong>:</p>
-<p style="background-color: #f1f5f9; padding: 12px; border-left: 4px solid #0284c7;">{{motivo_detalhado}}</p>
+<p style="background-color: #F4F1EA; padding: 12px; border-left: 4px solid #17352A;">{{motivo_detalhado}}</p>
 <p>A conduta acima viola o disposto no Art. 482 da Consolidação das Leis do Trabalho (CLT) e as normas internas da empresa <strong>{{empresa_razao_social}}</strong>.</p>
 <p>Solicitamos que adeque sua conduta, ciente de que a reincidência poderá acarretar sanções mais severas, inclusive suspensão disciplinar ou rescisão por justa causa.</p>
 <p>{{cidade_empresa}}, {{data_extenso}}.</p>""",

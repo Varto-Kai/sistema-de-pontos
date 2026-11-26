@@ -72,7 +72,7 @@ class SalvarTurnoRequest(BaseModel):
     duracao_minutos: int = Field(default=480, ge=60, le=1440)
     intervalo_minutos: int = Field(default=60, ge=15, le=120)
     quorum_minimo: int = Field(default=4, ge=1)
-    cor_identificadora: str = Field(default="#0284C7")
+    cor_identificadora: str = Field(default="#17352A")
     ativo: int = Field(default=1)
 
 

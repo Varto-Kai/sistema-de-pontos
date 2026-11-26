@@ -160,7 +160,7 @@ class SMTPEmailSenderAdapter:
 
         html = (
             f"<html><body style='font-family: sans-serif; color: #0f172a;'>"
-            f"<h2 style='color: #0284C7;'>Kairós — Notificação Oficial</h2>"
+            f"<h2 style='color: #17352A;'>Kairós — Notificação Oficial</h2>"
             f"<p>{mensagem}</p>"
             f"</body></html>"
         )

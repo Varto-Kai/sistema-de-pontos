@@ -143,7 +143,7 @@ def gerar_extrato_pdf(dados: dict, empresa: dict) -> bytes:
         ('VALIGN', (0,0), (-1,-1), 'TOP'),
         ('BOTTOMPADDING', (0,0), (-1,-1), 4),
         ('TOPPADDING', (0,0), (-1,-1), 0),
-        ('LINEBELOW', (0,0), (-1,-1), 1.2, colors.HexColor('#0284C7')),
+        ('LINEBELOW', (0,0), (-1,-1), 1.2, colors.HexColor('#17352A')),
     ]))
     story.append(t_header)
     story.append(Spacer(1, 5))
@@ -165,9 +165,9 @@ def gerar_extrato_pdf(dados: dict, empresa: dict) -> bytes:
     ]
     t_info = Table(info_data, colWidths=[220, 150, 180, 251])
     t_info.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,-1), colors.HexColor('#F8FAFC')),
-        ('BOX', (0,0), (-1,-1), 0.5, colors.HexColor('#CBD5E1')),
-        ('INNERGRID', (0,0), (-1,-1), 0.5, colors.HexColor('#E2E8F0')),
+        ('BACKGROUND', (0,0), (-1,-1), colors.HexColor('#F4F1EA')),
+        ('BOX', (0,0), (-1,-1), 0.5, colors.HexColor('#C9C2B0')),
+        ('INNERGRID', (0,0), (-1,-1), 0.5, colors.HexColor('#DFDACD')),
         ('TOPPADDING', (0,0), (-1,-1), 2.5),
         ('BOTTOMPADDING', (0,0), (-1,-1), 2.5),
         ('LEFTPADDING', (0,0), (-1,-1), 5),
@@ -231,15 +231,15 @@ def gerar_extrato_pdf(dados: dict, empresa: dict) -> bytes:
 
     t_dias = Table(rows, colWidths=col_widths, repeatRows=1)
     t_dias.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#0284C7')),
+        ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#17352A')),
         ('ALIGN', (0,0), (-1,-1), 'LEFT'),
         ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
         ('TOPPADDING', (0,0), (-1,-1), 1.8),
         ('BOTTOMPADDING', (0,0), (-1,-1), 1.8),
         ('LEFTPADDING', (0,0), (-1,-1), 3),
         ('RIGHTPADDING', (0,0), (-1,-1), 3),
-        ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#CBD5E1')),
-        ('ROWBACKGROUNDS', (0,1), (-1,-1), [colors.white, colors.HexColor('#F8FAFC')]),
+        ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#C9C2B0')),
+        ('ROWBACKGROUNDS', (0,1), (-1,-1), [colors.white, colors.HexColor('#FBFAF6')]),
     ]))
     story.append(t_dias)
     story.append(Spacer(1, 6))
@@ -260,9 +260,9 @@ def gerar_extrato_pdf(dados: dict, empresa: dict) -> bytes:
     ]
     t_tot = Table(tot_data, colWidths=[105, 105, 100, 100, 100, 95, 105, 91])
     t_tot.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,-1), colors.HexColor('#EFF6FF')),
-        ('BOX', (0,0), (-1,-1), 0.8, colors.HexColor('#0284C7')),
-        ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#BFDBFE')),
+        ('BACKGROUND', (0,0), (-1,-1), colors.HexColor('#F4F1EA')),
+        ('BOX', (0,0), (-1,-1), 0.8, colors.HexColor('#17352A')),
+        ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#DFDACD')),
         ('TOPPADDING', (0,0), (-1,-1), 3),
         ('BOTTOMPADDING', (0,0), (-1,-1), 3),
         ('LEFTPADDING', (0,0), (-1,-1), 4),
@@ -305,8 +305,8 @@ def gerar_extrato_pdf(dados: dict, empresa: dict) -> bytes:
         colWidths=[420, 381]
     )
     t_sig.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,-1), colors.HexColor('#F8FAFC')),
-        ('BOX', (0,0), (-1,-1), 0.5, colors.HexColor('#CBD5E1')),
+        ('BACKGROUND', (0,0), (-1,-1), colors.HexColor('#FBFAF6')),
+        ('BOX', (0,0), (-1,-1), 0.9, colors.HexColor('#C2410C')),
         ('TOPPADDING', (0,0), (-1,-1), 4),
         ('BOTTOMPADDING', (0,0), (-1,-1), 4),
         ('LEFTPADDING', (0,0), (-1,-1), 6),
@@ -329,14 +329,14 @@ def gerar_extrato_xlsx(dados: dict, empresa: dict) -> bytes:
     ws = wb.active
     ws.title = "Espelho de Ponto"
 
-    # Configuração de grade e estilos
-    cor_azul = "0284C7"
-    cor_azul_escuro = "0369A1"
-    cor_fundo_cinza = "F8FAFC"
-    cor_borda = "CBD5E1"
+    # Configuração de grade e estilos (Papel & Selo)
+    cor_azul = "17352A"
+    cor_azul_escuro = "14150F"
+    cor_fundo_cinza = "FBFAF6"
+    cor_borda = "DFDACD"
 
     fill_header = PatternFill(start_color=cor_azul, end_color=cor_azul, fill_type="solid")
-    fill_sub = PatternFill(start_color="EFF6FF", end_color="EFF6FF", fill_type="solid")
+    fill_sub = PatternFill(start_color="F4F1EA", end_color="F4F1EA", fill_type="solid")
     fill_alt = PatternFill(start_color=cor_fundo_cinza, end_color=cor_fundo_cinza, fill_type="solid")
 
     font_title = Font(name="Calibri", size=14, bold=True, color="FFFFFF")
