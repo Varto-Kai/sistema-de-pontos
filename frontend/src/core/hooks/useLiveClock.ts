@@ -1,8 +1,13 @@
 import { useState, useEffect } from 'react';
 
+export type ClockSource = 'dispositivo';
+
 /**
- * Hook reutilizável para relógio de alta precisão ao vivo (estilo cronômetro atômico).
- * Centraliza o setInterval único, prevenindo re-renderizações desnecessárias e duplicações.
+ * Relógio de alta precisão ao vivo (estilo cronômetro atômico).
+ * Centraliza o setInterval único, prevenindo re-renderizações desnecessárias.
+ *
+ * `source` é declarado explicitamente: até existir integração NTP comprovada,
+ * a UI deve rotular o relógio como "dispositivo" — nunca "sincronizado NTP.br".
  */
 export function useLiveClock() {
   const [time, setTime] = useState<Date>(() => new Date());
@@ -15,6 +20,7 @@ export function useLiveClock() {
   }, []);
 
   const formattedTime = time.toLocaleTimeString('pt-BR', { hour12: false });
+  const source: ClockSource = 'dispositivo';
 
-  return { time, formattedTime };
+  return { time, formattedTime, source };
 }

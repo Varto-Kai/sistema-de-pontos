@@ -12,8 +12,8 @@ def test_etapa1_timesheet_sem_registro():
 
 def test_etapa1_escalas_acesso_restrito_sidebar_e_rbac():
     """Valida que 'Escalas & Plantões' está restrito a gestor e admin, não visível ao colaborador."""
-    sidebar_path = Path("frontend/src/layouts/AppSidebar.tsx")
-    assert sidebar_path.exists(), "AppSidebar.tsx não encontrado"
+    sidebar_path = Path("frontend/src/layouts/navigation.ts")
+    assert sidebar_path.exists(), "navigation.ts não encontrado"
     sidebar_content = sidebar_path.read_text(encoding="utf-8")
 
     # Garante que na seção de Escalas não consta 'colaborador'

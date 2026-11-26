@@ -1,12 +1,19 @@
-import pytest
+"""TASK-134 (P2): navegação categorizada do Kairós.
+
+A configuração canônica de navegação saiu da antiga `AppSidebar.tsx` e passou a
+viver em `layouts/navigation.ts`, consumida pela Top Dynamic Action Bar
+(mega menu no desktop, sheet no mobile) conforme AGENTS.md §2.
+"""
 from pathlib import Path
 
 
-def test_sidebar_configuracao_hierarquia_e_accordions():
-    """Valida a estrutura de dados NAVIGATION_CONFIG da nova Sidebar com 4 grupos categorizados."""
-    sidebar_path = Path("frontend/src/layouts/AppSidebar.tsx")
-    assert sidebar_path.exists(), "AppSidebar.tsx não encontrado"
-    content = sidebar_path.read_text(encoding="utf-8")
+NAV_PATH = Path("frontend/src/layouts/navigation.ts")
+
+
+def test_navegacao_configuracao_hierarquia_e_grupos():
+    """Valida a estrutura de dados NAVIGATION_CONFIG com 4 grupos categorizados."""
+    assert NAV_PATH.exists(), "navigation.ts não encontrado"
+    content = NAV_PATH.read_text(encoding="utf-8")
 
     # 1. Visão Geral (itens fixos no topo, não colapsável)
     assert "id: 'visao_geral'" in content
@@ -32,18 +39,19 @@ def test_sidebar_configuracao_hierarquia_e_accordions():
     assert "title: 'Admissão Digital'" in content
     assert "title: 'Prontuário GED'" in content
 
-    # 4. Administração & Controle (categoria expansível, TI e Diretoria)
-    assert "id: 'administracao_controle'" in content
-    assert "title: 'Administração & Controle'" in content
+    # 4. Compliance (categoria expansível, auditoria e controle)
+    assert "id: 'compliance'" in content
+    assert "title: 'Compliance'" in content
     assert "title: 'Painel Gestor (PTRP)'" in content
     assert "title: 'Auditoria & Fiscal'" in content
     assert "title: 'Convites & Acessos'" in content
+    assert "title: 'Frota de Totens'" in content
 
 
-def test_sidebar_rbac_e_acesso_restrito():
-    """Valida que o controle de acesso (RBAC) está estritamente respeitado nas novas categorias."""
-    sidebar_path = Path("frontend/src/layouts/AppSidebar.tsx")
-    content = sidebar_path.read_text(encoding="utf-8")
+def test_navegacao_rbac_e_acesso_restrito():
+    """Valida que o controle de acesso (RBAC) está estritamente respeitado nas categorias."""
+    assert NAV_PATH.exists(), "navigation.ts não encontrado"
+    content = NAV_PATH.read_text(encoding="utf-8")
 
     # Assinatura de Folha NÃO deve listar 'colaborador'
     assinaturas_idx = content.find("title: 'Assinatura de Folha'")
@@ -74,14 +82,27 @@ def test_sidebar_rbac_e_acesso_restrito():
     assert "'admin'" in bloco_admin
 
 
-def test_sidebar_suporte_mini_sidebar_desktop_e_accordions():
-    """Valida a presença de suporte a mini-sidebar colapsável (DropdownMenu/Tooltip) e accordions."""
-    sidebar_path = Path("frontend/src/layouts/AppSidebar.tsx")
-    content = sidebar_path.read_text(encoding="utf-8")
+def test_shell_superior_mega_menu_e_navegacao_mobile():
+    """Valida o shell P2: TopBar, mega menu acessível e sheet mobile substituem a sidebar."""
+    layout_path = Path("frontend/src/layouts/AppLayout.tsx")
+    topbar_path = Path("frontend/src/layouts/TopBar.tsx")
+    mega_path = Path("frontend/src/layouts/MegaMenu.tsx")
+    mobile_path = Path("frontend/src/layouts/MobileNavSheet.tsx")
 
-    assert "collapsible=\"icon\"" in content
-    assert "isCollapsed" in content
-    assert "DropdownMenuContent" in content
-    assert "ChevronDown" in content
-    assert "toggleGroup" in content
-    assert "openGroups" in content
+    for path in (layout_path, topbar_path, mega_path, mobile_path):
+        assert path.exists(), f"{path.name} não encontrado"
+
+    layout = layout_path.read_text(encoding="utf-8")
+    assert "TopBar" in layout
+    assert "conteudo-principal" in layout, "Skip link deve apontar para o conteúdo principal"
+    assert "AppSidebar" not in layout, "O shell não deve mais usar a sidebar lateral"
+
+    mega = mega_path.read_text(encoding="utf-8")
+    assert "aria-expanded" in mega, "Gatilhos do mega menu precisam expor aria-expanded"
+    assert "'Escape'" in mega, "Mega menu deve fechar com Esc"
+    assert "aria-current" in mega, "Link ativo deve ser anunciado com aria-current"
+
+    topbar = topbar_path.read_text(encoding="utf-8")
+    assert "CommandPalette" in topbar
+    assert "MobileNavSheet" in topbar
+    assert "controlKey" in topbar or "ctrlKey" in topbar, "Atalho ⌘K/Ctrl+K deve existir"

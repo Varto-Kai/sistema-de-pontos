@@ -522,7 +522,7 @@ export const DashboardPage: React.FC = () => {
 
         {/* Aba 2: Evolução de Banco de Horas (Area Chart) */}
         <TabsContent value="banco-horas" className="space-y-4">
-          <Card className="max-w-4xl mx-auto border-slate-200/90 dark:border-[#1E2D44]">
+          <Card className="max-w-4xl mx-auto border-slate-200/90 dark:border-[var(--p-line)]">
             <CardHeader className="pb-2">
               <CardTitle className="text-base font-bold">Evolução Mensal de Banco de Horas</CardTitle>
               <CardDescription className="text-xs">

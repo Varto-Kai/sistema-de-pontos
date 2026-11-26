@@ -299,3 +299,34 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Relógio: pulso apenas no ":" (1s) */
+@keyframes kairos-colon-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.clock-colon {
+  animation: kairos-colon-pulse 1s var(--m-ease) infinite;
+}
+
+/* Mega menu: entrada de 200ms */
+@keyframes kairos-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.mega-panel {
+  animation: kairos-panel-in var(--m-panel) var(--m-ease);
+}
