@@ -75,7 +75,7 @@ def test_cadastramento_biometrico_e_pin_lifecycle():
     )
     assert res_no_consent.status_code in (400, 422)
 
-    # 3.2 Cadastra com sucesso com consentimento LGPD
+    # 3.2 Tentativa de cadastro com consentimento LGPD -> HTTP 503 (Biometria facial desativada)
     res_biometria = client.post(
         f"/api/colaboradores/{colab_id}/biometria",
         headers=colab_hdrs,
@@ -84,30 +84,26 @@ def test_cadastramento_biometrico_e_pin_lifecycle():
             "consentimento_lgpd": True
         }
     )
-    assert res_biometria.status_code == 200
-    body_bio = res_biometria.json()
-    assert body_bio["sucesso"] is True
-    assert body_bio["colaborador_id"] == colab_id
-    assert "vetor_dimensoes" in body_bio
-    assert body_bio["vetor_dimensoes"] > 0
+    assert res_biometria.status_code == 503
+    detail_bio = res_biometria.json().get("detail", "").lower()
+    assert "desativado" in detail_bio
+    assert "pin" in detail_bio
 
-    # 4. Status agora reflete biometria e PIN ativos
+    # 4. Status reflete PIN ativo e biometria desativada (False)
     res_status_pos = client.get(f"/api/colaboradores/{colab_id}/biometria-status", headers=colab_hdrs)
     assert res_status_pos.status_code == 200
     dados_pos = res_status_pos.json()
-    assert dados_pos["tem_biometria"] is True
+    assert dados_pos["tem_biometria"] is False
     assert dados_pos["tem_pin"] is True
 
     # 5. Verifica isolamento de dados no banco (LGPD Art. 11)
     conn = get_connection()
     try:
-        bio_row = conn.execute(
-            "SELECT * FROM colaboradores_biometria_facial WHERE colaborador_id = ?",
+        bio_count = conn.execute(
+            "SELECT COUNT(*) AS total FROM colaboradores_biometria_facial WHERE colaborador_id = ?",
             (colab_id,)
-        ).fetchone()
-        assert bio_row is not None
-        # O vetor deve existir armazenado
-        assert bio_row["embedding_vetor"] is not None
+        ).fetchone()["total"]
+        assert bio_count == 0
 
         colab_row = conn.execute(
             "SELECT pin_ponto_hash FROM colaboradores WHERE id = ?",

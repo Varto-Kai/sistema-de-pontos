@@ -10,9 +10,6 @@ import {
   Building2,
   Settings,
   HelpCircle,
-  Scan,
-  KeyRound,
-  Sparkles,
   WifiOff,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -28,7 +25,6 @@ interface PunchConfirmation {
   dataHora: string;
   hashSha256: string;
   modo: string;
-  scoreFacial?: number;
 }
 
 export const TotemKioskPage: React.FC = () => {
@@ -55,17 +51,11 @@ export const TotemKioskPage: React.FC = () => {
   const [cameraActive, setCameraActive] = useState<boolean>(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
 
-  const [coletaMode, setColetaMode] = useState<'touchless' | 'pin'>('touchless');
-  const [scannerStatus, setScannerStatus] = useState<'idle' | 'identifying' | 'confirmed' | 'fallback'>('idle');
-  const [failedAttempts, setFailedAttempts] = useState<number>(0);
-
   const [activeField, setActiveField] = useState<'identificador' | 'pin'>('identificador');
   const [identificador, setIdentificador] = useState<string>('');
   const [pin, setPin] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  const [lastPunchTime, setLastPunchTime] = useState<number>(0);
 
   const [confirmation, setConfirmation] = useState<PunchConfirmation | null>(null);
   const [countdown, setCountdown] = useState<number>(3);
@@ -110,7 +100,6 @@ export const TotemKioskPage: React.FC = () => {
     };
     const handleOffline = () => {
       setIsOnline(false);
-      setColetaMode('pin');
     };
 
     window.addEventListener('online', handleOnline);
@@ -137,7 +126,6 @@ export const TotemKioskPage: React.FC = () => {
         }
       } catch {
         setIsOnline(false);
-        setColetaMode('pin');
       }
     };
 
@@ -169,8 +157,7 @@ export const TotemKioskPage: React.FC = () => {
       } catch (err) {
         console.warn('Câmera indisponível no dispositivo:', err);
         setCameraActive(false);
-        setCameraError('Câmera não detectada ou permissão negada. O terminal opera em modo PIN.');
-        setColetaMode('pin');
+        setCameraError('Câmera não detectada ou permissão negada. O ponto por PIN continua operando normalmente.');
       }
     };
 
@@ -195,7 +182,6 @@ export const TotemKioskPage: React.FC = () => {
           setIdentificador('');
           setPin('');
           setActiveField('identificador');
-          setScannerStatus('idle');
           return 3;
         }
         return prev - 1;
@@ -219,71 +205,6 @@ export const TotemKioskPage: React.FC = () => {
     }
     return 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
   }, [cameraActive]);
-
-  const handleScanTouchless = async () => {
-    if (isSubmitting || confirmation) return;
-
-    const now = Date.now();
-    if (now - lastPunchTime < 10000) {
-      setErrorMessage('Aguarde alguns segundos antes de realizar um novo registro.');
-      return;
-    }
-
-    setIsSubmitting(true);
-    setScannerStatus('identifying');
-    setErrorMessage(null);
-
-    const frameBase64 = captureFrame();
-
-    try {
-      const res = await fetch('/api/totem/reconhecer-e-registrar', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Totem-Token': stationToken,
-        },
-        body: JSON.stringify({
-          foto_base64: frameBase64,
-          liveness_confirmado: true,
-          idempotency_key: `totem-face-${Date.now()}`,
-        }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        setScannerStatus('fallback');
-        setFailedAttempts((prev) => prev + 1);
-        setErrorMessage(data.detail || 'Face não reconhecida. Aproxime-se da câmera ou utilize seu PIN.');
-        setIsSubmitting(false);
-
-        if (failedAttempts >= 1) {
-          setTimeout(() => {
-            setColetaMode('pin');
-          }, 1200);
-        }
-        return;
-      }
-
-      setScannerStatus('confirmed');
-      setLastPunchTime(Date.now());
-      setFailedAttempts(0);
-      setConfirmation({
-        colaboradorNome: data.colaborador_nome,
-        primeiroNome: data.primeiro_nome,
-        nsr: data.nsr,
-        dataHora: data.data_hora_marcacao,
-        hashSha256: data.hash_sha256,
-        modo: 'Reconhecimento Facial Touchless',
-        scoreFacial: data.score_facial,
-      });
-      setIsSubmitting(false);
-    } catch {
-      setScannerStatus('fallback');
-      setErrorMessage('Erro ao conectar ao servidor. Utilize o PIN de ponto.');
-      setIsSubmitting(false);
-    }
-  };
 
   const handleDigit = (digit: string) => {
     setErrorMessage(null);
@@ -396,7 +317,7 @@ export const TotemKioskPage: React.FC = () => {
         nsr: data.nsr,
         dataHora: data.data_hora_marcacao,
         hashSha256: data.hash_sha256,
-        modo: 'Fallback por PIN Numérico',
+        modo: 'Registro por Matrícula/CPF + PIN',
       });
       setIsSubmitting(false);
     } catch {
@@ -515,22 +436,9 @@ export const TotemKioskPage: React.FC = () => {
     );
   }
 
-  let visorBorderColor = 'border-[var(--p-line)]';
-  let visorStatus: { text: string; variant: 'neutral' | 'info' | 'ok' | 'warn' } = {
-    text: 'Aguardando Colaborador',
-    variant: 'neutral',
-  };
-
-  if (scannerStatus === 'identifying') {
-    visorBorderColor = 'border-[var(--p-accent)] ring-4 ring-[var(--p-accent)]/20';
-    visorStatus = { text: 'Reconhecendo Face...', variant: 'info' };
-  } else if (scannerStatus === 'confirmed') {
-    visorBorderColor = 'border-[var(--ok)] ring-4 ring-[var(--ok)]/20';
-    visorStatus = { text: 'Identificado com Sucesso', variant: 'ok' };
-  } else if (scannerStatus === 'fallback') {
-    visorBorderColor = 'border-[var(--warn)] ring-2 ring-[var(--warn)]/25';
-    visorStatus = { text: 'Ajuste sua posição ou use PIN', variant: 'warn' };
-  }
+  const visorStatus: { text: string; variant: 'neutral' | 'ok' } = cameraActive
+    ? { text: 'Câmera de Auditoria Ativa', variant: 'ok' }
+    : { text: 'Câmera Offline · PIN Ativo', variant: 'neutral' };
 
   return (
     <div className="min-h-screen bg-[var(--p-bg)] text-[var(--p-ink)] flex flex-col justify-between p-6 select-none">
@@ -610,7 +518,7 @@ export const TotemKioskPage: React.FC = () => {
 
           <div className="relative">
             <div
-              className={`relative w-64 h-72 rounded-[60px] p-2 bg-[var(--p-card)] border-4 ${visorBorderColor} flex items-center justify-center overflow-hidden transition-colors duration-300`}
+              className="relative w-64 h-72 rounded-[60px] p-2 bg-[var(--p-card)] border-4 border-[var(--p-line)] flex items-center justify-center overflow-hidden transition-colors duration-300"
             >
               <video
                 ref={videoRef}
@@ -625,13 +533,9 @@ export const TotemKioskPage: React.FC = () => {
                   <div className="p-4 rounded-full bg-[var(--p-surface)] border border-[var(--p-line)] text-[var(--p-accent)] mb-2">
                     <Camera className="w-8 h-8" />
                   </div>
-                  <span className="text-xs font-medium text-[var(--p-ink)]">Terminal Facial</span>
-                  <span className="t-micro mt-1">Câmera offline</span>
+                  <span className="text-xs font-medium text-[var(--p-ink)]">Câmera de Auditoria</span>
+                  <span className="t-micro mt-1">Registro por PIN ativo</span>
                 </div>
-              )}
-
-              {scannerStatus === 'identifying' && (
-                <div className="absolute inset-x-4 h-1 bg-[var(--p-accent)] rounded-full animate-bounce" />
               )}
             </div>
 
@@ -673,14 +577,6 @@ export const TotemKioskPage: React.FC = () => {
                     {confirmation.dataHora.slice(11, 19)}
                   </span>
                 </div>
-                {confirmation.scoreFacial && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-[var(--p-muted)]">Match Facial:</span>
-                    <span className="font-semibold text-[var(--ok)]">
-                      {Math.round(confirmation.scoreFacial * 100)}%
-                    </span>
-                  </div>
-                )}
                 <div className="flex justify-between items-center">
                   <span className="text-[var(--p-muted)]">SHA-256:</span>
                   <span
@@ -701,43 +597,6 @@ export const TotemKioskPage: React.FC = () => {
             </Card>
           ) : (
             <Card className="bg-[var(--p-card)] border border-[var(--p-line)] rounded-[var(--r-xl)] p-6 space-y-5">
-              <div className="grid grid-cols-2 gap-2 p-1 bg-[var(--p-surface)] rounded-[var(--r-btn)] border border-[var(--p-line)]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setColetaMode('touchless');
-                    setErrorMessage(null);
-                  }}
-                  className={`py-2.5 px-3 rounded-[var(--r-btn)] font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer ${
-                    coletaMode === 'touchless'
-                      ? 'bg-[var(--p-action)] text-[var(--p-action-ink)]'
-                      : 'text-[var(--p-muted)] hover:text-[var(--p-ink)]'
-                  }`}
-                >
-                  <Scan className="w-4 h-4" />
-                  <span>Reconhecimento Facial</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setColetaMode('pin');
-                    setErrorMessage(null);
-                  }}
-                  className={`py-2.5 px-3 rounded-[var(--r-btn)] font-medium text-xs flex items-center justify-center gap-2 transition-colors relative cursor-pointer ${
-                    coletaMode === 'pin'
-                      ? 'bg-[var(--p-action)] text-[var(--p-action-ink)]'
-                      : 'text-[var(--p-muted)] hover:text-[var(--p-ink)]'
-                  }`}
-                >
-                  <KeyRound className="w-4 h-4" />
-                  <span>Digitar PIN</span>
-                  {failedAttempts >= 1 && coletaMode !== 'pin' && (
-                    <span className="absolute top-1.5 right-2 w-2 h-2 bg-[var(--warn)] rounded-full" />
-                  )}
-                </button>
-              </div>
-
               {errorMessage && (
                 <div className="flex items-center gap-2 p-3 bg-[var(--danger)]/10 border border-[var(--danger)]/35 text-[var(--danger)] rounded-[var(--r-md)] text-xs">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -745,48 +604,7 @@ export const TotemKioskPage: React.FC = () => {
                 </div>
               )}
 
-              {coletaMode === 'touchless' ? (
-                <div className="space-y-5 py-4 text-center">
-                  <div className="p-5 rounded-[var(--r-lg)] bg-[var(--p-surface)] border border-[var(--p-line)] text-left space-y-3">
-                    <div className="flex items-center gap-2 text-[var(--p-accent)] t-label">
-                      <Sparkles className="w-4 h-4" />
-                      <span>Coleta 100% Touchless</span>
-                    </div>
-                    <p className="text-xs text-[var(--p-ink)] leading-relaxed">
-                      Fique de frente para o tablet, centralize o rosto no visor oval e toque abaixo para registrar sua presença instantaneamente.
-                    </p>
-                    <div className="t-micro text-[var(--p-muted)] pt-2 border-t border-[var(--p-line)] flex items-center justify-between">
-                      <span>
-                        Prova de Vida: <strong className="text-[var(--ok)]">Ativa</strong>
-                      </span>
-                      <span>
-                        Matching: <strong className="text-[var(--p-accent)]">Cosseno &gt; 85%</strong>
-                      </span>
-                    </div>
-                  </div>
-
-                  <Button
-                    type="button"
-                    size="lg"
-                    onClick={handleScanTouchless}
-                    disabled={isSubmitting}
-                    className="w-full py-6 text-base"
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <RotateCcw className="w-5 h-5 mr-2 animate-spin" />
-                        <span>Reconhecendo Rosto...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Scan className="w-5 h-5 mr-2" />
-                        <span>Escanear Rosto e Bater Ponto</span>
-                      </>
-                    )}
-                  </Button>
-                </div>
-              ) : (
-                <div className="space-y-4">
+              <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-3">
                     <button
                       type="button"
@@ -893,7 +711,6 @@ export const TotemKioskPage: React.FC = () => {
                     )}
                   </Button>
                 </div>
-              )}
             </Card>
           )}
         </div>
@@ -903,7 +720,7 @@ export const TotemKioskPage: React.FC = () => {
       <footer className="flex flex-col sm:flex-row items-center justify-between t-micro text-[var(--p-muted)] border-t border-[var(--p-line)] pt-4 gap-2">
         <div className="flex items-center gap-2">
           <HelpCircle className="w-3.5 h-3.5 text-[var(--p-accent)]" />
-          <span>Esqueceu seu PIN ou sem biometria? Solicite auxílio ao seu Gestor ou DP.</span>
+          <span>Esqueceu seu PIN? Solicite auxílio ao seu Gestor ou DP.</span>
         </div>
         <div>
           <span>Portaria MTP nº 671/2021 · REP-P Coletor 05 (Totem)</span>
