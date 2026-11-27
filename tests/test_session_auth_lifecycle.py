@@ -58,7 +58,7 @@ def test_refresh_cookie_secure_flag_by_environment(client, monkeypatch):
     monkeypatch.setenv("ENVIRONMENT", "development")
     res_dev = client.post(
         "/api/auth/login",
-        json={"email": "gestor@tangerino.com.br", "senha": "gestor123"},
+        json={"email": "gestor@kairos.com.br", "senha": "gestor123"},
     )
     assert res_dev.status_code == 200
     cookies_dev = _get_set_cookie_headers(res_dev)
@@ -74,7 +74,7 @@ def test_refresh_cookie_secure_flag_by_environment(client, monkeypatch):
     https_client = TestClient(app, base_url="https://testserver")
     res_prod = https_client.post(
         "/api/auth/login",
-        json={"email": "gestor@tangerino.com.br", "senha": "gestor123"},
+        json={"email": "gestor@kairos.com.br", "senha": "gestor123"},
     )
     assert res_prod.status_code == 200
     cookies_prod = _get_set_cookie_headers(res_prod)
@@ -96,7 +96,7 @@ def test_refresh_token_lifecycle_and_token_type_enforcement(client):
     # Login válido
     res_login = client.post(
         "/api/auth/login",
-        json={"email": "gestor@tangerino.com.br", "senha": "gestor123"},
+        json={"email": "gestor@kairos.com.br", "senha": "gestor123"},
     )
     assert res_login.status_code == 200
     access_token = res_login.json()["access_token"]
@@ -106,7 +106,7 @@ def test_refresh_token_lifecycle_and_token_type_enforcement(client):
     assert res_refresh.status_code == 200
     body_refresh = res_refresh.json()
     assert "access_token" in body_refresh
-    assert body_refresh["usuario"]["email"] == "gestor@tangerino.com.br"
+    assert body_refresh["usuario"]["email"] == "gestor@kairos.com.br"
     new_access = body_refresh["access_token"]
 
     res_me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {new_access}"})
@@ -129,7 +129,7 @@ def test_refresh_token_lifecycle_and_token_type_enforcement(client):
 
     # Refresh token expirado -> 401
     expired_refresh = SecurityEngine.create_refresh_token(
-        {"sub": "2", "email": "gestor@tangerino.com.br", "role": "gestor", "tv": 1},
+        {"sub": "2", "email": "gestor@kairos.com.br", "role": "gestor", "tv": 1},
         expires_delta=timedelta(seconds=-5),
     )
     expired_client = TestClient(app)
@@ -142,7 +142,7 @@ def test_logout_revokes_server_session_via_token_version(client):
     # Login -> token ativo
     res_login = client.post(
         "/api/auth/login",
-        json={"email": "colaborador@tangerino.com.br", "senha": "colab123"},
+        json={"email": "colaborador@kairos.com.br", "senha": "colab123"},
     )
     assert res_login.status_code == 200
     old_access = res_login.json()["access_token"]
@@ -176,7 +176,7 @@ def test_logout_revokes_server_session_via_token_version(client):
     # Novo login gera nova sessão válida (token_version incrementada)
     res_relogin = client.post(
         "/api/auth/login",
-        json={"email": "colaborador@tangerino.com.br", "senha": "colab123"},
+        json={"email": "colaborador@kairos.com.br", "senha": "colab123"},
     )
     assert res_relogin.status_code == 200
     new_access = res_relogin.json()["access_token"]
@@ -206,7 +206,7 @@ def test_logout_revokes_server_session_via_token_version(client):
 
 
 def test_password_recovery_and_reset_flow(client):
-    email_alvo = "gestor@tangerino.com.br"
+    email_alvo = "gestor@kairos.com.br"
 
     # Anti-enumeração: respostas idênticas para e-mail existente e inexistente
     res_missing = client.post(
@@ -311,7 +311,7 @@ def test_expired_password_reset_token_returns_410(client):
     from backend.repositories.sql_repositories import SqlIdentidadeRepository
 
     repo = SqlIdentidadeRepository()
-    user = repo.buscar_usuario_por_email("gestor@tangerino.com.br")
+    user = repo.buscar_usuario_por_email("gestor@kairos.com.br")
     raw_token, token_hash = gerar_par_token_convite()
     past = (datetime.now(timezone.utc) - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
     repo.criar_token_recuperacao_senha({
@@ -341,7 +341,7 @@ def test_expired_password_reset_token_returns_410(client):
 def test_password_reset_token_atomic_single_use_under_concurrency(client):
     from backend.repositories.sql_repositories import SqlIdentidadeRepository
 
-    email_alvo = "gestor@tangerino.com.br"
+    email_alvo = "gestor@kairos.com.br"
     res_forgot = client.post("/api/auth/forgot-password", json={"email": email_alvo})
     assert res_forgot.status_code == 200
     token = _extract_reset_token_from_emails()
@@ -382,7 +382,7 @@ def test_logout_logs_database_error_instead_of_swallowing(caplog):
             raise RuntimeError("db down")
 
     access_token = SecurityEngine.create_access_token(
-        {"sub": "2", "email": "gestor@tangerino.com.br", "role": "gestor", "tv": 1}
+        {"sub": "2", "email": "gestor@kairos.com.br", "role": "gestor", "tv": 1}
     )
 
     with caplog.at_level(logging.ERROR, logger="kairos.identidade"):
@@ -400,7 +400,7 @@ def test_inactive_user_blocked_on_refresh_and_password_reset(client):
     from backend.database import get_connection
     from backend.repositories.sql_repositories import SqlIdentidadeRepository
 
-    email_alvo = "colaborador@tangerino.com.br"
+    email_alvo = "colaborador@kairos.com.br"
     res_login = client.post(
         "/api/auth/login",
         json={"email": email_alvo, "senha": "colab123"},
