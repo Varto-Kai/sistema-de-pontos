@@ -12,9 +12,7 @@ import {
   Phone,
   Mail,
   X,
-  Camera,
   KeyRound,
-  ShieldCheck,
 } from 'lucide-react';
 import { apiClient, ApiError } from '@/core/api/client';
 import { useAuthStore } from '@/core/auth/auth-store';
@@ -71,8 +69,6 @@ export const ColaboradoresPage: React.FC = () => {
   const [statusModalColab, setStatusModalColab] = useState<ColaboradorItem | null>(null);
   const [bioModalColab, setBioModalColab] = useState<ColaboradorItem | null>(null);
   const [bioPinInput, setBioPinInput] = useState('');
-  const [bioFotoPreview, setBioFotoPreview] = useState<string | null>(null);
-  const [bioLgpdConsent, setBioLgpdConsent] = useState(false);
 
   const [form, setForm] = useState({
     nome: '',
@@ -257,26 +253,6 @@ export const ColaboradoresPage: React.FC = () => {
     onError: (err: ApiError) => setFeedback({ type: 'error', text: err.message }),
   });
 
-  const bioMutation = useMutation({
-    mutationFn: async () => {
-      if (!bioModalColab || !bioFotoPreview) return;
-      return apiClient(`/api/colaboradores/${bioModalColab.id}/biometria`, {
-        method: 'POST',
-        body: JSON.stringify({
-          foto_base64: bioFotoPreview,
-          consentimento_lgpd: bioLgpdConsent,
-        }),
-      });
-    },
-    onSuccess: () => {
-      setFeedback({ type: 'success', text: 'Biometria facial cadastrada com sucesso sob consentimento LGPD!' });
-      setBioFotoPreview(null);
-      setBioLgpdConsent(false);
-      refetchBioStatus();
-    },
-    onError: (err: ApiError) => setFeedback({ type: 'error', text: err.message }),
-  });
-
   const openEditModal = (c: ColaboradorItem) => {
     setEditingColab(c);
     setEditForm({
@@ -326,7 +302,7 @@ export const ColaboradoresPage: React.FC = () => {
       <PageMasthead
         eyebrow="Pessoas & Contratos · RH"
         title="Diretório & Ciclo Contratual"
-        lead="Gestão unificada de quadro funcional, escalas, salários, biometria facial e revogação instantânea no desligamento."
+        lead="Gestão unificada de quadro funcional, escalas, salários, PIN de ponto e revogação instantânea no desligamento."
         factLabel="colaboradores no quadro"
         factValue={contadores.total}
         action={
@@ -490,12 +466,10 @@ export const ColaboradoresPage: React.FC = () => {
                             onClick={() => {
                               setBioModalColab(c);
                               setBioPinInput('');
-                              setBioFotoPreview(null);
-                              setBioLgpdConsent(false);
                             }}
-                            title="Gerenciar Biometria Facial e PIN de Ponto"
+                            title="Gerenciar PIN de Ponto"
                           >
-                            <Camera className="w-3 h-3 mr-1" /> Biometria / PIN
+                            <KeyRound className="w-3 h-3 mr-1" /> PIN de Ponto
                           </Button>
                           <Button
                             type="button"
@@ -868,11 +842,11 @@ export const ColaboradoresPage: React.FC = () => {
             <div className="flex items-center justify-between border-b pb-3 border-[var(--p-line)]">
               <div>
                 <h2 className="t-h3 text-[var(--p-ink)] flex items-center gap-2">
-                  <Camera className="w-4 h-4 text-[var(--p-accent)]" />
-                  Biometria Facial &amp; PIN — {bioModalColab.nome}
+                  <KeyRound className="w-4 h-4 text-[var(--p-accent)]" />
+                  PIN de Ponto — {bioModalColab.nome}
                 </h2>
                 <p className="t-micro text-[var(--p-muted)] mt-0.5">
-                  Autenticação touchless para totens de autoatendimento e contingência Portaria 671
+                  Código numérico de 4 a 6 dígitos para registro no Totem de Autoatendimento (Portaria MTP nº 671/2021)
                 </p>
               </div>
               <button
@@ -885,26 +859,12 @@ export const ColaboradoresPage: React.FC = () => {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="p-3 rounded-[var(--r-lg)] bg-[var(--p-surface)] border border-[var(--p-line)] space-y-1">
-                <span className="t-label text-[var(--p-muted)]">Biometria Facial</span>
-                <div>
-                  <StatusChip
-                    variant={bioStatus?.tem_biometria ? 'ok' : 'warn'}
-                    label={bioStatus?.tem_biometria ? 'Cadastrada' : 'Não cadastrada'}
-                  />
-                </div>
-              </div>
-
-              <div className="p-3 rounded-[var(--r-lg)] bg-[var(--p-surface)] border border-[var(--p-line)] space-y-1">
-                <span className="t-label text-[var(--p-muted)]">PIN de Ponto</span>
-                <div>
-                  <StatusChip
-                    variant={bioStatus?.tem_pin ? 'ok' : 'neutral'}
-                    label={bioStatus?.tem_pin ? 'Ativo' : 'Não configurado'}
-                  />
-                </div>
-              </div>
+            <div className="p-3 rounded-[var(--r-lg)] bg-[var(--p-surface)] border border-[var(--p-line)] flex items-center justify-between text-xs">
+              <span className="t-label text-[var(--p-muted)]">PIN de Ponto</span>
+              <StatusChip
+                variant={bioStatus?.tem_pin ? 'ok' : 'neutral'}
+                label={bioStatus?.tem_pin ? 'Ativo' : 'Não configurado'}
+              />
             </div>
 
             <div className="p-4 rounded-[var(--r-lg)] border border-[var(--p-line)] bg-[var(--p-surface)] space-y-3 text-xs">
@@ -930,76 +890,6 @@ export const ColaboradoresPage: React.FC = () => {
                   {pinMutation.isPending ? 'Salvando…' : 'Salvar PIN'}
                 </Button>
               </div>
-            </div>
-
-            <div className="p-4 rounded-[var(--r-lg)] border border-[var(--p-line)] bg-[var(--p-surface)] space-y-3 text-xs">
-              <span className="font-semibold flex items-center gap-1.5 text-[var(--p-ink)]">
-                <Camera className="w-3.5 h-3.5 text-[var(--p-accent)]" />
-                Foto de Referência para Reconhecimento
-              </span>
-
-              <div className="flex flex-col items-center justify-center p-4 rounded-[var(--r-md)] border border-dashed border-[var(--p-line-strong)] bg-[var(--p-card)]">
-                {bioFotoPreview ? (
-                  <div className="relative">
-                    <img
-                      src={bioFotoPreview}
-                      alt="Selfie"
-                      className="w-32 h-32 object-cover rounded-full border-2 border-[var(--p-accent)]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setBioFotoPreview(null)}
-                      aria-label="Remover foto"
-                      className="absolute -top-1 -right-1 p-1 bg-[var(--danger)] text-[var(--destructive-foreground)] rounded-full cursor-pointer"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  </div>
-                ) : (
-                  <label className="cursor-pointer flex flex-col items-center gap-2">
-                    <Camera className="w-8 h-8 text-[var(--p-muted)]" />
-                    <span className="text-[11px] font-medium text-[var(--p-accent)]">
-                      Clique para selecionar foto ou capturar selfie
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="user"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          const reader = new FileReader();
-                          reader.onload = (evt) => setBioFotoPreview(evt.target?.result as string);
-                          reader.readAsDataURL(file);
-                        }
-                      }}
-                    />
-                  </label>
-                )}
-              </div>
-
-              <label className="flex items-start gap-2.5 p-3 rounded-[var(--r-md)] bg-[var(--p-card)] border border-[var(--p-line)] text-[11px] text-[var(--p-muted)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={bioLgpdConsent}
-                  onChange={(e) => setBioLgpdConsent(e.target.checked)}
-                  className="mt-0.5 rounded accent-[var(--p-accent)]"
-                />
-                <span className="flex-1 leading-relaxed">
-                  <strong className="text-[var(--p-ink)]">Consentimento LGPD (Art. 11):</strong> Autorizo a extração e o tratamento do vetor biométrico facial exclusivamente para fins de autenticação de presença e conformidade trabalhista na Portaria MTP nº 671/2021.
-                </span>
-              </label>
-
-              <Button
-                type="button"
-                disabled={!bioFotoPreview || !bioLgpdConsent || bioMutation.isPending}
-                onClick={() => bioMutation.mutate()}
-                className="w-full"
-              >
-                <ShieldCheck className="w-4 h-4 mr-1.5" />
-                {bioMutation.isPending ? 'Processando Biometria…' : 'Salvar Biometria Facial'}
-              </Button>
             </div>
 
             <div className="flex justify-end pt-2 border-t border-[var(--p-line)]">
