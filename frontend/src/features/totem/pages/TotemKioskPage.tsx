@@ -1,8 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Clock,
-  Wifi,
-  WifiOff,
   Camera,
   CheckCircle2,
   AlertTriangle,
@@ -14,8 +12,14 @@ import {
   HelpCircle,
   Scan,
   KeyRound,
-  Sparkles
+  Sparkles,
+  WifiOff,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { ClockColon } from '@/components/cockpit/ClockColon';
+import { StatusChip } from '@/components/cockpit/StatusChip';
+import { SealMark } from '@/components/cockpit/SealMark';
 
 interface PunchConfirmation {
   colaboradorNome: string;
@@ -28,14 +32,12 @@ interface PunchConfirmation {
 }
 
 export const TotemKioskPage: React.FC = () => {
-  // Estado de Pareamento do Totem
   const [stationToken, setStationToken] = useState<string>(() => localStorage.getItem('kairos_totem_token') || '');
   const [stationName, setStationName] = useState<string>(() => localStorage.getItem('kairos_totem_nome') || 'Totem de Autoatendimento');
   const [inputToken, setInputToken] = useState('');
   const [inputName, setInputName] = useState('');
   const [isConfigOpen, setIsConfigOpen] = useState(false);
 
-  // Status de Conectividade
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
   const [pendingOfflineCount, setPendingOfflineCount] = useState<number>(() => {
     try {
@@ -46,35 +48,28 @@ export const TotemKioskPage: React.FC = () => {
     }
   });
 
-  // Relógio Atômico
   const [currentTime, setCurrentTime] = useState<Date>(new Date());
 
-  // Câmera e Scanner
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [cameraActive, setCameraActive] = useState<boolean>(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
 
-  // Modo de Coleta: 'touchless' (Reconhecimento Facial) ou 'pin' (Fallback Portaria 671)
   const [coletaMode, setColetaMode] = useState<'touchless' | 'pin'>('touchless');
   const [scannerStatus, setScannerStatus] = useState<'idle' | 'identifying' | 'confirmed' | 'fallback'>('idle');
   const [failedAttempts, setFailedAttempts] = useState<number>(0);
 
-  // Coleta por Identificador + PIN
   const [activeField, setActiveField] = useState<'identificador' | 'pin'>('identificador');
   const [identificador, setIdentificador] = useState<string>('');
   const [pin, setPin] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Cooldown Anti-duplicidade (tempo até poder bater novamente a mesma face)
   const [lastPunchTime, setLastPunchTime] = useState<number>(0);
 
-  // Confirmação Efêmera (3 segundos)
   const [confirmation, setConfirmation] = useState<PunchConfirmation | null>(null);
   const [countdown, setCountdown] = useState<number>(3);
 
-  // Atualização contínua do relógio
   useEffect(() => {
     const timer = setInterval(() => {
       setCurrentTime(new Date());
@@ -82,7 +77,6 @@ export const TotemKioskPage: React.FC = () => {
     return () => clearInterval(timer);
   }, []);
 
-  // Função para sincronizar a fila offline acumulada no tablet
   const sincronizarFilaOffline = useCallback(async () => {
     if (!stationToken) return;
     try {
@@ -95,9 +89,9 @@ export const TotemKioskPage: React.FC = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Totem-Token': stationToken
+          'X-Totem-Token': stationToken,
         },
-        body: JSON.stringify({ batidas })
+        body: JSON.stringify({ batidas }),
       });
 
       if (res.ok) {
@@ -109,7 +103,6 @@ export const TotemKioskPage: React.FC = () => {
     }
   }, [stationToken]);
 
-  // Monitoramento de Conexão e Heartbeat Periódico (60s)
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
@@ -130,12 +123,12 @@ export const TotemKioskPage: React.FC = () => {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'X-Totem-Token': stationToken
+            'X-Totem-Token': stationToken,
           },
           body: JSON.stringify({
             bateria_nivel: 98,
-            versao_app: '1.0.0'
-          })
+            versao_app: '1.0.0',
+          }),
         });
         const onlineAgora = res.ok;
         setIsOnline(onlineAgora);
@@ -158,7 +151,6 @@ export const TotemKioskPage: React.FC = () => {
     };
   }, [stationToken, sincronizarFilaOffline]);
 
-  // Inicialização da Câmera do Totem
   useEffect(() => {
     if (!stationToken) return;
 
@@ -166,7 +158,7 @@ export const TotemKioskPage: React.FC = () => {
     const startCamera = async () => {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }
+          video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
         });
         currentStream = stream;
         if (videoRef.current) {
@@ -186,18 +178,17 @@ export const TotemKioskPage: React.FC = () => {
 
     return () => {
       if (currentStream) {
-        currentStream.getTracks().forEach(track => track.stop());
+        currentStream.getTracks().forEach((track) => track.stop());
       }
     };
   }, [stationToken]);
 
-  // Countdown de 3 segundos da confirmação efêmera
   useEffect(() => {
     if (!confirmation) return;
 
     setCountdown(3);
     const interval = setInterval(() => {
-      setCountdown(prev => {
+      setCountdown((prev) => {
         if (prev <= 1) {
           clearInterval(interval);
           setConfirmation(null);
@@ -214,7 +205,6 @@ export const TotemKioskPage: React.FC = () => {
     return () => clearInterval(interval);
   }, [confirmation]);
 
-  // Captura frame do vídeo para envio no payload
   const captureFrame = useCallback((): string => {
     if (videoRef.current && canvasRef.current && cameraActive) {
       const video = videoRef.current;
@@ -230,11 +220,9 @@ export const TotemKioskPage: React.FC = () => {
     return 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
   }, [cameraActive]);
 
-  // Fluxo Touchless: Reconhecimento Facial Server-Side
   const handleScanTouchless = async () => {
     if (isSubmitting || confirmation) return;
 
-    // Cooldown check (10s entre batidas consecutivas na mesma estação)
     const now = Date.now();
     if (now - lastPunchTime < 10000) {
       setErrorMessage('Aguarde alguns segundos antes de realizar um novo registro.');
@@ -252,24 +240,23 @@ export const TotemKioskPage: React.FC = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Totem-Token': stationToken
+          'X-Totem-Token': stationToken,
         },
         body: JSON.stringify({
           foto_base64: frameBase64,
           liveness_confirmado: true,
-          idempotency_key: `totem-face-${Date.now()}`
-        })
+          idempotency_key: `totem-face-${Date.now()}`,
+        }),
       });
 
       const data = await res.json();
 
       if (!res.ok) {
         setScannerStatus('fallback');
-        setFailedAttempts(prev => prev + 1);
+        setFailedAttempts((prev) => prev + 1);
         setErrorMessage(data.detail || 'Face não reconhecida. Aproxime-se da câmera ou utilize seu PIN.');
         setIsSubmitting(false);
 
-        // Se falhou 2 vezes, sugere abrir o dial pad
         if (failedAttempts >= 1) {
           setTimeout(() => {
             setColetaMode('pin');
@@ -278,7 +265,6 @@ export const TotemKioskPage: React.FC = () => {
         return;
       }
 
-      // Sucesso no Reconhecimento Facial!
       setScannerStatus('confirmed');
       setLastPunchTime(Date.now());
       setFailedAttempts(0);
@@ -289,7 +275,7 @@ export const TotemKioskPage: React.FC = () => {
         dataHora: data.data_hora_marcacao,
         hashSha256: data.hash_sha256,
         modo: 'Reconhecimento Facial Touchless',
-        scoreFacial: data.score_facial
+        scoreFacial: data.score_facial,
       });
       setIsSubmitting(false);
     } catch {
@@ -299,16 +285,15 @@ export const TotemKioskPage: React.FC = () => {
     }
   };
 
-  // Teclado Virtual: Manipulação de Dígitos
   const handleDigit = (digit: string) => {
     setErrorMessage(null);
     if (activeField === 'identificador') {
       if (identificador.length < 14) {
-        setIdentificador(prev => prev + digit);
+        setIdentificador((prev) => prev + digit);
       }
     } else {
       if (pin.length < 4) {
-        setPin(prev => prev + digit);
+        setPin((prev) => prev + digit);
       }
     }
   };
@@ -316,9 +301,9 @@ export const TotemKioskPage: React.FC = () => {
   const handleBackspace = () => {
     setErrorMessage(null);
     if (activeField === 'identificador') {
-      setIdentificador(prev => prev.slice(0, -1));
+      setIdentificador((prev) => prev.slice(0, -1));
     } else {
-      setPin(prev => prev.slice(0, -1));
+      setPin((prev) => prev.slice(0, -1));
     }
   };
 
@@ -331,7 +316,6 @@ export const TotemKioskPage: React.FC = () => {
     }
   };
 
-  // Submissão do Ponto via Fallback PIN
   const handleRegistrarPontoPin = async () => {
     if (!identificador.trim()) {
       setErrorMessage('Digite sua Matrícula ou CPF.');
@@ -355,7 +339,7 @@ export const TotemKioskPage: React.FC = () => {
         pin: pin.trim(),
         foto_base64: fotoBase64,
         idempotency_key: `totem-pin-off-${Date.now()}`,
-        data_hora_marcacao: new Date().toISOString()
+        data_hora_marcacao: new Date().toISOString(),
       };
       try {
         const filaAtual = JSON.parse(localStorage.getItem('kairos_totem_offline_queue') || '[]');
@@ -372,7 +356,7 @@ export const TotemKioskPage: React.FC = () => {
         nsr: 0,
         dataHora: itemOffline.data_hora_marcacao,
         hashSha256: 'Sincronização pendente',
-        modo: 'Contingência Offline (Salvo no Tablet)'
+        modo: 'Contingência Offline (Salvo no Tablet)',
       });
       setIsSubmitting(false);
     };
@@ -387,14 +371,14 @@ export const TotemKioskPage: React.FC = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Totem-Token': stationToken
+          'X-Totem-Token': stationToken,
         },
         body: JSON.stringify({
           identificador: identificador.trim(),
           pin: pin.trim(),
           foto_base64: fotoBase64,
-          idempotency_key: `totem-pin-${Date.now()}`
-        })
+          idempotency_key: `totem-pin-${Date.now()}`,
+        }),
       });
 
       const data = await res.json();
@@ -412,16 +396,14 @@ export const TotemKioskPage: React.FC = () => {
         nsr: data.nsr,
         dataHora: data.data_hora_marcacao,
         hashSha256: data.hash_sha256,
-        modo: 'Fallback por PIN Numérico'
+        modo: 'Fallback por PIN Numérico',
       });
       setIsSubmitting(false);
     } catch {
-      // Falha de rede: fallback gracioso para salvar offline garantindo Portaria 671
       salvarOffline();
     }
   };
 
-  // Pareamento da Estação
   const handleSaveStation = (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputToken.trim()) return;
@@ -442,164 +424,154 @@ export const TotemKioskPage: React.FC = () => {
     }
   };
 
-  // Formatação do Relógio
   const horaFormatada = currentTime.toLocaleTimeString('pt-BR', { hour12: false });
   const dataFormatada = currentTime.toLocaleDateString('pt-BR', {
     weekday: 'long',
     day: '2-digit',
     month: 'long',
-    year: 'numeric'
+    year: 'numeric',
   });
 
-  // Tela de Ativação caso não pareado
+  const inputClass =
+    'w-full px-4 py-3 bg-[var(--p-surface)] border border-[var(--p-line)] rounded-[var(--r-md)] text-[var(--p-ink)] placeholder:text-[var(--p-muted)] text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-accent)]';
+
   if (!stationToken || isConfigOpen) {
     return (
-      <div className="min-h-screen bg-[#0A101D] text-slate-100 flex items-center justify-center p-6 font-['Manrope']">
-        <div className="w-full max-w-lg bg-[#0D1524] border border-[#1E2D44] rounded-3xl p-8 shadow-2xl">
+      <div className="min-h-screen bg-[var(--p-bg)] text-[var(--p-ink)] flex items-center justify-center p-6">
+        <Card className="w-full max-w-lg bg-[var(--p-card)] border-[var(--p-line)] rounded-[var(--r-xl)] p-8">
           <div className="flex items-center gap-3 mb-6">
-            <div className="p-3 bg-sky-500/10 text-sky-400 rounded-2xl border border-sky-500/20">
+            <div className="p-3 bg-[var(--p-surface)] text-[var(--p-accent)] rounded-[var(--r-lg)] border border-[var(--p-line)]">
               <Building2 className="w-7 h-7" />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-white">Configurar Estação Totem</h1>
-              <p className="text-xs text-slate-400">Kairós Kiosk • Portaria MTP nº 671/2021</p>
+              <h1 className="t-h3 text-[var(--p-ink)]">Configurar Estação Totem</h1>
+              <p className="t-micro text-[var(--p-muted)]">
+                Kairós Kiosk · Portaria MTP nº 671/2021
+              </p>
             </div>
           </div>
 
           <form onSubmit={handleSaveStation} className="space-y-5">
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2">
+              <label className="block t-label text-[var(--p-muted)] mb-2">
                 Nome ou Localização do Totem
               </label>
               <input
                 type="text"
                 value={inputName}
-                onChange={e => setInputName(e.target.value)}
+                onChange={(e) => setInputName(e.target.value)}
                 placeholder="Ex: Totem Portaria Social - Filial São Paulo"
-                className="w-full px-4 py-3 bg-[#131E33] border border-[#1E2D44] rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-sky-500"
+                className={inputClass}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2">
+              <label className="block t-label text-[var(--p-muted)] mb-2">
                 Token da Estação (Gerado no Painel Admin)
               </label>
               <textarea
                 rows={3}
                 value={inputToken}
-                onChange={e => setInputToken(e.target.value)}
+                onChange={(e) => setInputToken(e.target.value)}
                 placeholder="Cole aqui o token gerado (ex: kiosk_sec_...)"
                 required
-                className="w-full px-4 py-3 bg-[#131E33] border border-[#1E2D44] rounded-xl text-white placeholder-slate-500 font-mono text-xs focus:outline-none focus:border-sky-500"
+                className={`${inputClass} t-mono text-xs`}
               />
-              <p className="text-[11px] text-slate-400 mt-1">
-                Gere o token em: <strong className="text-sky-400">Admin &gt; Totens & Autoatendimento</strong>.
+              <p className="t-micro text-[var(--p-muted)] mt-1.5">
+                Gere o token em:{' '}
+                <strong className="text-[var(--p-accent)] font-medium">
+                  Admin &gt; Totens &amp; Autoatendimento
+                </strong>
+                .
               </p>
             </div>
 
             <div className="flex items-center gap-3 pt-2">
-              <button
-                type="submit"
-                className="flex-1 py-3 px-4 bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold rounded-xl text-sm transition-all shadow-lg shadow-sky-500/20"
-              >
+              <Button type="submit" className="flex-1">
                 Ativar Terminal de Ponto
-              </button>
+              </Button>
               {stationToken && (
-                <button
-                  type="button"
-                  onClick={() => setIsConfigOpen(false)}
-                  className="py-3 px-4 bg-[#1E2D44] hover:bg-slate-700 text-white rounded-xl text-sm transition-all"
-                >
+                <Button type="button" variant="outline" onClick={() => setIsConfigOpen(false)}>
                   Cancelar
-                </button>
+                </Button>
               )}
             </div>
 
             {stationToken && (
-              <div className="pt-4 border-t border-[#1E2D44]">
-                <button
+              <div className="pt-4 border-t border-[var(--p-line)]">
+                <Button
                   type="button"
+                  variant="ghost"
+                  className="w-full text-[var(--danger)] hover:bg-[var(--danger)]/10"
                   onClick={handleUnpairStation}
-                  className="w-full py-2.5 text-xs font-semibold text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 rounded-xl transition-all"
                 >
                   Desparear e Resetar Tablet
-                </button>
+                </Button>
               </div>
             )}
           </form>
-        </div>
+        </Card>
       </div>
     );
   }
 
-  // Estilos dinâmicos do Visor Oval da Câmera
-  let visorBorderColor = 'border-[#1E2D44] shadow-sky-500/5';
-  let visorBadge = { text: 'Aguardando Colaborador', color: 'text-slate-400 bg-[#131E33]' };
+  let visorBorderColor = 'border-[var(--p-line)]';
+  let visorStatus: { text: string; variant: 'neutral' | 'info' | 'ok' | 'warn' } = {
+    text: 'Aguardando Colaborador',
+    variant: 'neutral',
+  };
 
   if (scannerStatus === 'identifying') {
-    visorBorderColor = 'border-sky-400 shadow-sky-500/30 ring-4 ring-sky-500/20 animate-pulse';
-    visorBadge = { text: 'Reconhecendo Face...', color: 'text-sky-300 bg-sky-500/20' };
+    visorBorderColor = 'border-[var(--p-accent)] ring-4 ring-[var(--p-accent)]/20';
+    visorStatus = { text: 'Reconhecendo Face...', variant: 'info' };
   } else if (scannerStatus === 'confirmed') {
-    visorBorderColor = 'border-emerald-400 shadow-emerald-500/40 ring-4 ring-emerald-500/20';
-    visorBadge = { text: 'Identificado com Sucesso!', color: 'text-emerald-300 bg-emerald-500/20' };
+    visorBorderColor = 'border-[var(--ok)] ring-4 ring-[var(--ok)]/20';
+    visorStatus = { text: 'Identificado com Sucesso', variant: 'ok' };
   } else if (scannerStatus === 'fallback') {
-    visorBorderColor = 'border-amber-400 shadow-amber-500/20 ring-2 ring-amber-500/20';
-    visorBadge = { text: 'Ajuste sua posição ou use PIN', color: 'text-amber-300 bg-amber-500/20' };
+    visorBorderColor = 'border-[var(--warn)] ring-2 ring-[var(--warn)]/25';
+    visorStatus = { text: 'Ajuste sua posição ou use PIN', variant: 'warn' };
   }
 
   return (
-    <div className="min-h-screen bg-[#0A101D] text-slate-100 flex flex-col justify-between p-6 select-none font-['Manrope'] relative overflow-hidden">
-      {/* Background Decorativo (Deep Oceanic Cyan) */}
-      <div className="absolute -top-40 -left-40 w-96 h-96 bg-sky-500/5 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-emerald-500/5 rounded-full blur-3xl pointer-events-none" />
-
-      {/* Canvas invisível para snapshot */}
+    <div className="min-h-screen bg-[var(--p-bg)] text-[var(--p-ink)] flex flex-col justify-between p-6 select-none">
       <canvas ref={canvasRef} className="hidden" />
 
       {/* Header Superior Kiosk */}
-      <header className="flex items-center justify-between border-b border-[#1E2D44]/60 pb-4">
+      <header className="flex items-center justify-between border-b border-[var(--p-line)] pb-4">
         <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-sky-500 to-sky-400 flex items-center justify-center shadow-lg shadow-sky-500/20">
-            <Fingerprint className="w-7 h-7 text-slate-950 stroke-[2.2]" />
+          <div className="w-11 h-11 rounded-[var(--r-md)] bg-[var(--p-action)] text-[var(--p-action-ink)] flex items-center justify-center">
+            <Fingerprint className="w-6 h-6" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-extrabold text-lg text-white tracking-tight">KAIRÓS</span>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-400 border border-sky-500/20 font-semibold">
+              <span className="font-semibold text-lg text-[var(--p-ink)] tracking-tight">
+                KAIRÓS
+              </span>
+              <span className="t-micro px-2 py-0.5 rounded-[var(--r-btn)] bg-[var(--p-surface)] text-[var(--p-accent)] border border-[var(--p-line)]">
                 TOTEM
               </span>
             </div>
-            <p className="text-xs text-slate-400 font-medium truncate max-w-xs md:max-w-md">
+            <p className="t-micro text-[var(--p-muted)] truncate max-w-xs md:max-w-md">
               {stationName}
             </p>
           </div>
         </div>
 
-        {/* Telemetria e Conectividade */}
         <div className="flex items-center gap-3">
           {pendingOfflineCount > 0 && (
-            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-300 text-[11px] font-bold">
-              <span>{pendingOfflineCount} offline</span>
-            </div>
+            <StatusChip variant="warn" label={`${pendingOfflineCount} offline`} />
           )}
 
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#0D1524] border border-[#1E2D44]">
-            {isOnline ? (
-              <>
-                <Wifi className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
-                <span className="text-[11px] font-bold text-emerald-400">ONLINE</span>
-              </>
-            ) : (
-              <>
-                <WifiOff className="w-3.5 h-3.5 text-amber-400" />
-                <span className="text-[11px] font-bold text-amber-400">OFFLINE</span>
-              </>
-            )}
-          </div>
+          <StatusChip
+            variant={isOnline ? 'ok' : 'offline'}
+            label={isOnline ? 'ONLINE' : 'OFFLINE'}
+          />
 
           <button
+            type="button"
             onClick={() => setIsConfigOpen(true)}
-            className="p-2 text-slate-400 hover:text-white hover:bg-[#131E33] rounded-xl transition-all"
+            aria-label="Configurações da Estação"
+            className="p-2 text-[var(--p-muted)] hover:text-[var(--p-ink)] hover:bg-[var(--p-surface)] rounded-[var(--r-md)] border border-[var(--p-line)] transition-colors cursor-pointer"
             title="Configurações da Estação"
           >
             <Settings className="w-5 h-5" />
@@ -607,42 +579,39 @@ export const TotemKioskPage: React.FC = () => {
         </div>
       </header>
 
-      {/* Banner de Contingência Offline quando sem internet */}
       {!isOnline && (
-        <div className="mt-3 py-2 px-4 bg-amber-500/10 border border-amber-500/20 rounded-2xl flex items-center justify-between text-xs text-amber-300 max-w-4xl mx-auto w-full">
+        <div className="mt-3 py-2.5 px-4 bg-[var(--warn)]/10 border border-[var(--warn)]/35 rounded-[var(--r-lg)] flex items-center justify-between text-xs text-[var(--warn)] max-w-4xl mx-auto w-full">
           <div className="flex items-center gap-2">
-            <WifiOff className="w-4 h-4 text-amber-400 shrink-0" />
+            <WifiOff className="w-4 h-4 shrink-0" />
             <span>
               <strong>Modo de Contingência Offline:</strong> As batidas serão gravadas com segurança no tablet e sincronizadas assim que a conexão retornar.
             </span>
           </div>
           {pendingOfflineCount > 0 && (
-            <span className="font-semibold text-[11px]">{pendingOfflineCount} na fila</span>
+            <span className="t-micro font-semibold">{pendingOfflineCount} na fila</span>
           )}
         </div>
       )}
 
-      {/* Área Central / Conteúdo Principal */}
+      {/* Área Central */}
       <main className="flex-1 flex flex-col lg:flex-row items-center justify-center gap-8 py-4 max-w-6xl mx-auto w-full">
-        {/* Painel Esquerdo: Relógio Atômico & Visor Oval Touchless */}
+        {/* Painel Esquerdo: Relógio Atômico & Visor Oval */}
         <div className="w-full lg:w-5/12 flex flex-col items-center text-center space-y-5">
-          {/* Relógio Atômico */}
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/20 text-sky-400 text-xs font-semibold mb-1">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-[var(--r-btn)] bg-[var(--p-surface)] border border-[var(--p-line)] text-[var(--p-accent)] t-micro mb-1">
               <Clock className="w-3.5 h-3.5" />
               <span>Horário Oficial de Brasília (NTP.br)</span>
             </div>
-            <div className="text-5xl lg:text-6xl font-extrabold tracking-tight text-white font-mono">
-              {horaFormatada}
+            <div className="t-display-xl font-mono text-[var(--p-ink)]">
+              <ClockColon time={horaFormatada} className="text-5xl lg:text-6xl" />
             </div>
-            <p className="text-sm font-medium text-slate-400 capitalize">
-              {dataFormatada}
-            </p>
+            <p className="text-sm text-[var(--p-muted)] capitalize">{dataFormatada}</p>
           </div>
 
-          {/* Visor Oval com Efeito de Scanline e Detecção */}
-          <div className="relative group">
-            <div className={`relative w-64 h-72 rounded-[60px] p-2 bg-[#0D1524] border-4 ${visorBorderColor} shadow-2xl flex items-center justify-center overflow-hidden transition-all duration-300`}>
+          <div className="relative">
+            <div
+              className={`relative w-64 h-72 rounded-[60px] p-2 bg-[var(--p-card)] border-4 ${visorBorderColor} flex items-center justify-center overflow-hidden transition-colors duration-300`}
+            >
               <video
                 ref={videoRef}
                 autoPlay
@@ -652,97 +621,97 @@ export const TotemKioskPage: React.FC = () => {
               />
 
               {!cameraActive && (
-                <div className="flex flex-col items-center justify-center p-4 text-slate-400">
-                  <div className="p-4 rounded-full bg-[#131E33] text-sky-400 mb-2">
+                <div className="flex flex-col items-center justify-center p-4 text-[var(--p-muted)]">
+                  <div className="p-4 rounded-full bg-[var(--p-surface)] border border-[var(--p-line)] text-[var(--p-accent)] mb-2">
                     <Camera className="w-8 h-8" />
                   </div>
-                  <span className="text-xs font-semibold text-slate-300">Terminal Facial</span>
-                  <span className="text-[10px] text-slate-500 mt-1">Câmera offline</span>
+                  <span className="text-xs font-medium text-[var(--p-ink)]">Terminal Facial</span>
+                  <span className="t-micro mt-1">Câmera offline</span>
                 </div>
               )}
 
-              {/* Linha de Scanner Animada no Modo Identificando */}
               {scannerStatus === 'identifying' && (
-                <div className="absolute inset-x-0 h-1 bg-gradient-to-r from-transparent via-sky-400 to-transparent shadow-[0_0_15px_#38bdf8] animate-bounce" />
+                <div className="absolute inset-x-4 h-1 bg-[var(--p-accent)] rounded-full animate-bounce" />
               )}
             </div>
 
-            {/* Badge de Orientação abaixo do Visor */}
             <div className="mt-3">
-              <span className={`inline-block px-3 py-1 rounded-full text-xs font-semibold border border-white/5 ${visorBadge.color} transition-all`}>
-                {visorBadge.text}
-              </span>
+              <StatusChip variant={visorStatus.variant} label={visorStatus.text} />
             </div>
           </div>
 
-          {cameraError && (
-            <p className="text-[11px] text-amber-400/80 max-w-xs">{cameraError}</p>
-          )}
+          {cameraError && <p className="t-micro text-[var(--warn)] max-w-xs">{cameraError}</p>}
         </div>
 
-        {/* Painel Direito: Alternador de Modo, Scanner Facial ou Dial Pad PIN */}
+        {/* Painel Direito */}
         <div className="w-full lg:w-7/12 max-w-md">
           {confirmation ? (
-            /* Card Efêmero de Confirmação (3 segundos) */
-            <div className="bg-[#0D1524] border-2 border-emerald-500/30 rounded-3xl p-8 text-center shadow-2xl shadow-emerald-500/10 animate-in fade-in zoom-in duration-300">
-              <div className="w-16 h-16 mx-auto mb-4 bg-emerald-500/10 text-emerald-400 rounded-full flex items-center justify-center border border-emerald-500/30 shadow-lg shadow-emerald-500/20">
+            <Card className="bg-[var(--p-card)] border-2 border-[var(--ok)]/40 rounded-[var(--r-xl)] p-8 text-center">
+              <div className="w-16 h-16 mx-auto mb-4 bg-[var(--ok)]/10 text-[var(--ok)] rounded-full flex items-center justify-center border border-[var(--ok)]/35">
                 <CheckCircle2 className="w-10 h-10" />
               </div>
 
-              <span className="inline-block px-3 py-1 bg-emerald-500/20 text-emerald-300 font-bold text-xs rounded-full uppercase tracking-wider mb-2">
-                Ponto Registrado com Sucesso
-              </span>
+              <div className="mb-3 flex justify-center">
+                <SealMark integro={true} label="Ponto Registrado" />
+              </div>
 
-              <h2 className="text-2xl font-extrabold text-white mb-1">
+              <h2 className="t-display-m text-[var(--p-ink)] mb-1">
                 Olá, {confirmation.primeiroNome}!
               </h2>
-              <p className="text-xs text-slate-400 mb-6">
-                {confirmation.modo}
-              </p>
+              <p className="text-xs text-[var(--p-muted)] mb-6">{confirmation.modo}</p>
 
-              <div className="bg-[#131E33] border border-[#1E2D44] rounded-2xl p-4 text-left space-y-2 mb-6 font-['Fira_Code'] text-xs">
-                <div className="flex justify-between items-center text-slate-300">
-                  <span className="text-slate-400">NSR Oficial:</span>
-                  <span className="font-bold text-sky-400">#{String(confirmation.nsr).padStart(9, '0')}</span>
+              <div className="bg-[var(--p-surface)] border border-[var(--p-line)] rounded-[var(--r-lg)] p-4 text-left space-y-2 mb-6 t-mono text-xs">
+                <div className="flex justify-between items-center">
+                  <span className="text-[var(--p-muted)]">NSR Oficial:</span>
+                  <span className="font-semibold text-[var(--p-accent)]">
+                    #{String(confirmation.nsr).padStart(9, '0')}
+                  </span>
                 </div>
-                <div className="flex justify-between items-center text-slate-300">
-                  <span className="text-slate-400">Horário:</span>
-                  <span className="font-semibold text-white">{confirmation.dataHora.slice(11, 19)}</span>
+                <div className="flex justify-between items-center">
+                  <span className="text-[var(--p-muted)]">Horário:</span>
+                  <span className="font-semibold text-[var(--p-ink)]">
+                    {confirmation.dataHora.slice(11, 19)}
+                  </span>
                 </div>
                 {confirmation.scoreFacial && (
-                  <div className="flex justify-between items-center text-slate-300">
-                    <span className="text-slate-400">Match Facial:</span>
-                    <span className="font-bold text-emerald-400">{Math.round(confirmation.scoreFacial * 100)}%</span>
+                  <div className="flex justify-between items-center">
+                    <span className="text-[var(--p-muted)]">Match Facial:</span>
+                    <span className="font-semibold text-[var(--ok)]">
+                      {Math.round(confirmation.scoreFacial * 100)}%
+                    </span>
                   </div>
                 )}
-                <div className="flex justify-between items-center text-slate-300">
-                  <span className="text-slate-400">SHA-256:</span>
-                  <span className="text-[11px] text-slate-400 truncate max-w-[170px]" title={confirmation.hashSha256}>
-                    {confirmation.hashSha256.slice(0, 16)}...
+                <div className="flex justify-between items-center">
+                  <span className="text-[var(--p-muted)]">SHA-256:</span>
+                  <span
+                    className="t-micro text-[var(--p-muted)] truncate max-w-[170px]"
+                    title={confirmation.hashSha256}
+                  >
+                    {confirmation.hashSha256.slice(0, 16)}…
                   </span>
                 </div>
               </div>
 
-              {/* Barra de Progresso / Countdown */}
-              <div className="flex items-center justify-center gap-2 text-xs text-slate-400">
+              <div className="flex items-center justify-center gap-2 text-xs text-[var(--p-muted)]">
                 <RotateCcw className="w-3.5 h-3.5 animate-spin" />
-                <span>Pronto para o próximo colaborador em <strong>{countdown}s</strong></span>
+                <span>
+                  Pronto para o próximo colaborador em <strong>{countdown}s</strong>
+                </span>
               </div>
-            </div>
+            </Card>
           ) : (
-            <div className="bg-[#0D1524] border border-[#1E2D44] rounded-3xl p-6 shadow-2xl space-y-5">
-              {/* Botões de Seleção de Modo (Touchless vs PIN) */}
-              <div className="grid grid-cols-2 gap-2 p-1 bg-[#131E33] rounded-2xl border border-[#1E2D44]">
+            <Card className="bg-[var(--p-card)] border border-[var(--p-line)] rounded-[var(--r-xl)] p-6 space-y-5">
+              <div className="grid grid-cols-2 gap-2 p-1 bg-[var(--p-surface)] rounded-[var(--r-btn)] border border-[var(--p-line)]">
                 <button
                   type="button"
                   onClick={() => {
                     setColetaMode('touchless');
                     setErrorMessage(null);
                   }}
-                  className={`py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all ${
+                  className={`py-2.5 px-3 rounded-[var(--r-btn)] font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                     coletaMode === 'touchless'
-                      ? 'bg-sky-500 text-slate-950 shadow-md shadow-sky-500/20'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-[var(--p-action)] text-[var(--p-action-ink)]'
+                      : 'text-[var(--p-muted)] hover:text-[var(--p-ink)]'
                   }`}
                 >
                   <Scan className="w-4 h-4" />
@@ -755,104 +724,109 @@ export const TotemKioskPage: React.FC = () => {
                     setColetaMode('pin');
                     setErrorMessage(null);
                   }}
-                  className={`py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all relative ${
+                  className={`py-2.5 px-3 rounded-[var(--r-btn)] font-medium text-xs flex items-center justify-center gap-2 transition-colors relative cursor-pointer ${
                     coletaMode === 'pin'
-                      ? 'bg-sky-500 text-slate-950 shadow-md shadow-sky-500/20'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-[var(--p-action)] text-[var(--p-action-ink)]'
+                      : 'text-[var(--p-muted)] hover:text-[var(--p-ink)]'
                   }`}
                 >
                   <KeyRound className="w-4 h-4" />
                   <span>Digitar PIN</span>
                   {failedAttempts >= 1 && coletaMode !== 'pin' && (
-                    <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-400 rounded-full animate-ping" />
+                    <span className="absolute top-1.5 right-2 w-2 h-2 bg-[var(--warn)] rounded-full" />
                   )}
                 </button>
               </div>
 
-              {/* Mensagem de Erro Sem Bloqueio */}
               {errorMessage && (
-                <div className="flex items-center gap-2 p-3 bg-rose-500/10 border border-rose-500/20 text-rose-300 rounded-xl text-xs animate-shake">
+                <div className="flex items-center gap-2 p-3 bg-[var(--danger)]/10 border border-[var(--danger)]/35 text-[var(--danger)] rounded-[var(--r-md)] text-xs">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{errorMessage}</span>
                 </div>
               )}
 
               {coletaMode === 'touchless' ? (
-                /* Modo Touchless: Botão de Acionamento Rápido e Orientações */
                 <div className="space-y-5 py-4 text-center">
-                  <div className="p-5 rounded-2xl bg-[#131E33] border border-[#1E2D44] text-left space-y-3">
-                    <div className="flex items-center gap-2 text-sky-400 text-xs font-bold uppercase tracking-wider">
+                  <div className="p-5 rounded-[var(--r-lg)] bg-[var(--p-surface)] border border-[var(--p-line)] text-left space-y-3">
+                    <div className="flex items-center gap-2 text-[var(--p-accent)] t-label">
                       <Sparkles className="w-4 h-4" />
                       <span>Coleta 100% Touchless</span>
                     </div>
-                    <p className="text-xs text-slate-300 leading-relaxed">
+                    <p className="text-xs text-[var(--p-ink)] leading-relaxed">
                       Fique de frente para o tablet, centralize o rosto no visor oval e toque abaixo para registrar sua presença instantaneamente.
                     </p>
-                    <div className="text-[11px] text-slate-400 pt-2 border-t border-[#1E2D44]/60 flex items-center justify-between">
-                      <span>Prova de Vida: <strong className="text-emerald-400">Ativa</strong></span>
-                      <span>Matching: <strong className="text-sky-400">Cosseno &gt; 85%</strong></span>
+                    <div className="t-micro text-[var(--p-muted)] pt-2 border-t border-[var(--p-line)] flex items-center justify-between">
+                      <span>
+                        Prova de Vida: <strong className="text-[var(--ok)]">Ativa</strong>
+                      </span>
+                      <span>
+                        Matching: <strong className="text-[var(--p-accent)]">Cosseno &gt; 85%</strong>
+                      </span>
                     </div>
                   </div>
 
-                  <button
+                  <Button
                     type="button"
+                    size="lg"
                     onClick={handleScanTouchless}
                     disabled={isSubmitting}
-                    className="w-full py-5 bg-gradient-to-r from-sky-500 to-sky-400 hover:from-sky-400 hover:to-sky-300 text-slate-950 font-extrabold text-base rounded-2xl shadow-xl shadow-sky-500/25 transition-all flex items-center justify-center gap-2.5 disabled:opacity-50"
+                    className="w-full py-6 text-base"
                   >
                     {isSubmitting ? (
                       <>
-                        <RotateCcw className="w-5 h-5 animate-spin" />
+                        <RotateCcw className="w-5 h-5 mr-2 animate-spin" />
                         <span>Reconhecendo Rosto...</span>
                       </>
                     ) : (
                       <>
-                        <Scan className="w-6 h-6" />
+                        <Scan className="w-5 h-5 mr-2" />
                         <span>Escanear Rosto e Bater Ponto</span>
                       </>
                     )}
-                  </button>
+                  </Button>
                 </div>
               ) : (
-                /* Modo Fallback PIN: Teclado Virtual Numérico */
                 <div className="space-y-4">
-                  {/* Inputs Interativos */}
                   <div className="grid grid-cols-2 gap-3">
                     <button
                       type="button"
                       onClick={() => setActiveField('identificador')}
-                      className={`text-left p-3 rounded-2xl border transition-all ${
+                      className={`text-left p-3 rounded-[var(--r-lg)] border transition-colors cursor-pointer ${
                         activeField === 'identificador'
-                          ? 'bg-sky-500/10 border-sky-500 ring-2 ring-sky-500/20 text-white'
-                          : 'bg-[#131E33] border-[#1E2D44] text-slate-300'
+                          ? 'bg-[var(--p-surface)] border-[var(--p-accent)] ring-2 ring-[var(--p-accent)]/25 text-[var(--p-ink)]'
+                          : 'bg-[var(--p-surface)] border-[var(--p-line)] text-[var(--p-muted)]'
                       }`}
                     >
-                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                      <span className="block t-label text-[var(--p-muted)] mb-1">
                         1. Matrícula ou CPF
                       </span>
-                      <span className="text-sm font-semibold truncate block">
-                        {identificador || <span className="text-slate-500">Tocar p/ digitar</span>}
+                      <span className="text-sm font-medium t-mono truncate block text-[var(--p-ink)]">
+                        {identificador || (
+                          <span className="text-[var(--p-muted)]">Tocar p/ digitar</span>
+                        )}
                       </span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setActiveField('pin')}
-                      className={`text-left p-3 rounded-2xl border transition-all ${
+                      className={`text-left p-3 rounded-[var(--r-lg)] border transition-colors cursor-pointer ${
                         activeField === 'pin'
-                          ? 'bg-sky-500/10 border-sky-500 ring-2 ring-sky-500/20 text-white'
-                          : 'bg-[#131E33] border-[#1E2D44] text-slate-300'
+                          ? 'bg-[var(--p-surface)] border-[var(--p-accent)] ring-2 ring-[var(--p-accent)]/25 text-[var(--p-ink)]'
+                          : 'bg-[var(--p-surface)] border-[var(--p-line)] text-[var(--p-muted)]'
                       }`}
                     >
-                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                      <span className="block t-label text-[var(--p-muted)] mb-1">
                         2. PIN (4 Dígitos)
                       </span>
                       <div className="flex items-center gap-1.5 h-5">
-                        {[0, 1, 2, 3].map(i => (
+                        {[0, 1, 2, 3].map((i) => (
                           <span
                             key={i}
-                            className={`w-2.5 h-2.5 rounded-full transition-all ${
-                              i < pin.length ? 'bg-sky-400 scale-110' : 'bg-slate-700'
+                            className={`w-2.5 h-2.5 rounded-full transition-transform ${
+                              i < pin.length
+                                ? 'bg-[var(--p-accent)] scale-110'
+                                : 'bg-[var(--p-line-strong)]'
                             }`}
                           />
                         ))}
@@ -860,14 +834,14 @@ export const TotemKioskPage: React.FC = () => {
                     </button>
                   </div>
 
-                  {/* Teclado Virtual Numérico (Dial Pad) */}
+                  {/* Teclado Virtual Numérico */}
                   <div className="grid grid-cols-3 gap-2.5 pt-1">
-                    {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(num => (
+                    {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((num) => (
                       <button
                         key={num}
                         type="button"
                         onClick={() => handleDigit(num)}
-                        className="h-13 bg-[#131E33] hover:bg-[#1A2844] active:bg-sky-500 active:text-slate-950 font-bold text-xl text-white rounded-2xl border border-[#1E2D44] shadow-sm transition-all"
+                        className="h-13 bg-[var(--p-surface)] hover:bg-[var(--p-bg)] active:bg-[var(--p-action)] active:text-[var(--p-action-ink)] font-semibold text-xl text-[var(--p-ink)] rounded-[var(--r-lg)] border border-[var(--p-line)] transition-colors cursor-pointer"
                       >
                         {num}
                       </button>
@@ -876,7 +850,7 @@ export const TotemKioskPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleClear}
-                      className="h-13 bg-[#131E33] hover:bg-[#1A2844] text-xs font-bold uppercase tracking-wider text-slate-400 rounded-2xl border border-[#1E2D44] transition-all"
+                      className="h-13 bg-[var(--p-surface)] hover:bg-[var(--p-bg)] t-label text-[var(--p-muted)] rounded-[var(--r-lg)] border border-[var(--p-line)] transition-colors cursor-pointer"
                     >
                       Limpar
                     </button>
@@ -884,7 +858,7 @@ export const TotemKioskPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleDigit('0')}
-                      className="h-13 bg-[#131E33] hover:bg-[#1A2844] active:bg-sky-500 active:text-slate-950 font-bold text-xl text-white rounded-2xl border border-[#1E2D44] shadow-sm transition-all"
+                      className="h-13 bg-[var(--p-surface)] hover:bg-[var(--p-bg)] active:bg-[var(--p-action)] active:text-[var(--p-action-ink)] font-semibold text-xl text-[var(--p-ink)] rounded-[var(--r-lg)] border border-[var(--p-line)] transition-colors cursor-pointer"
                     >
                       0
                     </button>
@@ -892,46 +866,47 @@ export const TotemKioskPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleBackspace}
-                      className="h-13 bg-[#131E33] hover:bg-[#1A2844] text-slate-300 flex items-center justify-center rounded-2xl border border-[#1E2D44] transition-all"
+                      aria-label="Apagar dígito"
+                      className="h-13 bg-[var(--p-surface)] hover:bg-[var(--p-bg)] text-[var(--p-ink)] flex items-center justify-center rounded-[var(--r-lg)] border border-[var(--p-line)] transition-colors cursor-pointer"
                     >
                       <Delete className="w-5 h-5" />
                     </button>
                   </div>
 
-                  {/* Botão de Envio / Confirmação */}
-                  <button
+                  <Button
                     type="button"
+                    size="lg"
                     onClick={handleRegistrarPontoPin}
                     disabled={isSubmitting}
-                    className="w-full py-4 bg-gradient-to-r from-sky-500 to-sky-400 hover:from-sky-400 hover:to-sky-300 text-slate-950 font-extrabold text-base rounded-2xl shadow-lg shadow-sky-500/25 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                    className="w-full py-5 text-base"
                   >
                     {isSubmitting ? (
                       <>
-                        <RotateCcw className="w-5 h-5 animate-spin" />
+                        <RotateCcw className="w-5 h-5 mr-2 animate-spin" />
                         <span>Registrando Ponto...</span>
                       </>
                     ) : (
                       <>
-                        <CheckCircle2 className="w-5 h-5" />
+                        <CheckCircle2 className="w-5 h-5 mr-2" />
                         <span>Confirmar Presença</span>
                       </>
                     )}
-                  </button>
+                  </Button>
                 </div>
               )}
-            </div>
+            </Card>
           )}
         </div>
       </main>
 
-      {/* Rodapé Informativo & Compliance Portaria 671 */}
-      <footer className="flex flex-col sm:flex-row items-center justify-between text-[11px] text-slate-500 border-t border-[#1E2D44]/60 pt-4 gap-2">
+      {/* Rodapé Informativo */}
+      <footer className="flex flex-col sm:flex-row items-center justify-between t-micro text-[var(--p-muted)] border-t border-[var(--p-line)] pt-4 gap-2">
         <div className="flex items-center gap-2">
-          <HelpCircle className="w-3.5 h-3.5 text-sky-400" />
+          <HelpCircle className="w-3.5 h-3.5 text-[var(--p-accent)]" />
           <span>Esqueceu seu PIN ou sem biometria? Solicite auxílio ao seu Gestor ou DP.</span>
         </div>
-        <div className="flex items-center gap-4">
-          <span>Portaria MTP nº 671/2021 • REP-P Coletor 05 (Totem)</span>
+        <div>
+          <span>Portaria MTP nº 671/2021 · REP-P Coletor 05 (Totem)</span>
         </div>
       </footer>
     </div>

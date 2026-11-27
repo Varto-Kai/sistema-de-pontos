@@ -140,7 +140,7 @@ export const LoginPage: React.FC = () => {
             >
               <RotateCcw className="w-4 h-4 text-[var(--warn)] shrink-0 animate-spin" />
               <span>
-                Muitas tentativas. Aguarde <strong className="font-mono font-bold">{rateLimitSeconds}s</strong>.
+                Muitas tentativas. Aguarde <strong className="font-mono font-semibold">{rateLimitSeconds}s</strong>.
               </span>
             </div>
           )}

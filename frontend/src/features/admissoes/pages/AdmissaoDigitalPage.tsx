@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { CheckCircle2, Copy, Link2, Plus, UserPlus, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { CheckCircle2, Copy, Link2, Plus, X } from 'lucide-react';
 import { apiClient } from '@/core/api/client';
+import { PageMasthead } from '@/components/cockpit/PageMasthead';
+import { StatusChip } from '@/components/cockpit/StatusChip';
+import { EmptyState } from '@/components/cockpit/EmptyState';
+import { Skeleton } from '@/components/cockpit/Skeleton';
 
 interface AdmissaoProcesso {
   id: number;
@@ -97,54 +101,77 @@ export const AdmissaoDigitalPage: React.FC = () => {
     },
   });
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white font-display">
-            Admissão Digital
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Links tokenizados single-use para envio pré-admissional de documentos e efetivação ACID em Colaboradores.
-          </p>
-        </div>
+  const inputClass =
+    'w-full rounded-[var(--r-md)] border border-[var(--p-line)] bg-[var(--p-surface)] px-3 py-2 text-xs text-[var(--p-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-accent)]';
 
-        <button
-          type="button"
-          onClick={() => setIsModalOpen(true)}
-          className="px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Nova Admissão</span>
-        </button>
+  const submetidosCount = processos.filter((p) => p.status === 'SUBMETIDO').length;
+  const efetivadosCount = processos.filter((p) => p.status === 'EFETIVADO').length;
+
+  const mastheadVisual = (
+    <div className="p-4 space-y-4">
+      <div className="flex items-center justify-between pb-3 border-b border-[var(--p-line)]">
+        <span className="t-label text-[var(--p-muted)]">Esteira Admissional</span>
+        <StatusChip variant={submetidosCount > 0 ? 'info' : 'ok'} label={`${submetidosCount} prontos`} />
       </div>
+      <div className="grid grid-cols-3 gap-3">
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Total</span>
+          <span className="t-stat-sm font-mono text-[var(--p-ink)]">{processos.length}</span>
+        </div>
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Submetidos</span>
+          <span className="t-stat-sm font-mono text-[var(--info)]">{submetidosCount}</span>
+        </div>
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Efetivados</span>
+          <span className="t-stat-sm font-mono text-[var(--ok)]">{efetivadosCount}</span>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-8">
+      <PageMasthead
+        eyebrow="Admissão Digital · Single-Use Token"
+        title="Admissão Digital"
+        lead="Links tokenizados single-use para envio pré-admissional de documentos e efetivação ACID em Colaboradores."
+        factLabel="processos em acompanhamento"
+        factValue={processos.length}
+        action={
+          <Button type="button" size="sm" onClick={() => setIsModalOpen(true)}>
+            <Plus className="w-4 h-4 mr-1.5" />
+            Nova Admissão
+          </Button>
+        }
+        visual={mastheadVisual}
+      />
 
       {linkGerado && (
-        <Card className="p-4 rounded-2xl border-sky-300 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <Card className="p-4 rounded-[var(--r-lg)] border-[var(--p-accent)]/40 bg-[var(--p-surface)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-xs font-bold text-sky-900 dark:text-sky-200 flex items-center gap-1.5">
+            <div className="text-xs font-semibold text-[var(--p-accent)] flex items-center gap-1.5">
               <Link2 className="w-4 h-4" /> Link de Auto-Preenchimento do Candidato (Single-Use)
             </div>
-            <div className="font-mono text-[11px] text-sky-800 dark:text-sky-300 break-all mt-1">
-              {linkGerado}
-            </div>
+            <div className="t-micro text-[var(--p-ink)] break-all mt-1">{linkGerado}</div>
           </div>
-          <button
+          <Button
             type="button"
+            size="sm"
             onClick={() => navigator.clipboard?.writeText(linkGerado)}
-            className="px-3 py-1.5 rounded-xl bg-[#0284C7] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
+            className="shrink-0"
           >
-            <Copy className="w-3.5 h-3.5" /> Copiar Link
-          </button>
+            <Copy className="w-3.5 h-3.5 mr-1.5" /> Copiar Link
+          </Button>
         </Card>
       )}
 
       {feedback && (
         <div
-          className={`p-3.5 rounded-2xl text-xs font-semibold flex items-center justify-between border ${
+          className={`p-3.5 rounded-[var(--r-lg)] text-xs font-medium flex items-center justify-between border ${
             feedback.tipo === 'ok'
-              ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
-              : 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+              ? 'bg-[var(--ok)]/10 border-[var(--ok)]/35 text-[var(--ok)]'
+              : 'bg-[var(--danger)]/10 border-[var(--danger)]/35 text-[var(--danger)]'
           }`}
         >
           <span>{feedback.texto}</span>
@@ -154,17 +181,17 @@ export const AdmissaoDigitalPage: React.FC = () => {
         </div>
       )}
 
-      <Card className="p-5 rounded-3xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] space-y-4">
+      <Card className="p-5 rounded-[var(--r-xl)] border-[var(--p-line)] bg-[var(--p-card)] space-y-4">
         <div className="flex flex-wrap gap-1.5">
           {['TODOS', 'AGUARDANDO_CANDIDATO', 'SUBMETIDO', 'EFETIVADO'].map((st) => (
             <button
               key={st}
               type="button"
               onClick={() => setStatusFiltro(st)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition ${
+              className={`px-3 py-1.5 rounded-[var(--r-btn)] text-xs font-medium border cursor-pointer transition-colors ${
                 statusFiltro === st
-                  ? 'bg-[#0284C7] text-white'
-                  : 'bg-slate-100 dark:bg-[#131E33] text-slate-600 dark:text-slate-300'
+                  ? 'bg-[var(--p-action)] text-[var(--p-action-ink)] border-[var(--p-action)]'
+                  : 'bg-[var(--p-surface)] border-[var(--p-line)] text-[var(--p-muted)] hover:text-[var(--p-ink)]'
               }`}
             >
               {st === 'TODOS' ? 'Todos' : st}
@@ -173,66 +200,77 @@ export const AdmissaoDigitalPage: React.FC = () => {
         </div>
 
         {isLoading ? (
-          <div className="py-10 text-center text-xs text-slate-400">Carregando processos admissionais...</div>
-        ) : processos.length === 0 ? (
-          <div className="py-10 text-center text-xs text-slate-400 flex flex-col items-center gap-2">
-            <UserPlus className="w-8 h-8 opacity-40" />
-            <span>Nenhum processo de admissão digital criado.</span>
+          <div className="space-y-2 py-4">
+            <Skeleton className="h-12" />
+            <Skeleton className="h-12" />
           </div>
+        ) : processos.length === 0 ? (
+          <EmptyState
+            title="Nenhum processo admissional"
+            description="Nenhum processo de admissão digital criado."
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-[#1E2D44] text-[11px] font-mono uppercase text-slate-400">
-                  <th className="py-2.5 px-3">Candidato</th>
-                  <th className="py-2.5 px-3">Vaga / Previsão</th>
-                  <th className="py-2.5 px-3">Envio do Candidato</th>
-                  <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 px-3 text-right">Ação</th>
+                <tr className="border-b border-[var(--p-line)] t-label text-[var(--p-muted)]">
+                  <th className="py-2.5 px-3 font-medium">Candidato</th>
+                  <th className="py-2.5 px-3 font-medium">Vaga / Previsão</th>
+                  <th className="py-2.5 px-3 font-medium">Envio do Candidato</th>
+                  <th className="py-2.5 px-3 font-medium">Status</th>
+                  <th className="py-2.5 px-3 text-right font-medium">Ação</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-[#1E2D44]">
+              <tbody className="divide-y divide-[var(--p-line)]">
                 {processos.map((p) => (
-                  <tr key={p.id}>
+                  <tr key={p.id} className="hover:bg-[var(--p-surface)] transition-colors">
                     <td className="py-3 px-3">
-                      <div className="font-bold text-slate-900 dark:text-white">{p.nome_candidato}</div>
-                      <div className="font-mono text-[11px] text-slate-400">{p.email_candidato}</div>
+                      <div className="font-semibold text-[var(--p-ink)]">{p.nome_candidato}</div>
+                      <div className="t-micro text-[var(--p-muted)]">{p.email_candidato}</div>
                     </td>
                     <td className="py-3 px-3">
-                      <div className="font-semibold">
+                      <div className="font-medium text-[var(--p-ink)]">
                         {p.cargo} · {p.departamento}
                       </div>
-                      <div className="font-mono text-[11px] text-slate-400">
+                      <div className="t-micro text-[var(--p-muted)]">
                         Início: {p.data_inicio_prevista} · {p.tipo_contrato} ({p.escala_tipo})
                       </div>
                     </td>
-                    <td className="py-3 px-3 font-mono text-[11px] text-slate-500">
+                    <td className="py-3 px-3 t-micro text-[var(--p-muted)]">
                       {p.dados_preenchidos?.cpf_mascarado ? (
                         <div>
-                          CPF {p.dados_preenchidos.cpf_mascarado} · {p.documentos_enviados?.length ?? 0} doc(s)
+                          CPF {p.dados_preenchidos.cpf_mascarado} ·{' '}
+                          {p.documentos_enviados?.length ?? 0} doc(s)
                         </div>
                       ) : (
                         <span>Aguardando candidato</span>
                       )}
                     </td>
                     <td className="py-3 px-3">
-                      <Badge variant="outline" className="font-mono text-[10px]">
-                        {p.status}
-                      </Badge>
+                      <StatusChip
+                        variant={
+                          p.status === 'EFETIVADO'
+                            ? 'ok'
+                            : p.status === 'SUBMETIDO'
+                            ? 'info'
+                            : 'warn'
+                        }
+                        label={p.status}
+                      />
                     </td>
                     <td className="py-3 px-3 text-right">
                       {p.status === 'SUBMETIDO' && (
-                        <button
+                        <Button
                           type="button"
+                          size="sm"
                           onClick={() => efetivarMutation.mutate(p.id)}
                           disabled={efetivarMutation.isPending}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Efetivar Colaborador
-                        </button>
+                          <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" /> Efetivar Colaborador
+                        </Button>
                       )}
                       {p.status === 'EFETIVADO' && (
-                        <span className="font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
+                        <span className="t-micro text-[var(--ok)]">
                           Colab #{p.colaborador_id}
                         </span>
                       )}
@@ -246,16 +284,19 @@ export const AdmissaoDigitalPage: React.FC = () => {
       </Card>
 
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl border border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] p-6 shadow-2xl space-y-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--p-ink)]/60 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-[var(--r-xl)] border border-[var(--p-line)] bg-[var(--p-card)] p-6 shadow-[var(--shadow-float)] space-y-4 text-[var(--p-ink)]">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                Novo Convite de Admissão
-              </h3>
+              <h3 className="t-h3 text-[var(--p-ink)]">Novo Convite de Admissão</h3>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-[#131E33] cursor-pointer"
+                aria-label="Fechar"
+                className="p-1.5 rounded-[var(--r-sm)] text-[var(--p-muted)] hover:bg-[var(--p-surface)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -267,14 +308,14 @@ export const AdmissaoDigitalPage: React.FC = () => {
                 placeholder="Nome completo do candidato"
                 value={nome}
                 onChange={(e) => setNome(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                className={inputClass}
               />
               <input
                 type="email"
                 placeholder="E-mail pessoal do candidato"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                className={inputClass}
               />
               <div className="grid grid-cols-2 gap-3">
                 <input
@@ -282,14 +323,14 @@ export const AdmissaoDigitalPage: React.FC = () => {
                   placeholder="Cargo"
                   value={cargo}
                   onChange={(e) => setCargo(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                  className={inputClass}
                 />
                 <input
                   type="text"
                   placeholder="Departamento"
                   value={departamento}
                   onChange={(e) => setDepartamento(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                  className={inputClass}
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -298,33 +339,29 @@ export const AdmissaoDigitalPage: React.FC = () => {
                   placeholder="Salário proposto"
                   value={salario}
                   onChange={(e) => setSalario(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 font-mono text-slate-900 dark:text-white"
+                  className={`${inputClass} t-mono`}
                 />
                 <input
                   type="date"
                   value={dataInicio}
                   onChange={(e) => setDataInicio(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 font-mono text-slate-900 dark:text-white"
+                  className={`${inputClass} t-mono`}
                 />
               </div>
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] text-xs font-semibold cursor-pointer"
-              >
+              <Button type="button" variant="outline" size="sm" onClick={() => setIsModalOpen(false)}>
                 Cancelar
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                size="sm"
                 disabled={!nome.trim() || !email.trim() || !cargo.trim() || criarMutation.isPending}
                 onClick={() => criarMutation.mutate()}
-                className="px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold cursor-pointer disabled:opacity-40"
               >
                 {criarMutation.isPending ? 'Gerando Link...' : 'Gerar Convite'}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

@@ -1,17 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   AlertTriangle,
-  CalendarDays,
   Check,
-  Palmtree,
   Plus,
   Users,
   X,
 } from 'lucide-react';
 import { apiClient } from '@/core/api/client';
+import { PageMasthead } from '@/components/cockpit/PageMasthead';
+import { StatusChip } from '@/components/cockpit/StatusChip';
+import { EmptyState } from '@/components/cockpit/EmptyState';
+import { Skeleton } from '@/components/cockpit/Skeleton';
 
 interface PeriodoAquisitivo {
   id: number;
@@ -144,39 +146,77 @@ export const GestaoFeriasPage: React.FC = () => {
     return `${d}/${m}/${a}`;
   };
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white font-display">
-            Gestão de Férias CLT
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Programação fracionada (Arts. 129–145), abono pecuniário e controle preventivo de dobra concessiva.
-          </p>
-        </div>
+  const inputClass =
+    'w-full rounded-[var(--r-md)] border border-[var(--p-line)] bg-[var(--p-surface)] px-3 py-2 text-xs text-[var(--p-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-accent)]';
 
-        <button
-          type="button"
-          onClick={() => {
-            if (!formColabId && colaboradores.length > 0) {
-              setFormColabId(String(colaboradores[0].id));
-            }
-            setIsModalOpen(true);
-          }}
-          className="px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Programar Férias</span>
-        </button>
+  const mastheadVisual = (
+    <div className="p-4 space-y-4">
+      <div className="flex items-center justify-between pb-3 border-b border-[var(--p-line)]">
+        <span className="t-label text-[var(--p-muted)]">Painel de Férias CLT</span>
+        <StatusChip
+          variant={(data?.totais.alertas_dobra_clt ?? 0) > 0 ? 'danger' : 'ok'}
+          label={
+            (data?.totais.alertas_dobra_clt ?? 0) > 0
+              ? `${data?.totais.alertas_dobra_clt} alertas dobra`
+              : 'Sem risco de dobra'
+          }
+        />
       </div>
+      <div className="grid grid-cols-3 gap-3">
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Pendentes</span>
+          <span className="t-stat-sm font-mono text-[var(--info)]">
+            {data?.totais.solicitacoes_pendentes ?? 0}
+          </span>
+        </div>
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Homologadas</span>
+          <span className="t-stat-sm font-mono text-[var(--ok)]">
+            {data?.totais.aprovadas ?? 0}
+          </span>
+        </div>
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Alertas Art. 137</span>
+          <span className="t-stat-sm font-mono text-[var(--danger)]">
+            {data?.totais.alertas_dobra_clt ?? 0}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-8">
+      <PageMasthead
+        eyebrow="Férias & Concessão · CLT Arts. 129–145"
+        title="Gestão de Férias CLT"
+        lead="Programação fracionada, abono pecuniário e controle preventivo de dobra concessiva."
+        factLabel="solicitações aguardando decisão"
+        factValue={data?.totais.solicitacoes_pendentes ?? 0}
+        action={
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              if (!formColabId && colaboradores.length > 0) {
+                setFormColabId(String(colaboradores[0].id));
+              }
+              setIsModalOpen(true);
+            }}
+          >
+            <Plus className="w-4 h-4 mr-1.5" />
+            Programar Férias
+          </Button>
+        }
+        visual={mastheadVisual}
+      />
 
       {feedback && (
         <div
-          className={`p-3.5 rounded-2xl text-xs font-semibold flex items-center justify-between border ${
+          className={`p-3.5 rounded-[var(--r-lg)] text-xs font-medium flex items-center justify-between border ${
             feedback.tipo === 'ok'
-              ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
-              : 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+              ? 'bg-[var(--ok)]/10 border-[var(--ok)]/35 text-[var(--ok)]'
+              : 'bg-[var(--danger)]/10 border-[var(--danger)]/35 text-[var(--danger)]'
           }`}
         >
           <span>{feedback.texto}</span>
@@ -187,48 +227,14 @@ export const GestaoFeriasPage: React.FC = () => {
       )}
 
       {error && (
-        <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 text-rose-700 text-xs">
+        <div className="p-4 rounded-[var(--r-lg)] bg-[var(--danger)]/10 border border-[var(--danger)]/35 text-[var(--danger)] text-xs">
           Erro ao carregar gestão de férias: {(error as Error).message}
         </div>
       )}
 
-      {/* KPIs */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="p-5 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
-          <div className="text-[11px] font-mono uppercase text-slate-400 flex items-center justify-between">
-            <span>Aguardando Decisão</span>
-            <CalendarDays className="w-4 h-4 text-[#0284C7]" />
-          </div>
-          <div className="mt-2 text-2xl font-extrabold font-mono text-[#0284C7] dark:text-[#38BDF8]">
-            {data?.totais.solicitacoes_pendentes ?? 0}
-          </div>
-        </Card>
-
-        <Card className="p-5 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
-          <div className="text-[11px] font-mono uppercase text-slate-400 flex items-center justify-between">
-            <span>Férias Homologadas</span>
-            <Palmtree className="w-4 h-4 text-emerald-500" />
-          </div>
-          <div className="mt-2 text-2xl font-extrabold font-mono text-emerald-600 dark:text-emerald-400">
-            {data?.totais.aprovadas ?? 0}
-          </div>
-        </Card>
-
-        <Card className="p-5 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
-          <div className="text-[11px] font-mono uppercase text-slate-400 flex items-center justify-between">
-            <span>Alertas Dobra CLT Art. 137</span>
-            <AlertTriangle className="w-4 h-4 text-rose-500" />
-          </div>
-          <div className="mt-2 text-2xl font-extrabold font-mono text-rose-600 dark:text-rose-400">
-            {data?.totais.alertas_dobra_clt ?? 0}
-          </div>
-        </Card>
-      </div>
-
-      {/* Alertas de Dobra CLT Art. 137 */}
       {data && data.alertas_dobra.length > 0 && (
-        <Card className="p-5 rounded-3xl border-amber-300 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/20 space-y-3">
-          <div className="flex items-center gap-2 text-sm font-extrabold text-amber-900 dark:text-amber-300">
+        <Card className="p-5 rounded-[var(--r-xl)] border-[var(--warn)]/45 bg-[var(--warn)]/10 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[var(--warn)]">
             <AlertTriangle className="w-4 h-4" />
             <span>Períodos Concessivos em Zona Crítica (Risco de Dobra CLT Art. 137)</span>
           </div>
@@ -236,41 +242,36 @@ export const GestaoFeriasPage: React.FC = () => {
             {data.alertas_dobra.map((pa) => (
               <div
                 key={pa.id}
-                className="p-3.5 rounded-2xl bg-white dark:bg-[#0D1524] border border-amber-200 dark:border-[#1E2D44] flex items-center justify-between gap-3 text-xs"
+                className="p-3.5 rounded-[var(--r-lg)] bg-[var(--p-card)] border border-[var(--p-line)] flex items-center justify-between gap-3 text-xs"
               >
                 <div>
-                  <div className="font-bold text-slate-900 dark:text-white">
+                  <div className="font-semibold text-[var(--p-ink)]">
                     {pa.colaborador_nome} ({pa.colaborador_matricula})
                   </div>
-                  <div className="font-mono text-[11px] text-slate-500">
+                  <div className="t-micro text-[var(--p-muted)]">
                     Limite: {formatBr(pa.data_limite_concessao)} · Saldo: {pa.saldo_disponivel}d
                   </div>
                 </div>
-                <Badge variant="outline" className="font-mono text-[10px] border-rose-400 text-rose-600 dark:text-rose-300">
-                  {pa.alerta_nivel}
-                </Badge>
+                <StatusChip variant="danger" label={pa.alerta_nivel} />
               </div>
             ))}
           </div>
         </Card>
       )}
 
-      {/* Solicitações */}
-      <Card className="p-5 rounded-3xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] space-y-4">
+      <Card className="p-5 rounded-[var(--r-xl)] border-[var(--p-line)] bg-[var(--p-card)] space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-            Programações & Aprovações da Equipe
-          </h2>
+          <h2 className="t-h3 text-[var(--p-ink)]">Programações &amp; Aprovações da Equipe</h2>
           <div className="flex flex-wrap gap-1.5">
             {['TODOS', 'PENDENTE_GESTOR', 'APROVADA', 'RECUSADA'].map((st) => (
               <button
                 key={st}
                 type="button"
                 onClick={() => setStatusFiltro(st)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition ${
+                className={`px-3 py-1.5 rounded-[var(--r-btn)] text-xs font-medium border cursor-pointer transition-colors ${
                   statusFiltro === st
-                    ? 'bg-[#0284C7] text-white'
-                    : 'bg-slate-100 dark:bg-[#131E33] text-slate-600 dark:text-slate-300'
+                    ? 'bg-[var(--p-action)] text-[var(--p-action-ink)] border-[var(--p-action)]'
+                    : 'bg-[var(--p-surface)] border-[var(--p-line)] text-[var(--p-muted)] hover:text-[var(--p-ink)]'
                 }`}
               >
                 {st === 'TODOS' ? 'Todas' : st === 'PENDENTE_GESTOR' ? 'Pendentes' : st}
@@ -280,68 +281,82 @@ export const GestaoFeriasPage: React.FC = () => {
         </div>
 
         {isLoading ? (
-          <div className="py-10 text-center text-xs text-slate-400">Carregando programações de férias...</div>
-        ) : solicitacoesFiltradas.length === 0 ? (
-          <div className="py-10 text-center text-xs text-slate-400">
-            Nenhuma solicitação de férias registrada neste filtro.
+          <div className="space-y-2 py-4">
+            <Skeleton className="h-12" />
+            <Skeleton className="h-12" />
           </div>
+        ) : solicitacoesFiltradas.length === 0 ? (
+          <EmptyState
+            title="Sem solicitações de férias"
+            description="Nenhuma solicitação de férias registrada neste filtro."
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-[#1E2D44] text-[11px] font-mono uppercase text-slate-400">
-                  <th className="py-2.5 px-3">Colaborador</th>
-                  <th className="py-2.5 px-3">Período de Gozo</th>
-                  <th className="py-2.5 px-3">Dias / Abono</th>
-                  <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 px-3 text-right">Decisão</th>
+                <tr className="border-b border-[var(--p-line)] t-label text-[var(--p-muted)]">
+                  <th className="py-2.5 px-3 font-medium">Colaborador</th>
+                  <th className="py-2.5 px-3 font-medium">Período de Gozo</th>
+                  <th className="py-2.5 px-3 font-medium">Dias / Abono</th>
+                  <th className="py-2.5 px-3 font-medium">Status</th>
+                  <th className="py-2.5 px-3 text-right font-medium">Decisão</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-[#1E2D44]">
+              <tbody className="divide-y divide-[var(--p-line)]">
                 {solicitacoesFiltradas.map((sol) => (
-                  <tr key={sol.id}>
+                  <tr key={sol.id} className="hover:bg-[var(--p-surface)] transition-colors">
                     <td className="py-3 px-3">
-                      <div className="font-bold text-slate-900 dark:text-white">{sol.colaborador_nome}</div>
-                      <div className="font-mono text-[11px] text-slate-400">
+                      <div className="font-semibold text-[var(--p-ink)]">
+                        {sol.colaborador_nome}
+                      </div>
+                      <div className="t-micro text-[var(--p-muted)]">
                         {sol.colaborador_matricula} · {sol.departamento}
                       </div>
                     </td>
-                    <td className="py-3 px-3 font-mono font-semibold">
+                    <td className="py-3 px-3 t-mono font-medium text-[var(--p-ink)]">
                       {formatBr(sol.data_inicio)} a {formatBr(sol.data_fim)}
                     </td>
-                    <td className="py-3 px-3 font-mono">
+                    <td className="py-3 px-3 t-mono text-[var(--p-ink)]">
                       <div>{sol.dias_solicitados}d gozo</div>
                       {sol.abono_pecuniario === 1 && (
-                        <div className="text-[11px] text-[#0284C7] dark:text-[#38BDF8]">
+                        <div className="t-micro text-[var(--p-accent)]">
                           + {sol.dias_abono}d abono pecuniário
                         </div>
                       )}
                     </td>
                     <td className="py-3 px-3">
-                      <Badge variant="outline" className="font-mono text-[10px]">
-                        {sol.status}
-                      </Badge>
+                      <StatusChip
+                        variant={
+                          sol.status === 'APROVADA'
+                            ? 'ok'
+                            : sol.status === 'RECUSADA'
+                            ? 'danger'
+                            : 'warn'
+                        }
+                        label={sol.status}
+                      />
                     </td>
                     <td className="py-3 px-3 text-right space-x-2">
                       {sol.status === 'PENDENTE_GESTOR' && (
-                        <>
-                          <button
+                        <div className="inline-flex items-center gap-2">
+                          <Button
                             type="button"
+                            size="sm"
                             onClick={() => decidirMutation.mutate({ id: sol.id, acao: 'APROVAR' })}
                             disabled={decidirMutation.isPending}
-                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                           >
-                            <Check className="w-3 h-3" /> Aprovar
-                          </button>
-                          <button
+                            <Check className="w-3 h-3 mr-1" /> Aprovar
+                          </Button>
+                          <Button
                             type="button"
+                            variant="destructive"
+                            size="sm"
                             onClick={() => decidirMutation.mutate({ id: sol.id, acao: 'RECUSAR' })}
                             disabled={decidirMutation.isPending}
-                            className="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                           >
-                            <X className="w-3 h-3" /> Recusar
-                          </button>
-                        </>
+                            <X className="w-3 h-3 mr-1" /> Recusar
+                          </Button>
+                        </div>
                       )}
                     </td>
                   </tr>
@@ -352,37 +367,38 @@ export const GestaoFeriasPage: React.FC = () => {
         )}
       </Card>
 
-      {/* Períodos Aquisitivos Consolidados */}
-      <Card className="p-5 rounded-3xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] space-y-3">
-        <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-          <Users className="w-4 h-4 text-[#0284C7]" />
+      <Card className="p-5 rounded-[var(--r-xl)] border-[var(--p-line)] bg-[var(--p-card)] space-y-3">
+        <div className="flex items-center gap-2 text-sm font-semibold text-[var(--p-ink)]">
+          <Users className="w-4 h-4 text-[var(--p-accent)]" />
           <span>Saldos de Períodos Aquisitivos</span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-[#1E2D44] text-[11px] font-mono uppercase text-slate-400">
-                <th className="py-2 px-3">Colaborador</th>
-                <th className="py-2 px-3">Ciclo Aquisitivo</th>
-                <th className="py-2 px-3">Limite Concessivo</th>
-                <th className="py-2 px-3">Gozados / Vendidos</th>
-                <th className="py-2 px-3">Saldo Disponível</th>
+              <tr className="border-b border-[var(--p-line)] t-label text-[var(--p-muted)]">
+                <th className="py-2 px-3 font-medium">Colaborador</th>
+                <th className="py-2 px-3 font-medium">Ciclo Aquisitivo</th>
+                <th className="py-2 px-3 font-medium">Limite Concessivo</th>
+                <th className="py-2 px-3 font-medium">Gozados / Vendidos</th>
+                <th className="py-2 px-3 font-medium">Saldo Disponível</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-[#1E2D44]">
+            <tbody className="divide-y divide-[var(--p-line)]">
               {(data?.periodos_aquisitivos || []).map((pa) => (
-                <tr key={pa.id}>
-                  <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-white">
+                <tr key={pa.id} className="hover:bg-[var(--p-surface)] transition-colors">
+                  <td className="py-2.5 px-3 font-semibold text-[var(--p-ink)]">
                     {pa.colaborador_nome}
                   </td>
-                  <td className="py-2.5 px-3 font-mono text-[11px]">
+                  <td className="py-2.5 px-3 t-micro text-[var(--p-muted)]">
                     {formatBr(pa.inicio_periodo)} — {formatBr(pa.fim_periodo)}
                   </td>
-                  <td className="py-2.5 px-3 font-mono text-[11px]">{formatBr(pa.data_limite_concessao)}</td>
-                  <td className="py-2.5 px-3 font-mono">
+                  <td className="py-2.5 px-3 t-micro text-[var(--p-muted)]">
+                    {formatBr(pa.data_limite_concessao)}
+                  </td>
+                  <td className="py-2.5 px-3 t-mono text-[var(--p-ink)]">
                     {pa.dias_gozados}d gozo · {pa.dias_vendidos}d abono
                   </td>
-                  <td className="py-2.5 px-3 font-mono font-bold text-[#0284C7] dark:text-[#38BDF8]">
+                  <td className="py-2.5 px-3 t-mono font-semibold text-[var(--p-accent)]">
                     {pa.saldo_disponivel}d / {pa.dias_direito}d
                   </td>
                 </tr>
@@ -392,18 +408,20 @@ export const GestaoFeriasPage: React.FC = () => {
         </div>
       </Card>
 
-      {/* Modal Programar Férias */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-lg rounded-3xl border border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] p-6 shadow-2xl space-y-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--p-ink)]/60 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-lg rounded-[var(--r-xl)] border border-[var(--p-line)] bg-[var(--p-card)] p-6 shadow-[var(--shadow-float)] space-y-4 text-[var(--p-ink)]">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                Programar Férias CLT
-              </h3>
+              <h3 className="t-h3 text-[var(--p-ink)]">Programar Férias CLT</h3>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-[#131E33] cursor-pointer"
+                aria-label="Fechar"
+                className="p-1.5 rounded-[var(--r-sm)] text-[var(--p-muted)] hover:bg-[var(--p-surface)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -411,11 +429,11 @@ export const GestaoFeriasPage: React.FC = () => {
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Colaborador</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Colaborador</label>
                 <select
                   value={formColabId}
                   onChange={(e) => setFormColabId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                  className={inputClass}
                 >
                   {colaboradores.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -427,18 +445,16 @@ export const GestaoFeriasPage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    Data de Início
-                  </label>
+                  <label className="block t-micro text-[var(--p-muted)] mb-1">Data de Início</label>
                   <input
                     type="date"
                     value={dataInicio}
                     onChange={(e) => setDataInicio(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 font-mono text-slate-900 dark:text-white"
+                    className={`${inputClass} t-mono`}
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  <label className="block t-micro text-[var(--p-muted)] mb-1">
                     Dias de Gozo (5 a 30)
                   </label>
                   <input
@@ -447,18 +463,18 @@ export const GestaoFeriasPage: React.FC = () => {
                     max={30}
                     value={diasGozo}
                     onChange={(e) => setDiasGozo(Number(e.target.value))}
-                    className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 font-mono text-slate-900 dark:text-white"
+                    className={`${inputClass} t-mono`}
                   />
                 </div>
               </div>
 
               <div className="flex items-center justify-between pt-1">
-                <label className="inline-flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                <label className="inline-flex items-center gap-2 font-medium text-[var(--p-ink)] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={abonoPecuniario}
                     onChange={(e) => setAbonoPecuniario(e.target.checked)}
-                    className="rounded border-slate-300"
+                    className="rounded border-[var(--p-line-strong)] accent-[var(--p-accent)]"
                   />
                   Vender Abono Pecuniário (até 1/3)
                 </label>
@@ -470,42 +486,38 @@ export const GestaoFeriasPage: React.FC = () => {
                     max={10}
                     value={diasAbono}
                     onChange={(e) => setDiasAbono(Number(e.target.value))}
-                    className="w-20 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-2.5 py-1.5 font-mono text-slate-900 dark:text-white"
+                    className="w-20 rounded-[var(--r-md)] border border-[var(--p-line)] bg-[var(--p-surface)] px-2.5 py-1.5 t-mono text-[var(--p-ink)]"
                   />
                 )}
               </div>
 
-              <label className="inline-flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+              <label className="inline-flex items-center gap-2 font-medium text-[var(--p-ink)] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={adiantamento13}
                   onChange={(e) => setAdiantamento13(e.target.checked)}
-                  className="rounded border-slate-300"
+                  className="rounded border-[var(--p-line-strong)] accent-[var(--p-accent)]"
                 />
                 Solicitar Adiantamento de 1ª Parcela do 13º Salário
               </label>
 
-              <p className="text-[11px] text-slate-400">
+              <p className="t-micro text-[var(--p-muted)]">
                 CLT Art. 134: Fracionamento em até 3 períodos (ao menos 1 &ge; 14 dias; nenhum &lt; 5 dias) e início vedado nos 2 dias que antecedem DSR ou feriados.
               </p>
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
-              >
+              <Button type="button" variant="outline" size="sm" onClick={() => setIsModalOpen(false)}>
                 Cancelar
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                size="sm"
                 disabled={!dataInicio || solicitarMutation.isPending}
                 onClick={() => solicitarMutation.mutate()}
-                className="px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold cursor-pointer disabled:opacity-40"
               >
                 {solicitarMutation.isPending ? 'Validando CLT...' : 'Registrar Solicitação'}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

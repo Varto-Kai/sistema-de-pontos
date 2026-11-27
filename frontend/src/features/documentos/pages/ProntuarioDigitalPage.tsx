@@ -2,9 +2,9 @@ import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   Download,
-  FolderLock,
   Search,
   Upload,
   X,
@@ -21,6 +21,11 @@ import {
 } from 'lucide-react';
 import { apiClient, downloadBlob } from '@/core/api/client';
 import { useAuthStore } from '@/core/auth/auth-store';
+import { PageMasthead } from '@/components/cockpit/PageMasthead';
+import { StatusChip } from '@/components/cockpit/StatusChip';
+import { HashCopy } from '@/components/cockpit/HashCopy';
+import { EmptyState } from '@/components/cockpit/EmptyState';
+import { Skeleton } from '@/components/cockpit/Skeleton';
 
 interface DocumentoItem {
   id: number;
@@ -64,39 +69,33 @@ export const ProntuarioDigitalPage: React.FC = () => {
   const [busca, setBusca] = useState('');
   const [colabFiltro, setColabFiltro] = useState('');
 
-  // Modais
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [isNovaPastaOpen, setIsNovaPastaOpen] = useState(false);
   const [docParaMover, setDocParaMover] = useState<DocumentoItem | null>(null);
   const [docParaAssinatura, setDocParaAssinatura] = useState<DocumentoItem | null>(null);
 
-  // Form Enviar Assinatura
   const [assinaturaTitulo, setAssinaturaTitulo] = useState('');
   const [assinaturaPrazoDias, setAssinaturaPrazoDias] = useState(5);
   const [signatarioColabId, setSignatarioColabId] = useState('');
   const [incluirGestor, setIncluirGestor] = useState(true);
 
-  // Form Upload
   const [uploadColabId, setUploadColabId] = useState('');
   const [uploadCategoria, setUploadCategoria] = useState('contratos');
   const [uploadTitulo, setUploadTitulo] = useState('');
   const [uploadVisivel, setUploadVisivel] = useState(true);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
 
-  // Form Nova Pasta
   const [novaPastaSlug, setNovaPastaSlug] = useState('');
   const [novaPastaNome, setNovaPastaNome] = useState('');
   const [novaPastaDesc, setNovaPastaDesc] = useState('');
   const [novaPastaSigilo, setNovaPastaSigilo] = useState('GERAL');
   const [novaPastaRetencao, setNovaPastaRetencao] = useState(5);
 
-  // Form Mover/Editar Documento
   const [destinoPasta, setDestinoPasta] = useState('');
   const [novoTituloDoc, setNovoTituloDoc] = useState('');
 
   const [feedback, setFeedback] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
 
-  // Queries
   const { data: pastas = [] } = useQuery<PastaConfig[]>({
     queryKey: ['ged-pastas'],
     queryFn: () => apiClient<PastaConfig[]>('/api/documentos/pastas'),
@@ -117,7 +116,6 @@ export const ProntuarioDigitalPage: React.FC = () => {
     queryFn: () => apiClient<ColaboradorOpt[]>('/api/colaboradores'),
   });
 
-  // Mutações
   const uploadMutation = useMutation({
     mutationFn: () => {
       const fd = new FormData();
@@ -310,75 +308,98 @@ export const ProntuarioDigitalPage: React.FC = () => {
     }
   };
 
-  return (
-    <div className="space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-2xl bg-sky-500/10 dark:bg-sky-500/20 text-[#0284C7] dark:text-[#38BDF8] flex items-center justify-center">
-              <FolderLock className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white font-['Manrope']">
-                Prontuário Digital (GED)
-              </h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Custódia centralizada, pastas de governança LGPD e trilha de auditoria SHA-256.
-              </p>
-            </div>
-          </div>
-        </div>
+  const inputClass =
+    'w-full rounded-[var(--r-md)] border border-[var(--p-line)] bg-[var(--p-surface)] px-3 py-2 text-xs text-[var(--p-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-accent)]';
 
-        {canManage && (
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setIsNovaPastaOpen(true)}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#131E33] transition-colors cursor-pointer"
-            >
-              <FolderPlus className="w-4 h-4 text-sky-500" />
-              Nova Pasta
-            </button>
-            <button
-              onClick={() => {
-                if (colaboradores.length > 0 && !uploadColabId) setUploadColabId(String(colaboradores[0].id));
-                setIsUploadOpen(true);
-              }}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
-            >
-              <Upload className="w-4 h-4" />
-              Inserir Documento
-            </button>
-          </div>
-        )}
+  const mastheadVisual = (
+    <div className="p-4 space-y-4">
+      <div className="flex items-center justify-between pb-3 border-b border-[var(--p-line)]">
+        <span className="t-label text-[var(--p-muted)]">Custódia Digital GED</span>
+        <StatusChip variant="ok" label="SHA-256 ativo" />
       </div>
+      <div className="grid grid-cols-3 gap-3">
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Pastas</span>
+          <span className="t-stat-sm font-mono text-[var(--p-ink)]">{pastas.length}</span>
+        </div>
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Documentos</span>
+          <span className="t-stat-sm font-mono text-[var(--p-accent)]">{docs.length}</span>
+        </div>
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Filtro</span>
+          <span className="t-stat-sm font-mono text-[var(--p-ink)] truncate">{pastaAtiva}</span>
+        </div>
+      </div>
+    </div>
+  );
 
-      {/* Banner de Feedback */}
+  return (
+    <div className="space-y-8">
+      <PageMasthead
+        eyebrow="GED & Governança LGPD · SHA-256"
+        title="Prontuário Digital (GED)"
+        lead="Custódia centralizada, pastas de governança LGPD, assinaturas eletrônicas e trilha de auditoria SHA-256."
+        factLabel="arquivos custodiados"
+        factValue={docs.length}
+        action={
+          canManage ? (
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setIsNovaPastaOpen(true)}>
+                <FolderPlus className="w-4 h-4 mr-1.5 text-[var(--p-accent)]" />
+                Nova Pasta
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  if (colaboradores.length > 0 && !uploadColabId) setUploadColabId(String(colaboradores[0].id));
+                  setIsUploadOpen(true);
+                }}
+              >
+                <Upload className="w-4 h-4 mr-1.5" />
+                Inserir Documento
+              </Button>
+            </div>
+          ) : (
+            <StatusChip variant="info" label="Consulta" />
+          )
+        }
+        visual={mastheadVisual}
+      />
+
       {feedback && (
         <div
-          className={`p-3.5 rounded-2xl text-xs flex items-center justify-between border ${
+          className={`p-3.5 rounded-[var(--r-lg)] text-xs flex items-center justify-between border ${
             feedback.tipo === 'ok'
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
-              : 'bg-rose-500/10 border-rose-500/30 text-rose-800 dark:text-rose-300'
+              ? 'bg-[var(--ok)]/10 border-[var(--ok)]/35 text-[var(--ok)]'
+              : 'bg-[var(--danger)]/10 border-[var(--danger)]/35 text-[var(--danger)]'
           }`}
         >
           <div className="font-medium">{feedback.texto}</div>
-          <button onClick={() => setFeedback(null)} className="cursor-pointer text-slate-400 hover:text-slate-600">
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            aria-label="Fechar"
+            className="cursor-pointer opacity-80 hover:opacity-100"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
-      {/* Grid de Pastas / Categorias */}
       <div>
         <div className="flex items-center justify-between mb-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <span className="t-label text-[var(--p-muted)]">
             Pastas de Governança ({pastas.length})
           </span>
           <button
+            type="button"
             onClick={() => setPastaAtiva('TODOS')}
             className={`text-xs font-medium cursor-pointer ${
-              pastaAtiva === 'TODOS' ? 'text-[#0284C7] underline font-bold' : 'text-slate-500 hover:text-slate-700'
+              pastaAtiva === 'TODOS'
+                ? 'text-[var(--p-accent)] underline font-semibold'
+                : 'text-[var(--p-muted)] hover:text-[var(--p-ink)]'
             }`}
           >
             Ver Todas ({docs.length})
@@ -392,50 +413,51 @@ export const ProntuarioDigitalPage: React.FC = () => {
               <div
                 key={p.id}
                 onClick={() => setPastaAtiva(isSelected ? 'TODOS' : p.slug)}
-                className={`relative group p-3 rounded-2xl border transition-all cursor-pointer ${
+                className={`relative group p-3 rounded-[var(--r-lg)] border transition-colors cursor-pointer ${
                   isSelected
-                    ? 'bg-sky-50 dark:bg-sky-950/30 border-sky-500/40 shadow-sm'
-                    : 'bg-white dark:bg-[#0D1524] border-slate-200 dark:border-[#1E2D44] hover:border-slate-300 dark:hover:border-slate-700'
+                    ? 'bg-[var(--p-surface)] border-[var(--p-accent)] ring-1 ring-[var(--p-accent)]/30'
+                    : 'bg-[var(--p-card)] border-[var(--p-line)] hover:border-[var(--p-line-strong)]'
                 }`}
               >
                 <div className="flex items-start justify-between mb-2">
                   <div
-                    className={`h-8 w-8 rounded-xl flex items-center justify-center ${
+                    className={`h-8 w-8 rounded-[var(--r-md)] flex items-center justify-center ${
                       isSelected
-                        ? 'bg-[#0284C7] text-white'
-                        : 'bg-slate-100 dark:bg-[#131E33] text-slate-600 dark:text-slate-400'
+                        ? 'bg-[var(--p-action)] text-[var(--p-action-ink)]'
+                        : 'bg-[var(--p-surface)] border border-[var(--p-line)] text-[var(--p-muted)]'
                     }`}
                   >
                     <Folder className="w-4 h-4" />
                   </div>
                   {p.sigilo_nivel === 'MEDICO_SENSIVEL' && (
-                    <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-rose-50 text-rose-600 border-rose-200">
+                    <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-[var(--danger)]/40 text-[var(--danger)]">
                       Médico
                     </Badge>
                   )}
                   {p.sigilo_nivel === 'CONFIDENCIAL_RH' && (
-                    <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-amber-50 text-amber-600 border-amber-200">
+                    <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-[var(--warn)]/40 text-[var(--warn)]">
                       Sigilo
                     </Badge>
                   )}
                 </div>
-                <div className="font-semibold text-xs text-slate-900 dark:text-white truncate" title={p.nome}>
+                <div className="font-semibold text-xs text-[var(--p-ink)] truncate" title={p.nome}>
                   {p.nome}
                 </div>
-                <div className="flex items-center justify-between mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="flex items-center justify-between mt-1 t-micro text-[var(--p-muted)]">
                   <span>{p.total_documentos || 0} docs</span>
                   <span>{p.retencao_anos}a</span>
                 </div>
 
                 {canManage && p.total_documentos === 0 && (
                   <button
+                    type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       if (confirm(`Deseja excluir a pasta vazia '${p.nome}'?`)) {
                         excluirPastaMutation.mutate(p.id);
                       }
                     }}
-                    className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-rose-500 rounded bg-white dark:bg-[#131E33] shadow"
+                    className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 p-1 text-[var(--p-muted)] hover:text-[var(--danger)] rounded-[var(--r-sm)] bg-[var(--p-card)] border border-[var(--p-line)] cursor-pointer"
                     title="Excluir Pasta Vazia"
                   >
                     <Trash2 className="w-3 h-3" />
@@ -447,17 +469,16 @@ export const ProntuarioDigitalPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Filtros e Busca de Arquivos */}
-      <Card className="p-4 rounded-3xl bg-white dark:bg-[#0D1524] border-slate-200 dark:border-[#1E2D44]">
+      <Card className="p-4 rounded-[var(--r-xl)] bg-[var(--p-card)] border-[var(--p-line)]">
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
           <div className="sm:col-span-6 relative">
-            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--p-muted)]" />
             <input
               type="text"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
               placeholder="Buscar por título, nome do arquivo ou colaborador..."
-              className="w-full pl-9 pr-3.5 py-2 text-xs rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-500"
+              className={`${inputClass} pl-9`}
             />
           </div>
 
@@ -465,7 +486,7 @@ export const ProntuarioDigitalPage: React.FC = () => {
             <select
               value={colabFiltro}
               onChange={(e) => setColabFiltro(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-sky-500"
+              className={inputClass}
             >
               <option value="">Todos os Colaboradores</option>
               {colaboradores.map((c) => (
@@ -477,115 +498,113 @@ export const ProntuarioDigitalPage: React.FC = () => {
           </div>
 
           <div className="sm:col-span-3 flex items-center justify-end">
-            <span className="text-xs text-slate-500 dark:text-slate-400">
+            <span className="t-micro text-[var(--p-muted)]">
               {docs.length} arquivo(s) encontrado(s)
             </span>
           </div>
         </div>
       </Card>
 
-      {/* Tabela de Arquivos */}
-      <Card className="rounded-3xl border-slate-200 dark:border-[#1E2D44] overflow-hidden bg-white dark:bg-[#0D1524]">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 dark:bg-[#131E33] text-slate-600 dark:text-slate-300 font-semibold border-b border-slate-200 dark:border-[#1E2D44]">
-              <tr>
-                <th className="py-3 px-4">Documento / Título</th>
-                <th className="py-3 px-4">Colaborador</th>
-                <th className="py-3 px-4">Pasta / Categoria</th>
-                <th className="py-3 px-4">Tamanho & Hash SHA-256</th>
-                <th className="py-3 px-4">Acesso</th>
-                <th className="py-3 px-4">Data Inclusão</th>
-                <th className="py-3 px-4 text-right">Ações</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-[#1E2D44]">
-              {isLoading ? (
+      <Card className="rounded-[var(--r-xl)] border-[var(--p-line)] overflow-hidden bg-[var(--p-card)]">
+        {isLoading ? (
+          <div className="p-6 space-y-2">
+            <Skeleton className="h-12" />
+            <Skeleton className="h-12" />
+          </div>
+        ) : docs.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              title="Nenhum documento encontrado"
+              description="Nenhum documento encontrado na pasta selecionada."
+              action={
+                canManage ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      if (colaboradores.length > 0 && !uploadColabId) setUploadColabId(String(colaboradores[0].id));
+                      if (pastaAtiva !== 'TODOS') setUploadCategoria(pastaAtiva.toLowerCase());
+                      setIsUploadOpen(true);
+                    }}
+                  >
+                    <Upload className="w-3.5 h-3.5 mr-1.5" />
+                    Inserir Documento Nesta Pasta
+                  </Button>
+                ) : undefined
+              }
+            />
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[var(--p-surface)] text-[var(--p-muted)] t-label border-b border-[var(--p-line)]">
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-500">
-                    Carregando prontuário...
-                  </td>
+                  <th className="py-3 px-4 font-medium">Documento / Título</th>
+                  <th className="py-3 px-4 font-medium">Colaborador</th>
+                  <th className="py-3 px-4 font-medium">Pasta / Categoria</th>
+                  <th className="py-3 px-4 font-medium">Tamanho &amp; Hash SHA-256</th>
+                  <th className="py-3 px-4 font-medium">Acesso</th>
+                  <th className="py-3 px-4 font-medium">Data Inclusão</th>
+                  <th className="py-3 px-4 text-right font-medium">Ações</th>
                 </tr>
-              ) : docs.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-500">
-                    <div className="flex flex-col items-center justify-center gap-2">
-                      <Folder className="w-8 h-8 text-slate-400 stroke-[1.5]" />
-                      <p className="font-medium text-slate-600 dark:text-slate-300">Nenhum documento encontrado na pasta selecionada.</p>
-                      {canManage && (
-                        <div className="flex items-center gap-2 mt-2">
-                          <button
-                            onClick={() => {
-                              if (colaboradores.length > 0 && !uploadColabId) setUploadColabId(String(colaboradores[0].id));
-                              if (pastaAtiva !== 'TODOS') setUploadCategoria(pastaAtiva.toLowerCase());
-                              setIsUploadOpen(true);
-                            }}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 font-semibold hover:bg-sky-500/20 transition-colors cursor-pointer"
-                          >
-                            <Upload className="w-3.5 h-3.5" />
-                            Inserir Documento Nesta Pasta
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                docs.map((d) => (
-                  <tr key={d.id} className="hover:bg-slate-50/60 dark:hover:bg-[#131E33]/40 transition-colors">
+              </thead>
+              <tbody className="divide-y divide-[var(--p-line)]">
+                {docs.map((d) => (
+                  <tr key={d.id} className="hover:bg-[var(--p-surface)] transition-colors">
                     <td className="py-3 px-4">
-                      <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-                        <FileText className="w-4 h-4 text-sky-500 flex-shrink-0" />
+                      <div className="font-semibold text-[var(--p-ink)] flex items-center gap-2">
+                        <FileText className="w-4 h-4 text-[var(--p-accent)] shrink-0" />
                         <span className="truncate max-w-[200px] sm:max-w-[260px]" title={d.titulo}>
                           {d.titulo}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
-                        {d.arquivo_nome}
-                      </div>
+                      <div className="t-micro text-[var(--p-muted)] mt-0.5">{d.arquivo_nome}</div>
                     </td>
                     <td className="py-3 px-4">
                       {d.colaborador_nome ? (
                         <div>
-                          <div className="font-medium text-slate-900 dark:text-slate-200">{d.colaborador_nome}</div>
-                          <div className="text-[11px] text-slate-400">
+                          <div className="font-medium text-[var(--p-ink)]">{d.colaborador_nome}</div>
+                          <div className="t-micro text-[var(--p-muted)]">
                             Mat: {d.colaborador_matricula || '—'} · {d.colaborador_departamento || ''}
                           </div>
                         </div>
                       ) : (
-                        <span className="text-slate-400 italic">Corporativo / Geral</span>
+                        <span className="text-[var(--p-muted)] italic">Corporativo / Geral</span>
                       )}
                     </td>
                     <td className="py-3 px-4">
-                      <Badge variant="outline" className="font-mono text-[10px] tracking-wide">
+                      <Badge variant="outline" className="t-micro">
                         {d.categoria}
                       </Badge>
                     </td>
-                    <td className="py-3 px-4 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                    <td className="py-3 px-4 t-mono text-[11px] text-[var(--p-muted)]">
                       <div>{(d.arquivo_bytes / 1024).toFixed(1)} KB</div>
-                      <div className="text-[10px] text-slate-400 truncate max-w-[130px]" title={d.hash_sha256}>
-                        {d.hash_sha256 ? `${d.hash_sha256.slice(0, 12)}...` : '—'}
-                      </div>
+                      {d.hash_sha256 ? (
+                        <HashCopy hash={d.hash_sha256} label="" />
+                      ) : (
+                        <span>—</span>
+                      )}
                     </td>
                     <td className="py-3 px-4">
                       {d.visivel_colaborador ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+                        <span className="inline-flex items-center gap-1 text-[11px] text-[var(--ok)]">
                           <Eye className="w-3 h-3" /> Colaborador
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400">
+                        <span className="inline-flex items-center gap-1 text-[11px] text-[var(--warn)]">
                           <EyeOff className="w-3 h-3" /> Apenas RH
                         </span>
                       )}
                     </td>
-                    <td className="py-3 px-4 text-slate-500 dark:text-slate-400 text-[11px]">
+                    <td className="py-3 px-4 text-[var(--p-muted)] t-micro">
                       {d.criado_em ? d.criado_em.split(' ')[0] : '—'}
                     </td>
                     <td className="py-3 px-4 text-right">
                       <div className="flex items-center justify-end gap-1">
                         <button
+                          type="button"
                           onClick={() => baixarDocumento(d)}
-                          className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1E2D44] cursor-pointer"
+                          className="p-1.5 rounded-[var(--r-sm)] text-[var(--p-ink)] hover:bg-[var(--p-bg)] cursor-pointer"
                           title="Baixar Arquivo Auditado"
                         >
                           <Download className="w-4 h-4" />
@@ -593,26 +612,29 @@ export const ProntuarioDigitalPage: React.FC = () => {
                         {canManage && (
                           <>
                             <button
+                              type="button"
                               onClick={() => abrirEnviarAssinatura(d)}
-                              className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:text-[#0284C7] hover:bg-sky-50 dark:hover:bg-sky-950/30 cursor-pointer"
+                              className="p-1.5 rounded-[var(--r-sm)] text-[var(--p-accent)] hover:bg-[var(--p-bg)] cursor-pointer"
                               title="Enviar para Assinatura Eletrônica"
                             >
-                              <PenTool className="w-4 h-4 text-[#0284C7]" />
+                              <PenTool className="w-4 h-4" />
                             </button>
                             <button
+                              type="button"
                               onClick={() => abrirMoverDoc(d)}
-                              className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1E2D44] cursor-pointer"
+                              className="p-1.5 rounded-[var(--r-sm)] text-[var(--p-ink)] hover:bg-[var(--p-bg)] cursor-pointer"
                               title="Mover Pasta ou Renomear"
                             >
-                              <MoveRight className="w-4 h-4 text-sky-500" />
+                              <MoveRight className="w-4 h-4" />
                             </button>
                             <button
+                              type="button"
                               onClick={() => {
                                 if (confirm(`Deseja realmente excluir o documento '${d.titulo}'?`)) {
                                   excluirDocMutation.mutate(d.id);
                                 }
                               }}
-                              className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                              className="p-1.5 rounded-[var(--r-sm)] text-[var(--p-muted)] hover:text-[var(--danger)] hover:bg-[var(--danger)]/10 cursor-pointer"
                               title="Excluir Documento"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -622,31 +644,39 @@ export const ProntuarioDigitalPage: React.FC = () => {
                       </div>
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
 
-      {/* Modal: Inserir/Upload de Documento */}
       {isUploadOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-white dark:bg-[#0D1524] rounded-3xl border border-slate-200 dark:border-[#1E2D44] p-6 shadow-2xl space-y-4">
-            <div className="flex justify-between items-center border-b border-slate-100 dark:border-[#1E2D44] pb-3">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Inserir Documento no GED</h2>
-              <button onClick={() => setIsUploadOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+        <div
+          className="fixed inset-0 z-50 bg-[var(--p-ink)]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-lg bg-[var(--p-card)] rounded-[var(--r-xl)] border border-[var(--p-line)] p-6 shadow-[var(--shadow-float)] space-y-4 text-[var(--p-ink)]">
+            <div className="flex justify-between items-center border-b border-[var(--p-line)] pb-3">
+              <h2 className="t-h3 text-[var(--p-ink)]">Inserir Documento no GED</h2>
+              <button
+                type="button"
+                onClick={() => setIsUploadOpen(false)}
+                aria-label="Fechar"
+                className="text-[var(--p-muted)] hover:text-[var(--p-ink)] cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Colaborador Vinculado</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Colaborador Vinculado</label>
                 <select
                   value={uploadColabId}
                   onChange={(e) => setUploadColabId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                  className={inputClass}
                 >
                   {colaboradores.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -657,11 +687,11 @@ export const ProntuarioDigitalPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Pasta de Destino</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Pasta de Destino</label>
                 <select
                   value={uploadCategoria}
                   onChange={(e) => setUploadCategoria(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                  className={inputClass}
                 >
                   {pastas.map((p) => (
                     <option key={p.id} value={p.slug}>
@@ -672,77 +702,81 @@ export const ProntuarioDigitalPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Título do Documento</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Título do Documento</label>
                 <input
                   type="text"
                   value={uploadTitulo}
                   onChange={(e) => setUploadTitulo(e.target.value)}
                   placeholder="Ex.: Contrato de Trabalho Assinado"
-                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                  className={inputClass}
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block t-micro text-[var(--p-muted)] mb-1">
                   Arquivo (PDF, PNG ou JPEG até 10 MB)
                 </label>
                 <input
                   type="file"
                   accept=".pdf,.png,.jpg,.jpeg"
                   onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
-                  className="w-full text-xs text-slate-500"
+                  className="w-full text-xs text-[var(--p-muted)]"
                 />
               </div>
 
-              <label className="inline-flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-300 cursor-pointer pt-1">
+              <label className="inline-flex items-center gap-2 font-medium text-[var(--p-ink)] cursor-pointer pt-1">
                 <input
                   type="checkbox"
                   checked={uploadVisivel}
                   onChange={(e) => setUploadVisivel(e.target.checked)}
-                  className="rounded border-slate-300"
+                  className="rounded accent-[var(--p-accent)]"
                 />
                 Disponibilizar no portal &ldquo;Meus Documentos&rdquo; do colaborador
               </label>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-[#1E2D44]">
-              <button
-                type="button"
-                onClick={() => setIsUploadOpen(false)}
-                className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] text-xs font-semibold cursor-pointer"
-              >
+            <div className="flex justify-end gap-2 pt-3 border-t border-[var(--p-line)]">
+              <Button type="button" variant="outline" size="sm" onClick={() => setIsUploadOpen(false)}>
                 Cancelar
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                size="sm"
                 disabled={!uploadColabId || !uploadTitulo.trim() || !uploadFile || uploadMutation.isPending}
                 onClick={() => uploadMutation.mutate()}
-                className="px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold cursor-pointer disabled:opacity-40"
               >
                 {uploadMutation.isPending ? 'Enviando...' : 'Salvar no GED'}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Modal: Criar Nova Pasta */}
       {isNovaPastaOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-[#0D1524] rounded-3xl border border-slate-200 dark:border-[#1E2D44] p-6 shadow-2xl space-y-4">
-            <div className="flex justify-between items-center border-b border-slate-100 dark:border-[#1E2D44] pb-3">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <FolderPlus className="w-4 h-4 text-sky-500" />
+        <div
+          className="fixed inset-0 z-50 bg-[var(--p-ink)]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md bg-[var(--p-card)] rounded-[var(--r-xl)] border border-[var(--p-line)] p-6 shadow-[var(--shadow-float)] space-y-4 text-[var(--p-ink)]">
+            <div className="flex justify-between items-center border-b border-[var(--p-line)] pb-3">
+              <h2 className="t-h3 text-[var(--p-ink)] flex items-center gap-2">
+                <FolderPlus className="w-4 h-4 text-[var(--p-accent)]" />
                 Criar Nova Pasta de Documentos
               </h2>
-              <button onClick={() => setIsNovaPastaOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+              <button
+                type="button"
+                onClick={() => setIsNovaPastaOpen(false)}
+                aria-label="Fechar"
+                className="text-[var(--p-muted)] hover:text-[var(--p-ink)] cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Nome da Pasta</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Nome da Pasta</label>
                 <input
                   type="text"
                   value={novaPastaNome}
@@ -759,12 +793,12 @@ export const ProntuarioDigitalPage: React.FC = () => {
                     }
                   }}
                   placeholder="Ex.: Treinamentos & Certificados"
-                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                  className={inputClass}
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block t-micro text-[var(--p-muted)] mb-1">
                   Identificador Único (Slug)
                 </label>
                 <input
@@ -772,16 +806,16 @@ export const ProntuarioDigitalPage: React.FC = () => {
                   value={novaPastaSlug}
                   onChange={(e) => setNovaPastaSlug(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
                   placeholder="Ex.: treinamentos_certificados"
-                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white font-mono"
+                  className={`${inputClass} t-mono`}
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Nível de Sigilo (LGPD)</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Nível de Sigilo (LGPD)</label>
                 <select
                   value={novaPastaSigilo}
                   onChange={(e) => setNovaPastaSigilo(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                  className={inputClass}
                 >
                   <option value="GERAL">Geral (Visível a Gestores e RH)</option>
                   <option value="RESTRITO_GESTOR">Restrito ao Gestor Imediato</option>
@@ -791,7 +825,7 @@ export const ProntuarioDigitalPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block t-micro text-[var(--p-muted)] mb-1">
                   Prazo de Retenção Trabalhista (Anos)
                 </label>
                 <input
@@ -800,74 +834,78 @@ export const ProntuarioDigitalPage: React.FC = () => {
                   max={30}
                   value={novaPastaRetencao}
                   onChange={(e) => setNovaPastaRetencao(Number(e.target.value))}
-                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                  className={`${inputClass} t-mono`}
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Descrição</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Descrição</label>
                 <textarea
                   value={novaPastaDesc}
                   onChange={(e) => setNovaPastaDesc(e.target.value)}
                   placeholder="Finalidade desta categoria de documentos..."
                   rows={2}
-                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                  className={inputClass}
                 />
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-[#1E2D44]">
-              <button
-                type="button"
-                onClick={() => setIsNovaPastaOpen(false)}
-                className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] text-xs font-semibold cursor-pointer"
-              >
+            <div className="flex justify-end gap-2 pt-3 border-t border-[var(--p-line)]">
+              <Button type="button" variant="outline" size="sm" onClick={() => setIsNovaPastaOpen(false)}>
                 Cancelar
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                size="sm"
                 disabled={!novaPastaNome.trim() || !novaPastaSlug.trim() || criarPastaMutation.isPending}
                 onClick={() => criarPastaMutation.mutate()}
-                className="px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold cursor-pointer disabled:opacity-40"
               >
                 {criarPastaMutation.isPending ? 'Criando...' : 'Criar Pasta'}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Modal: Mover Documento / Alterar Pasta */}
       {docParaMover && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-[#0D1524] rounded-3xl border border-slate-200 dark:border-[#1E2D44] p-6 shadow-2xl space-y-4">
-            <div className="flex justify-between items-center border-b border-slate-100 dark:border-[#1E2D44] pb-3">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <MoveRight className="w-4 h-4 text-sky-500" />
+        <div
+          className="fixed inset-0 z-50 bg-[var(--p-ink)]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md bg-[var(--p-card)] rounded-[var(--r-xl)] border border-[var(--p-line)] p-6 shadow-[var(--shadow-float)] space-y-4 text-[var(--p-ink)]">
+            <div className="flex justify-between items-center border-b border-[var(--p-line)] pb-3">
+              <h2 className="t-h3 text-[var(--p-ink)] flex items-center gap-2">
+                <MoveRight className="w-4 h-4 text-[var(--p-accent)]" />
                 Mover ou Editar Documento
               </h2>
-              <button onClick={() => setDocParaMover(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+              <button
+                type="button"
+                onClick={() => setDocParaMover(null)}
+                aria-label="Fechar"
+                className="text-[var(--p-muted)] hover:text-[var(--p-ink)] cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Título</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Título</label>
                 <input
                   type="text"
                   value={novoTituloDoc}
                   onChange={(e) => setNovoTituloDoc(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                  className={inputClass}
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Mover para Pasta</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Mover para Pasta</label>
                 <select
                   value={destinoPasta}
                   onChange={(e) => setDestinoPasta(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white font-mono"
+                  className={`${inputClass} t-mono`}
                 >
                   {pastas.map((p) => (
                     <option key={p.id} value={p.slug}>
@@ -878,64 +916,76 @@ export const ProntuarioDigitalPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-[#1E2D44]">
-              <button
-                type="button"
-                onClick={() => setDocParaMover(null)}
-                className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] text-xs font-semibold cursor-pointer"
-              >
+            <div className="flex justify-end gap-2 pt-3 border-t border-[var(--p-line)]">
+              <Button type="button" variant="outline" size="sm" onClick={() => setDocParaMover(null)}>
                 Cancelar
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                size="sm"
                 disabled={moverDocMutation.isPending}
                 onClick={() => moverDocMutation.mutate()}
-                className="px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold cursor-pointer disabled:opacity-40"
               >
                 {moverDocMutation.isPending ? 'Salvando...' : 'Confirmar Mudança'}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Modal: Enviar Documento para Assinatura Eletrônica */}
       {docParaAssinatura && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-white dark:bg-[#0D1524] rounded-3xl border border-slate-200 dark:border-[#1E2D44] p-6 shadow-2xl space-y-4">
-            <div className="flex justify-between items-center border-b border-slate-100 dark:border-[#1E2D44] pb-3">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <PenTool className="w-4 h-4 text-[#0284C7]" />
+        <div
+          className="fixed inset-0 z-50 bg-[var(--p-ink)]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-lg bg-[var(--p-card)] rounded-[var(--r-xl)] border border-[var(--p-line)] p-6 shadow-[var(--shadow-float)] space-y-4 text-[var(--p-ink)]">
+            <div className="flex justify-between items-center border-b border-[var(--p-line)] pb-3">
+              <h2 className="t-h3 text-[var(--p-ink)] flex items-center gap-2">
+                <PenTool className="w-4 h-4 text-[var(--p-accent)]" />
                 Enviar Documento para Assinatura Eletrônica
               </h2>
-              <button onClick={() => setDocParaAssinatura(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+              <button
+                type="button"
+                onClick={() => setDocParaAssinatura(null)}
+                aria-label="Fechar"
+                className="text-[var(--p-muted)] hover:text-[var(--p-ink)] cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-3 text-xs">
-              <div className="p-3 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-500/20 text-slate-700 dark:text-slate-300">
-                <div className="font-semibold text-slate-900 dark:text-white mb-0.5">Documento Vinculado:</div>
-                <div className="font-mono text-[11px] text-[#0284C7] truncate">{docParaAssinatura.arquivo_nome}</div>
-                <div className="text-[10px] text-slate-400 mt-1">Hash SHA-256: {docParaAssinatura.hash_sha256}</div>
+              <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)] space-y-1">
+                <div className="font-semibold text-[var(--p-ink)]">Documento Vinculado:</div>
+                <div className="t-mono text-[11px] text-[var(--p-accent)] truncate">
+                  {docParaAssinatura.arquivo_nome}
+                </div>
+                {docParaAssinatura.hash_sha256 && (
+                  <HashCopy hash={docParaAssinatura.hash_sha256} label="SHA-256" />
+                )}
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Título do Envelope / Termo</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">
+                  Título do Envelope / Termo
+                </label>
                 <input
                   type="text"
                   value={assinaturaTitulo}
                   onChange={(e) => setAssinaturaTitulo(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                  className={inputClass}
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Colaborador Signatário Principal</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">
+                  Colaborador Signatário Principal
+                </label>
                 <select
                   value={signatarioColabId}
                   onChange={(e) => setSignatarioColabId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                  className={inputClass}
                 >
                   {colaboradores.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -946,7 +996,7 @@ export const ProntuarioDigitalPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block t-micro text-[var(--p-muted)] mb-1">
                   Prazo Limite para Assinatura (Dias Corridos)
                 </label>
                 <input
@@ -955,48 +1005,46 @@ export const ProntuarioDigitalPage: React.FC = () => {
                   max={30}
                   value={assinaturaPrazoDias}
                   onChange={(e) => setAssinaturaPrazoDias(Number(e.target.value))}
-                  className="w-full rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] px-3 py-2 text-slate-900 dark:text-white"
+                  className={`${inputClass} t-mono`}
                 />
               </div>
 
               <div className="pt-1">
-                <label className="inline-flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                <label className="inline-flex items-center gap-2 font-medium text-[var(--p-ink)] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={incluirGestor}
                     onChange={(e) => setIncluirGestor(e.target.checked)}
-                    className="rounded border-slate-300"
+                    className="rounded accent-[var(--p-accent)]"
                   />
                   Incluir Gestor Responsável / Emitente no fluxo de assinatura
                 </label>
               </div>
 
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#131E33] text-[11px] text-slate-500 space-y-1">
-                <div className="font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                  <Users className="w-3.5 h-3.5 text-sky-500" />
-                  Mecanismo de Assinatura Eletrônica (MP 2.200-2/2001 & Lei 14.063/2020)
+              <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)] text-[11px] text-[var(--p-muted)] space-y-1">
+                <div className="font-semibold text-[var(--p-ink)] flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-[var(--p-accent)]" />
+                  Mecanismo de Assinatura Eletrônica (MP 2.200-2/2001 &amp; Lei 14.063/2020)
                 </div>
-                <p>O signatário receberá convocação para validação via CPF + OTP temporário de 6 dígitos com carimbo probatório.</p>
+                <p>
+                  O signatário receberá convocação para validação via CPF + OTP temporário de 6 dígitos com carimbo probatório.
+                </p>
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-[#1E2D44]">
-              <button
-                type="button"
-                onClick={() => setDocParaAssinatura(null)}
-                className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] text-xs font-semibold cursor-pointer"
-              >
+            <div className="flex justify-end gap-2 pt-3 border-t border-[var(--p-line)]">
+              <Button type="button" variant="outline" size="sm" onClick={() => setDocParaAssinatura(null)}>
                 Cancelar
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                size="sm"
                 disabled={enviarAssinaturaMutation.isPending || !signatarioColabId}
                 onClick={() => enviarAssinaturaMutation.mutate()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold cursor-pointer disabled:opacity-40"
               >
-                <Send className="w-3.5 h-3.5" />
+                <Send className="w-3.5 h-3.5 mr-1.5" />
                 {enviarAssinaturaMutation.isPending ? 'Disparando...' : 'Disparar Envelope'}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

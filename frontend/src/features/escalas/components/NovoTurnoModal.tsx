@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Clock, Users, Palette, Check, AlertCircle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { escalasApi } from '../api';
 import type { TurnoTrabalho } from '../types';
 
@@ -11,13 +12,13 @@ interface NovoTurnoModalProps {
 }
 
 const PRESET_COLORS = [
-  '#0284C7', // Nordic Cyan / Sky 600
-  '#0EA5E9', // Sky 500
-  '#10B981', // Emerald 500
-  '#F59E0B', // Amber 500
-  '#8B5CF6', // Purple 500
-  '#EC4899', // Pink 500
-  '#64748B', // Slate 500
+  '#17352A',
+  '#2F7D4F',
+  '#3F6E8C',
+  '#8A6D00',
+  '#C2410C',
+  '#BE123C',
+  '#5F6157',
 ];
 
 export const NovoTurnoModal: React.FC<NovoTurnoModalProps> = ({
@@ -31,7 +32,7 @@ export const NovoTurnoModal: React.FC<NovoTurnoModalProps> = ({
   const [horarioFim, setHorarioFim] = useState('17:00');
   const [intervaloMinutos, setIntervaloMinutos] = useState(60);
   const [quorumMinimo, setQuorumMinimo] = useState(4);
-  const [cor, setCor] = useState('#0284C7');
+  const [cor, setCor] = useState('#17352A');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -42,14 +43,14 @@ export const NovoTurnoModal: React.FC<NovoTurnoModalProps> = ({
       setHorarioFim(turnoParaEditar.horario_fim);
       setIntervaloMinutos(turnoParaEditar.intervalo_minutos || 60);
       setQuorumMinimo(turnoParaEditar.quorum_minimo || 4);
-      setCor(turnoParaEditar.cor_identificadora || '#0284C7');
+      setCor(turnoParaEditar.cor_identificadora || '#17352A');
     } else {
       setNome('');
       setHorarioInicio('08:00');
       setHorarioFim('17:00');
       setIntervaloMinutos(60);
       setQuorumMinimo(4);
-      setCor('#0284C7');
+      setCor('#17352A');
     }
     setErrorMsg(null);
   }, [turnoParaEditar, isOpen]);
@@ -91,45 +92,51 @@ export const NovoTurnoModal: React.FC<NovoTurnoModalProps> = ({
     }
   };
 
+  const inputClass =
+    'w-full px-3.5 py-2.5 rounded-[var(--r-md)] border border-[var(--p-line)] bg-[var(--p-surface)] text-sm text-[var(--p-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-accent)]';
+
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-[#0D1524] rounded-3xl border border-slate-200/90 dark:border-[#1E2D44] shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in-50 zoom-in-95 duration-200">
-        {/* Header do Modal */}
-        <div className="flex items-center justify-between p-6 border-b border-slate-100 dark:border-[#1E2D44]">
+    <div
+      className="fixed inset-0 z-50 bg-[var(--p-ink)]/60 backdrop-blur-xs flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="bg-[var(--p-card)] rounded-[var(--r-xl)] border border-[var(--p-line)] shadow-[var(--shadow-float)] w-full max-w-lg overflow-hidden text-[var(--p-ink)]">
+        <div className="flex items-center justify-between p-6 border-b border-[var(--p-line)] bg-[var(--p-surface)]">
           <div className="flex items-center gap-3">
             <span
-              className="w-4 h-4 rounded-full ring-2 ring-white dark:ring-[#0D1524] shadow-2xs"
+              className="w-4 h-4 rounded-full border border-[var(--p-line-strong)]"
               style={{ backgroundColor: cor }}
             />
             <div>
-              <h2 className="text-lg font-display font-bold text-slate-900 dark:text-white">
+              <h2 className="t-h3 text-[var(--p-ink)]">
                 {turnoParaEditar ? 'Editar Turno & Quórum' : 'Novo Turno & Quórum do Time'}
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[var(--p-muted)]">
                 Defina os horários, pausas e a capacidade mínima requerida da equipe.
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            aria-label="Fechar"
+            className="p-2 rounded-[var(--r-sm)] text-[var(--p-muted)] hover:text-[var(--p-ink)] hover:bg-[var(--p-card)] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Formulário */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {errorMsg && (
-            <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
+            <div className="p-3.5 rounded-[var(--r-md)] bg-[var(--danger)]/10 border border-[var(--danger)]/35 text-[var(--danger)] text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
           )}
 
-          {/* Nome do Turno */}
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+            <label className="text-xs font-semibold text-[var(--p-ink)]">
               Nome do Turno de Trabalho
             </label>
             <input
@@ -138,15 +145,14 @@ export const NovoTurnoModal: React.FC<NovoTurnoModalProps> = ({
               value={nome}
               onChange={(e) => setNome(e.target.value)}
               placeholder="Ex: Comercial 8h (CLT), Suporte ISP N1, Plantão 12x36"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#131E33] text-sm text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-sky-500"
+              className={inputClass}
             />
           </div>
 
-          {/* Horários Início e Fim */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-sky-500" />
+              <label className="text-xs font-semibold text-[var(--p-ink)] flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-[var(--p-accent)]" />
                 Horário de Início
               </label>
               <input
@@ -156,13 +162,13 @@ export const NovoTurnoModal: React.FC<NovoTurnoModalProps> = ({
                 onChange={(e) => setHorarioInicio(e.target.value)}
                 placeholder="08:00"
                 pattern="^\d{2}:\d{2}$"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#131E33] text-sm font-mono text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-sky-500"
+                className={`${inputClass} t-mono`}
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-sky-500" />
+              <label className="text-xs font-semibold text-[var(--p-ink)] flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-[var(--p-accent)]" />
                 Horário de Término
               </label>
               <input
@@ -172,16 +178,15 @@ export const NovoTurnoModal: React.FC<NovoTurnoModalProps> = ({
                 onChange={(e) => setHorarioFim(e.target.value)}
                 placeholder="17:00"
                 pattern="^\d{2}:\d{2}$"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#131E33] text-sm font-mono text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-sky-500"
+                className={`${inputClass} t-mono`}
               />
             </div>
           </div>
 
-          {/* Quórum Mínimo da Equipe & Intervalo */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                <Users className="w-3.5 h-3.5 text-sky-500" />
+              <label className="text-xs font-semibold text-[var(--p-ink)] flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5 text-[var(--p-accent)]" />
                 Quórum Mínimo do Time
               </label>
               <input
@@ -191,33 +196,32 @@ export const NovoTurnoModal: React.FC<NovoTurnoModalProps> = ({
                 required
                 value={quorumMinimo}
                 onChange={(e) => setQuorumMinimo(parseInt(e.target.value) || 1)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#131E33] text-sm font-mono text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-sky-500"
+                className={`${inputClass} t-mono`}
               />
-              <span className="text-[10px] text-slate-400">Operadores requeridos</span>
+              <span className="t-micro text-[var(--p-muted)]">Operadores requeridos</span>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+              <label className="text-xs font-semibold text-[var(--p-ink)]">
                 Pausa Intrajornada (CLT)
               </label>
               <select
                 value={intervaloMinutos}
                 onChange={(e) => setIntervaloMinutos(parseInt(e.target.value))}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#131E33] text-sm text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-sky-500 cursor-pointer"
+                className={`${inputClass} cursor-pointer`}
               >
                 <option value={15}>15 minutos (Jornada até 6h)</option>
                 <option value={60}>60 minutos (Jornada padrão 8h)</option>
                 <option value={90}>90 minutos (Almoço estendido)</option>
                 <option value={120}>120 minutos (2 horas)</option>
               </select>
-              <span className="text-[10px] text-slate-400">Conforme Art. 71 CLT</span>
+              <span className="t-micro text-[var(--p-muted)]">Conforme Art. 71 CLT</span>
             </div>
           </div>
 
-          {/* Cor Identificadora */}
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-              <Palette className="w-3.5 h-3.5 text-sky-500" />
+            <label className="text-xs font-semibold text-[var(--p-ink)] flex items-center gap-1.5">
+              <Palette className="w-3.5 h-3.5 text-[var(--p-accent)]" />
               Cor de Destaque no Heatmap
             </label>
             <div className="flex items-center gap-2 pt-1">
@@ -226,34 +230,26 @@ export const NovoTurnoModal: React.FC<NovoTurnoModalProps> = ({
                   key={c}
                   type="button"
                   onClick={() => setCor(c)}
-                  className={`w-7 h-7 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
-                    cor === c ? 'ring-2 ring-sky-500 ring-offset-2 dark:ring-offset-[#0D1524] scale-110' : 'opacity-80 hover:opacity-100'
+                  className={`w-7 h-7 rounded-[var(--r-md)] flex items-center justify-center transition-transform cursor-pointer ${
+                    cor === c
+                      ? 'ring-2 ring-[var(--p-accent)] ring-offset-2 ring-offset-[var(--p-card)] scale-110'
+                      : 'opacity-80 hover:opacity-100'
                   }`}
                   style={{ backgroundColor: c }}
                 >
-                  {cor === c && <Check className="w-3.5 h-3.5 text-white" />}
+                  {cor === c && <Check className="w-3.5 h-3.5 text-[var(--p-bg)]" />}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Rodapé com Ações */}
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-[#1E2D44]">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={loading}
-              className="px-4 py-2.5 text-xs font-bold rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-            >
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[var(--p-line)]">
+            <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={loading}>
               Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="btn-pressable px-5 py-2.5 text-xs font-bold rounded-xl bg-sky-600 hover:bg-sky-500 text-white shadow-xs shadow-sky-600/20 flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50"
-            >
+            </Button>
+            <Button type="submit" size="sm" disabled={loading}>
               {loading ? 'Salvando...' : 'Salvar Turno & Quórum'}
-            </button>
+            </Button>
           </div>
         </form>
       </div>

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Calendar, Clock, X, AlertCircle, RefreshCw, Send } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { escalasApi } from '../api';
 import type { TurnoTrabalho } from '../types';
 
@@ -31,7 +32,6 @@ export const NovaSolicitacaoModal: React.FC<NovaSolicitacaoModalProps> = ({
 
   if (!isOpen) return null;
 
-  // Cálculo da antecedência
   const calcularAntecedenciaHoras = (): number => {
     if (!dataOriginal) return 48;
     const dataAlvo = new Date(dataOriginal + 'T08:00:00');
@@ -71,37 +71,43 @@ export const NovaSolicitacaoModal: React.FC<NovaSolicitacaoModalProps> = ({
     }
   };
 
+  const inputClass =
+    'w-full px-3.5 py-2.5 text-xs rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)] text-[var(--p-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-accent)]';
+
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="card-taste w-full max-w-lg bg-white dark:bg-[#0D1524] rounded-3xl shadow-2xl border border-sky-500/40 dark:border-sky-500/40 overflow-hidden animate-in fade-in zoom-in-95">
-        
-        {/* Header */}
-        <div className="p-6 bg-sky-500/10 border-b border-sky-500/20 flex items-center justify-between">
+    <div
+      className="fixed inset-0 z-50 bg-[var(--p-ink)]/60 backdrop-blur-xs flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="w-full max-w-lg bg-[var(--p-card)] rounded-[var(--r-xl)] shadow-[var(--shadow-float)] border border-[var(--p-line)] overflow-hidden text-[var(--p-ink)]">
+        <div className="p-6 bg-[var(--p-surface)] border-b border-[var(--p-line)] flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <span className="p-2.5 rounded-2xl bg-sky-600 text-white shadow-xs">
+            <span className="p-2.5 rounded-[var(--r-md)] bg-[var(--p-card)] border border-[var(--p-line)] text-[var(--p-accent)]">
               <Calendar className="w-5 h-5" />
             </span>
             <div>
-              <h3 className="text-base font-display font-extrabold text-slate-900 dark:text-white">
+              <h3 className="t-h3 text-[var(--p-ink)]">
                 Nova Solicitação de Permuta ou Folga
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-sans mt-0.5">
+              <p className="text-xs text-[var(--p-muted)] mt-0.5">
                 Submete o pedido para validação e ranking de substituição pelo supervisor.
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="btn-pressable p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-sky-500/10"
+            aria-label="Fechar"
+            className="p-2 rounded-[var(--r-sm)] text-[var(--p-muted)] hover:text-[var(--p-ink)] hover:bg-[var(--p-card)] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Formulário */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {errorMessage && (
-            <div className="p-3.5 rounded-2xl bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs border border-rose-500/30 flex items-center gap-2 font-medium">
+            <div className="p-3.5 rounded-[var(--r-md)] bg-[var(--danger)]/10 text-[var(--danger)] text-xs border border-[var(--danger)]/35 flex items-center gap-2 font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMessage}</span>
             </div>
@@ -109,7 +115,7 @@ export const NovaSolicitacaoModal: React.FC<NovaSolicitacaoModalProps> = ({
 
           <div className="grid grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-xs font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+              <label className="block t-label text-[var(--p-muted)] mb-1">
                 Data do Plantão:
               </label>
               <input
@@ -117,18 +123,18 @@ export const NovaSolicitacaoModal: React.FC<NovaSolicitacaoModalProps> = ({
                 required
                 value={dataOriginal}
                 onChange={(e) => setDataOriginal(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-xs font-mono rounded-xl bg-white dark:bg-[#0A101D] border border-slate-300 dark:border-[#1E2D44] text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-sky-500/30"
+                className={`${inputClass} t-mono`}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+              <label className="block t-label text-[var(--p-muted)] mb-1">
                 Turno Escalado:
               </label>
               <select
                 value={turnoId}
                 onChange={(e) => setTurnoId(Number(e.target.value))}
-                className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-white dark:bg-[#0A101D] border border-slate-300 dark:border-[#1E2D44] text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-sky-500/30"
+                className={inputClass}
               >
                 {turnos.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -140,7 +146,7 @@ export const NovaSolicitacaoModal: React.FC<NovaSolicitacaoModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+            <label className="block t-label text-[var(--p-muted)] mb-1">
               Tipo de Solicitação:
             </label>
             <div className="grid grid-cols-3 gap-2.5">
@@ -149,10 +155,10 @@ export const NovaSolicitacaoModal: React.FC<NovaSolicitacaoModalProps> = ({
                   key={tipo}
                   type="button"
                   onClick={() => setTipoSolicitacao(tipo)}
-                  className={`btn-pressable py-2.5 px-3 text-xs font-mono font-bold rounded-xl border transition-all ${
+                  className={`py-2.5 px-3 text-xs t-mono font-medium rounded-[var(--r-md)] border transition-colors cursor-pointer ${
                     tipoSolicitacao === tipo
-                      ? 'bg-sky-600 text-white border-sky-600 shadow-xs shadow-sky-600/20'
-                      : 'bg-slate-50 dark:bg-[#131E33] border-slate-200 dark:border-[#1E2D44] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      ? 'bg-[var(--p-action)] text-[var(--p-action-ink)] border-[var(--p-action)]'
+                      : 'bg-[var(--p-surface)] border-[var(--p-line)] text-[var(--p-ink)] hover:bg-[var(--p-bg)]'
                   }`}
                 >
                   {tipo}
@@ -161,25 +167,24 @@ export const NovaSolicitacaoModal: React.FC<NovaSolicitacaoModalProps> = ({
             </div>
           </div>
 
-          {/* Aviso de Antecedência */}
           <div
-            className={`p-3.5 rounded-2xl border text-xs flex items-center justify-between font-mono ${
+            className={`p-3.5 rounded-[var(--r-lg)] border text-xs flex items-center justify-between t-mono ${
               avisoAntecedencia
-                ? 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-400'
-                : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400'
+                ? 'bg-[var(--warn)]/10 border-[var(--warn)]/35 text-[var(--warn)]'
+                : 'bg-[var(--ok)]/10 border-[var(--ok)]/35 text-[var(--ok)]'
             }`}
           >
             <span className="flex items-center gap-2 font-medium">
               <Clock className="w-3.5 h-3.5 shrink-0" />
-              Antecedência: <strong className="tabular-nums">{antecedenciaHoras}h</strong>
+              Antecedência: <strong>{antecedenciaHoras}h</strong>
             </span>
-            <span className="text-[11px] font-bold">
+            <span className="text-[11px] font-semibold">
               {avisoAntecedencia ? 'Abaixo de 48h (Atenção)' : 'Dentro do prazo CLT'}
             </span>
           </div>
 
           <div>
-            <label className="block text-xs font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+            <label className="block t-label text-[var(--p-muted)] mb-1">
               Justificativa / Motivo:
             </label>
             <textarea
@@ -187,31 +192,22 @@ export const NovaSolicitacaoModal: React.FC<NovaSolicitacaoModalProps> = ({
               value={motivo}
               onChange={(e) => setMotivo(e.target.value)}
               placeholder="Ex: Consulta médica agendada / Compromisso pessoal inadiável..."
-              className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-white dark:bg-[#0A101D] border border-slate-300 dark:border-[#1E2D44] text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-sky-500/30 font-sans"
+              className={inputClass}
             />
           </div>
 
-          <div className="pt-3 border-t border-slate-100 dark:border-[#1E2D44] flex items-center justify-end gap-2.5">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={loading}
-              className="btn-pressable px-4 py-2.5 text-xs font-semibold rounded-xl border border-slate-300 dark:border-[#1E2D44] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-            >
+          <div className="pt-3 border-t border-[var(--p-line)] flex items-center justify-end gap-2.5">
+            <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={loading}>
               Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="btn-pressable px-5 py-2.5 text-xs font-bold rounded-xl bg-sky-600 hover:bg-sky-500 text-white shadow-xs shadow-sky-600/20 flex items-center gap-2"
-            >
+            </Button>
+            <Button type="submit" size="sm" disabled={loading}>
               {loading ? (
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                <RefreshCw className="w-3.5 h-3.5 mr-1.5 animate-spin" />
               ) : (
-                <Send className="w-3.5 h-3.5" />
+                <Send className="w-3.5 h-3.5 mr-1.5" />
               )}
               Submeter Solicitação
-            </button>
+            </Button>
           </div>
         </form>
       </div>

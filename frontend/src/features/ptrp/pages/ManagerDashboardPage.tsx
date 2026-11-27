@@ -1,16 +1,14 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle, XCircle } from 'lucide-react';
+import { CheckCircle, XCircle, Users, AlertTriangle, Clock } from 'lucide-react';
 import { apiClient } from '@/core/api/client';
 import { useAuthStore } from '@/core/auth/auth-store';
-
-import { EmployeeBadgeCard } from '@/features/dashboard/components/EmployeeBadgeCard';
-import { TimeBankCard } from '@/features/dashboard/components/TimeBankCard';
-import { RecentPunchesCard } from '@/features/dashboard/components/RecentPunchesCard';
-import { WeeklyActivityCard } from '@/features/dashboard/components/WeeklyActivityCard';
-import { JourneyDistributionCard } from '@/features/dashboard/components/JourneyDistributionCard';
-import { QuickTeamActionsCard } from '@/features/dashboard/components/QuickTeamActionsCard';
-import { BalanceHistoryCard } from '@/features/dashboard/components/BalanceHistoryCard';
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { PageMasthead } from '@/components/cockpit/PageMasthead';
+import { StatusChip } from '@/components/cockpit/StatusChip';
+import { EmptyState } from '@/components/cockpit/EmptyState';
+import { Skeleton } from '@/components/cockpit/Skeleton';
 
 interface EscalaMembro {
   id: number;
@@ -60,19 +58,16 @@ export const ManagerDashboardPage: React.FC = () => {
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
   const [processingAjusteId, setProcessingAjusteId] = useState<number | null>(null);
 
-  // Consulta do resumo executivo da liderança (PTRP)
   const { data: summary, isLoading: loadingSummary } = useQuery<GestorSummaryResponse>({
     queryKey: ['gestor-dashboard-summary'],
     queryFn: () => apiClient('/api/gestor/dashboard-summary'),
   });
 
-  // Consulta das solicitações de ajuste da equipe
   const { data: ajustes, isLoading: loadingAjustes } = useQuery<AjusteItem[]>({
     queryKey: ['gestor-ajustes-lista'],
     queryFn: () => apiClient('/api/ajustes'),
   });
 
-  // Mutação para aprovação de ajuste
   const aprovarMutation = useMutation({
     mutationFn: (ajusteId: number) =>
       apiClient(`/api/ajustes/${ajusteId}/aprovar`, {
@@ -92,7 +87,6 @@ export const ManagerDashboardPage: React.FC = () => {
     },
   });
 
-  // Mutação para rejeição de ajuste
   const rejeitarMutation = useMutation({
     mutationFn: (ajusteId: number) =>
       apiClient(`/api/ajustes/${ajusteId}/rejeitar`, {
@@ -117,253 +111,315 @@ export const ManagerDashboardPage: React.FC = () => {
 
   const totalEquipe = summary?.escala_equipe?.length ?? 0;
   const pendenciasCount = summary?.pendencias?.length ?? 0;
-  const ajustesPendentes = ajustes?.filter((a) => a.status === 'PENDENTE').length ?? 0;
+  const ajustesPendentesList = ajustes?.filter((a) => a.status === 'PENDENTE') ?? [];
+  const ajustesPendentes = ajustesPendentesList.length;
+  const bancoPositivoCount = summary?.banco_horas?.positivo?.length ?? 0;
+  const bancoNegativoCount = summary?.banco_horas?.negativo?.length ?? 0;
 
-  const teamMembers = summary?.escala_equipe?.map((m) => {
-    const parts = m.nome.trim().split(/\s+/);
-    const iniciais = (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
-    return {
-      id: m.id,
-      nome: m.nome,
-      cargo: m.cargo,
-      status: m.status,
-      iniciais,
-    };
-  });
+  const mastheadVisual = (
+    <div className="p-4 space-y-4">
+      <div className="flex items-center justify-between pb-3 border-b border-[var(--p-line)]">
+        <div>
+          <p className="t-label text-[var(--p-muted)]">Liderança responsável</p>
+          <p className="t-h3 text-[var(--p-ink)] mt-0.5">
+            {summary?.gestor?.nome || user?.colaborador_nome || 'Gestão de Operações'}
+          </p>
+        </div>
+        <StatusChip
+          variant={ajustesPendentes > 0 ? 'warn' : 'ok'}
+          label={ajustesPendentes > 0 ? `${ajustesPendentes} aguardando` : 'Em dia'}
+        />
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Equipe Liderada</span>
+          <span className="t-stat-sm font-mono text-[var(--p-ink)]">{totalEquipe}</span>
+        </div>
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Ocorrências</span>
+          <span
+            className={`t-stat-sm font-mono ${
+              pendenciasCount > 0 ? 'text-[var(--warn)]' : 'text-[var(--ok)]'
+            }`}
+          >
+            {pendenciasCount}
+          </span>
+        </div>
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Banco Positivo</span>
+          <span className="t-stat-sm font-mono text-[var(--ok)]">{bancoPositivoCount}</span>
+        </div>
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Banco Negativo</span>
+          <span
+            className={`t-stat-sm font-mono ${
+              bancoNegativoCount > 0 ? 'text-[var(--danger)]' : 'text-[var(--p-muted)]'
+            }`}
+          >
+            {bancoNegativoCount}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div id="view-ptrp" className="space-y-8">
-      {/* Mensagem de Feedback de Ação */}
+      <PageMasthead
+        eyebrow="PTRP · Tratamento de Ponto"
+        title="Painel de Tratamento & Despacho da Equipe"
+        lead="Acompanhamento em tempo real da escala da equipe, ocorrências de jornada e despacho de solicitações de ajuste."
+        factLabel="ajustes aguardando despacho"
+        factValue={ajustesPendentes}
+        action={
+          <div className="flex flex-wrap items-center gap-2.5 text-xs text-[var(--p-muted)] t-mono">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--r-btn)] border border-[var(--p-line)] bg-[var(--p-card)]">
+              <Users className="w-3.5 h-3.5 text-[var(--p-accent)]" />
+              {totalEquipe} liderados
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--r-btn)] border border-[var(--p-line)] bg-[var(--p-card)]">
+              <AlertTriangle className="w-3.5 h-3.5 text-[var(--warn)]" />
+              {pendenciasCount} ocorrências
+            </span>
+          </div>
+        }
+        visual={mastheadVisual}
+      />
+
       {actionFeedback && (
-        <div className="p-4 rounded-xl text-xs font-medium bg-slate-900 text-white dark:bg-slate-800 dark:text-slate-100 border border-slate-700 flex items-center justify-between shadow-xs animate-in fade-in">
+        <div className="p-4 rounded-[var(--r-lg)] text-xs font-medium bg-[var(--p-inv-bg)] text-[var(--p-inv-ink)] border border-[var(--p-line)] flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+            <CheckCircle className="w-4 h-4 text-[var(--ok)] shrink-0" />
             <span>{actionFeedback}</span>
           </div>
           <button
+            type="button"
             onClick={() => setActionFeedback(null)}
-            className="text-xs hover:underline cursor-pointer font-mono text-slate-300"
+            className="t-micro hover:underline cursor-pointer opacity-80"
           >
             Dispensar
           </button>
         </div>
       )}
 
-      {/* LINHA 1: Indicadores e Identidade de Jornada */}
-      <section aria-labelledby="section-telemetria">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h2 id="section-telemetria" className="font-display font-bold text-lg text-slate-900 dark:text-white tracking-tight">
-              Identidade & Indicadores de Jornada
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Visão analítica de turnos e indicadores da equipe
-            </p>
-          </div>
-        </div>
+      {/* Ocorrências abertas da equipe */}
+      {summary?.pendencias && summary.pendencias.length > 0 && (
+        <section aria-labelledby="section-ocorrencias">
+          <Card className="rounded-[var(--r-xl)] bg-[var(--p-card)] p-6 border-[var(--p-line)]">
+            <div className="flex items-center justify-between pb-4 border-b border-[var(--p-line)]">
+              <div>
+                <h2 id="section-ocorrencias" className="t-h3 text-[var(--p-ink)]">
+                  Ocorrências de Jornada em Aberto
+                </h2>
+                <p className="text-xs text-[var(--p-muted)] mt-0.5">
+                  Sinalizações passivas da coleta para tratamento no PTRP
+                </p>
+              </div>
+              <StatusChip variant="warn" label={`${pendenciasCount} abertas`} />
+            </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          <EmployeeBadgeCard
-            nome={user?.colaborador_nome || 'Mariana Costa'}
-            cargo="Liderança de Operações"
-            matricula={user?.colaborador_id || '0042'}
-            regime="CLT • Liderança"
-          />
-          <TimeBankCard
-            saldoFormatado={pendenciasCount === 0 ? '+14:20h' : '+08:30h'}
-            isPositivo={true}
-            horasTrabalhadasMes="174h 30m"
-            horasPrevistasMes="160h 00m"
-          />
-          <RecentPunchesCard />
-        </div>
-      </section>
+            <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {summary.pendencias.slice(0, 6).map((p, idx) => (
+                <div
+                  key={`${p.colaborador_id}-${p.data}-${idx}`}
+                  className="p-3.5 rounded-[var(--r-lg)] bg-[var(--p-surface)] border border-[var(--p-line)] flex items-start justify-between gap-2 text-xs"
+                >
+                  <div>
+                    <div className="font-semibold text-[var(--p-ink)]">{p.colaborador_nome}</div>
+                    <div className="t-micro text-[var(--p-muted)] mt-0.5 flex items-center gap-1">
+                      <Clock className="w-3 h-3" /> {p.data}
+                    </div>
+                  </div>
+                  <StatusChip variant="warn" label={p.tipo_inconsistencia} />
+                </div>
+              ))}
+            </div>
+          </Card>
+        </section>
+      )}
 
-      {/* LINHA 2: Análise Semanal & Distribuição da Jornada */}
-      <section aria-labelledby="section-graficos" className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2">
-          <WeeklyActivityCard />
-        </div>
-        <div>
-          <JourneyDistributionCard />
-        </div>
-      </section>
-
-      {/* LINHA 3: Despacho Ágil & Evolução Histórica */}
-      <section aria-labelledby="section-despacho" className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <QuickTeamActionsCard
-          equipe={teamMembers}
-          onAprovarRapido={(id) => {
-            const ajusteAlvo = ajustes?.find((a) => a.colaborador_id === id && a.status === 'PENDENTE');
-            if (ajusteAlvo) {
-              setProcessingAjusteId(ajusteAlvo.id);
-              aprovarMutation.mutate(ajusteAlvo.id);
-            } else {
-              setActionFeedback('Nenhum ajuste pendente encontrado para este colaborador.');
-            }
-          }}
-        />
-        <BalanceHistoryCard />
-      </section>
-
-      {/* LINHA 4: Escala & Status da Equipe Liderada */}
+      {/* Escala & Status da Equipe Liderada */}
       <section aria-labelledby="section-escala">
-        <div className="card-taste rounded-2xl bg-white dark:bg-[#111622] p-6 border border-slate-200/90 dark:border-slate-800 shadow-xs">
-          <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800/80">
+        <Card className="rounded-[var(--r-xl)] bg-[var(--p-card)] p-6 border-[var(--p-line)]">
+          <div className="flex items-center justify-between pb-4 border-b border-[var(--p-line)]">
             <div>
-              <h2 id="section-escala" className="font-display font-bold text-base text-slate-900 dark:text-white tracking-tight">
-                Escala & Status da Equipe Liderada
+              <h2 id="section-escala" className="t-h3 text-[var(--p-ink)]">
+                Escala &amp; Status da Equipe Liderada
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[var(--p-muted)] mt-0.5">
                 Acompanhamento de conformidade de turnos em tempo real
               </p>
             </div>
-            <span className="text-xs font-mono font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-700">
+            <span className="t-micro text-[var(--p-ink)] bg-[var(--p-surface)] px-3 py-1 rounded-[var(--r-btn)] border border-[var(--p-line)]">
               {totalEquipe} Liderados
             </span>
           </div>
 
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 dark:border-slate-800 text-slate-400 text-[11px] uppercase font-mono tracking-wider">
-                <tr>
-                  <th className="py-3 px-4 font-medium">Colaborador</th>
-                  <th className="py-3 px-4 font-medium">Cargo</th>
-                  <th className="py-3 px-4 font-medium">Escala</th>
-                  <th className="py-3 px-4 font-medium">Horário Previsto</th>
-                  <th className="py-3 px-4 font-medium">Status Hoje</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-xs">
-                {summary?.escala_equipe && summary.escala_equipe.length > 0 ? (
-                  summary.escala_equipe.map((m) => (
-                    <tr key={m.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
-                      <td className="py-3.5 px-4 font-semibold text-slate-900 dark:text-slate-100">{m.nome}</td>
-                      <td className="py-3.5 px-4 text-slate-600 dark:text-slate-400">{m.cargo}</td>
-                      <td className="py-3.5 px-4 font-mono text-slate-700 dark:text-slate-300">{m.escala}</td>
-                      <td className="py-3.5 px-4 font-mono text-slate-700 dark:text-slate-300">{m.horario_previsto}</td>
+            {loadingSummary ? (
+              <div className="space-y-2 py-4">
+                <Skeleton className="h-10" />
+                <Skeleton className="h-10" />
+              </div>
+            ) : summary?.escala_equipe && summary.escala_equipe.length > 0 ? (
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-[var(--p-line)] text-[var(--p-muted)] t-label">
+                  <tr>
+                    <th className="py-3 px-4 font-medium">Colaborador</th>
+                    <th className="py-3 px-4 font-medium">Cargo</th>
+                    <th className="py-3 px-4 font-medium">Escala</th>
+                    <th className="py-3 px-4 font-medium">Horário Previsto</th>
+                    <th className="py-3 px-4 font-medium">Status Hoje</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--p-line)] text-xs">
+                  {summary.escala_equipe.map((m) => (
+                    <tr key={m.id} className="hover:bg-[var(--p-surface)] transition-colors">
+                      <td className="py-3.5 px-4 font-semibold text-[var(--p-ink)]">{m.nome}</td>
+                      <td className="py-3.5 px-4 text-[var(--p-muted)]">{m.cargo}</td>
+                      <td className="py-3.5 px-4 t-mono text-[var(--p-ink)]">{m.escala}</td>
+                      <td className="py-3.5 px-4 t-mono text-[var(--p-ink)]">{m.horario_previsto}</td>
                       <td className="py-3.5 px-4">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                          <span className={`w-1.5 h-1.5 rounded-full ${m.status === 'Ok' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-                          {m.status}
-                        </span>
+                        <StatusChip
+                          variant={m.status === 'Ok' ? 'ok' : 'warn'}
+                          label={m.status}
+                        />
                       </td>
                     </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={5} className="py-8 text-center text-slate-400 italic">
-                      {loadingSummary ? 'Carregando equipe...' : 'Nenhum colaborador vinculado a esta gestão.'}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <EmptyState
+                title="Sem colaboradores vinculados"
+                description="Nenhum colaborador vinculado a esta gestão no momento."
+              />
+            )}
           </div>
-        </div>
+        </Card>
       </section>
 
-      {/* LINHA 5: Solicitações de Ajuste de Marcação (PTRP) */}
+      {/* Solicitações de Ajuste de Marcação (PTRP) */}
       <section aria-labelledby="section-ajustes">
-        <div className="card-taste rounded-2xl bg-white dark:bg-[#111622] p-6 border border-slate-200/90 dark:border-slate-800 shadow-xs">
-          <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800/80">
+        <Card className="rounded-[var(--r-xl)] bg-[var(--p-card)] p-6 border-[var(--p-line)]">
+          <div className="flex items-center justify-between pb-4 border-b border-[var(--p-line)]">
             <div>
-              <h2 id="section-ajustes" className="font-display font-bold text-base text-slate-900 dark:text-white tracking-tight">
+              <h2 id="section-ajustes" className="t-h3 text-[var(--p-ink)]">
                 Solicitações de Ajuste de Marcação
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[var(--p-muted)] mt-0.5">
                 Despacho de justificativas e solicitações da equipe
               </p>
             </div>
-            <span className="text-xs font-mono font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-700">
+            <span className="t-micro text-[var(--p-ink)] bg-[var(--p-surface)] px-3 py-1 rounded-[var(--r-btn)] border border-[var(--p-line)]">
               {ajustesPendentes} Aguardando
             </span>
           </div>
 
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 dark:border-slate-800 text-slate-400 text-[11px] uppercase font-mono tracking-wider">
-                <tr>
-                  <th className="py-3 px-4 font-medium">Colaborador</th>
-                  <th className="py-3 px-4 font-medium">Tipo</th>
-                  <th className="py-3 px-4 font-medium">Data Ocorrência</th>
-                  <th className="py-3 px-4 font-medium">Motivo / Justificativa</th>
-                  <th className="py-3 px-4 font-medium">Status</th>
-                  <th className="py-3 px-4 text-right font-medium">Despacho</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-xs">
-                {ajustes && ajustes.length > 0 ? (
-                  ajustes.map((a) => (
-                    <tr key={a.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
-                      <td className="py-3.5 px-4 font-semibold text-slate-900 dark:text-slate-100">
+            {loadingAjustes ? (
+              <div className="space-y-2 py-4">
+                <Skeleton className="h-10" />
+                <Skeleton className="h-10" />
+              </div>
+            ) : ajustes && ajustes.length > 0 ? (
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-[var(--p-line)] text-[var(--p-muted)] t-label">
+                  <tr>
+                    <th className="py-3 px-4 font-medium">Colaborador</th>
+                    <th className="py-3 px-4 font-medium">Tipo</th>
+                    <th className="py-3 px-4 font-medium">Data Ocorrência</th>
+                    <th className="py-3 px-4 font-medium">Motivo / Justificativa</th>
+                    <th className="py-3 px-4 font-medium">Status</th>
+                    <th className="py-3 px-4 text-right font-medium">Despacho</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--p-line)] text-xs">
+                  {ajustes.map((a) => (
+                    <tr key={a.id} className="hover:bg-[var(--p-surface)] transition-colors">
+                      <td className="py-3.5 px-4 font-semibold text-[var(--p-ink)]">
                         {a.colaborador_nome || `Colaborador #${a.colaborador_id}`}
                       </td>
-                      <td className="py-3.5 px-4 font-mono text-slate-700 dark:text-slate-300">{a.tipo_ajuste}</td>
-                      <td className="py-3.5 px-4 font-mono text-slate-600 dark:text-slate-400">{a.data_ajuste}</td>
+                      <td className="py-3.5 px-4 t-mono text-[var(--p-ink)]">{a.tipo_ajuste}</td>
+                      <td className="py-3.5 px-4 t-mono text-[var(--p-muted)]">{a.data_ajuste}</td>
                       <td
-                        className="py-3.5 px-4 text-slate-600 dark:text-slate-400 max-w-xs truncate"
+                        className="py-3.5 px-4 text-[var(--p-muted)] max-w-xs truncate"
                         title={a.justificativa || a.motivo_legal || a.motivo || ''}
                       >
                         {a.justificativa || a.motivo_legal || a.motivo || '—'}
                       </td>
                       <td className="py-3.5 px-4">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              a.status === 'APROVADO'
-                                ? 'bg-emerald-500'
-                                : a.status === 'REJEITADO'
-                                ? 'bg-rose-500'
-                                : 'bg-amber-500'
-                            }`}
-                          />
-                          {a.status === 'PENDENTE' ? 'Pendente' : a.status === 'APROVADO' ? 'Aprovado' : 'Recusado'}
-                        </span>
+                        <StatusChip
+                          variant={
+                            a.status === 'APROVADO'
+                              ? 'ok'
+                              : a.status === 'REJEITADO'
+                              ? 'danger'
+                              : 'warn'
+                          }
+                          label={
+                            a.status === 'PENDENTE'
+                              ? 'Pendente'
+                              : a.status === 'APROVADO'
+                              ? 'Aprovado'
+                              : 'Recusado'
+                          }
+                        />
                       </td>
-                      <td className="py-3.5 px-4 text-right space-x-2">
+                      <td className="py-3.5 px-4 text-right">
                         {a.status === 'PENDENTE' ? (
-                          <>
-                            <button
+                          <div className="inline-flex items-center gap-2">
+                            <Button
                               type="button"
+                              size="sm"
                               onClick={() => {
                                 setProcessingAjusteId(a.id);
                                 aprovarMutation.mutate(a.id);
                               }}
-                              disabled={processingAjusteId === a.id || (aprovarMutation.isPending && processingAjusteId === a.id)}
-                              className="btn-pressable inline-flex items-center px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white cursor-pointer disabled:opacity-50 transition-colors"
+                              disabled={
+                                processingAjusteId === a.id && aprovarMutation.isPending
+                              }
                             >
-                              <CheckCircle className="w-3.5 h-3.5 mr-1 inline" /> {processingAjusteId === a.id && aprovarMutation.isPending ? 'Aprovando...' : 'Aprovar'}
-                            </button>
-                            <button
+                              <CheckCircle className="w-3.5 h-3.5 mr-1" />
+                              {processingAjusteId === a.id && aprovarMutation.isPending
+                                ? 'Aprovando...'
+                                : 'Aprovar'}
+                            </Button>
+                            <Button
                               type="button"
+                              variant="outline"
+                              size="sm"
                               onClick={() => {
                                 setProcessingAjusteId(a.id);
                                 rejeitarMutation.mutate(a.id);
                               }}
-                              disabled={processingAjusteId === a.id || (rejeitarMutation.isPending && processingAjusteId === a.id)}
-                              className="btn-pressable inline-flex items-center px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700 cursor-pointer disabled:opacity-50 transition-colors"
+                              disabled={
+                                processingAjusteId === a.id && rejeitarMutation.isPending
+                              }
                             >
-                              <XCircle className="w-3.5 h-3.5 mr-1 inline" /> {processingAjusteId === a.id && rejeitarMutation.isPending ? 'Recusando...' : 'Recusar'}
-                            </button>
-                          </>
+                              <XCircle className="w-3.5 h-3.5 mr-1" />
+                              {processingAjusteId === a.id && rejeitarMutation.isPending
+                                ? 'Recusando...'
+                                : 'Recusar'}
+                            </Button>
+                          </div>
                         ) : (
-                          <span className="text-slate-400 text-xs font-mono">Processado</span>
+                          <span className="t-micro text-[var(--p-muted)]">Processado</span>
                         )}
                       </td>
                     </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-400 italic">
-                      {loadingAjustes ? 'Carregando solicitações...' : 'Nenhum ajuste de ponto pendente no momento.'}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <EmptyState
+                title="Sem ajustes pendentes"
+                description="Nenhum ajuste de ponto pendente no momento."
+              />
+            )}
           </div>
-        </div>
+        </Card>
       </section>
     </div>
   );

@@ -2,17 +2,20 @@ import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   BellRing,
   Calendar,
-  CheckCircle2,
   FileSignature,
   RefreshCw,
-  ShieldCheck,
-  AlertTriangle,
-  Clock,
 } from 'lucide-react';
 import { apiClient } from '@/core/api/client';
+import { PageMasthead } from '@/components/cockpit/PageMasthead';
+import { StatusChip } from '@/components/cockpit/StatusChip';
+import { SealMark } from '@/components/cockpit/SealMark';
+import { HashCopy } from '@/components/cockpit/HashCopy';
+import { EmptyState } from '@/components/cockpit/EmptyState';
+import { Skeleton } from '@/components/cockpit/Skeleton';
 
 interface AssinaturaItem {
   colaborador_id: number;
@@ -49,27 +52,15 @@ interface PainelAssinaturasResponse {
   itens: AssinaturaItem[];
 }
 
-const STATUS_BADGE_MAP: Record<string, { label: string; classes: string }> = {
-  HOMOLOGADO: {
-    label: 'Homologado (2/2)',
-    classes: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
-  },
-  AGUARDANDO_GESTOR: {
-    label: 'Aguardando Gestor (1/2)',
-    classes: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30',
-  },
-  AGUARDANDO_COLABORADOR: {
-    label: 'Aguardando Colaborador',
-    classes: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30',
-  },
-  CONTESTADO: {
-    label: 'Contestado',
-    classes: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30',
-  },
-  AGUARDANDO_FECHAMENTO: {
-    label: 'Competência Aberta',
-    classes: 'bg-slate-500/15 text-slate-600 dark:text-slate-300 border-slate-500/30',
-  },
+const STATUS_MAP: Record<
+  string,
+  { label: string; variant: 'ok' | 'info' | 'warn' | 'danger' | 'neutral' }
+> = {
+  HOMOLOGADO: { label: 'Homologado (2/2)', variant: 'ok' },
+  AGUARDANDO_GESTOR: { label: 'Aguardando Gestor (1/2)', variant: 'info' },
+  AGUARDANDO_COLABORADOR: { label: 'Aguardando Colaborador', variant: 'warn' },
+  CONTESTADO: { label: 'Contestado', variant: 'danger' },
+  AGUARDANDO_FECHAMENTO: { label: 'Competência Aberta', variant: 'neutral' },
 };
 
 export const PainelAssinaturasPage: React.FC = () => {
@@ -159,68 +150,103 @@ export const PainelAssinaturasPage: React.FC = () => {
 
   const ind = painel?.indicadores;
 
-  return (
-    <div className="space-y-6">
-      {/* Cabeçalho */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white font-display">
-            Assinatura Eletrônica de Folha
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Homologação bilateral, rastreabilidade de versões retificadas e cadeia SHA-256 por competência.
-          </p>
+  const mastheadVisual = (
+    <div className="p-4 space-y-4">
+      <div className="flex items-center justify-between pb-3 border-b border-[var(--p-line)]">
+        <span className="t-label text-[var(--p-muted)]">Adesão da Competência {mesAno}</span>
+        <SealMark
+          integro={(ind?.homologados ?? 0) > 0}
+          label={`${ind?.homologados ?? 0} homologados`}
+        />
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Adesão</span>
+          <span className="t-stat-sm font-mono text-[var(--p-accent)]">
+            {ind ? `${ind.percentual_adesao}%` : '—'}
+          </span>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-1.5 bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-[#1E2D44] rounded-xl px-3 py-2 text-xs">
-            <Calendar className="w-3.5 h-3.5 text-slate-400" />
-            <select
-              value={mesAno}
-              onChange={(e) => {
-                setMesAno(e.target.value);
-                setSelectedIds([]);
-              }}
-              className="bg-transparent font-semibold text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
-            >
-              <option value="2026-11">Novembro / 2026</option>
-              <option value="2026-10">Outubro / 2026</option>
-              <option value="2026-09">Setembro / 2026</option>
-            </select>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => lembretesMutation.mutate()}
-            disabled={lembretesMutation.isPending}
-            className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] hover:bg-slate-50 dark:hover:bg-[#131E33] text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition disabled:opacity-50"
-          >
-            <BellRing className="w-3.5 h-3.5 text-[#0284C7] dark:text-[#38BDF8]" />
-            <span>{lembretesMutation.isPending ? 'Enviando...' : 'Disparar Lembretes'}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={selectedIds.length === 0 || contraAssinarLoteMutation.isPending}
-            onClick={() => contraAssinarLoteMutation.mutate(selectedIds)}
-            className="px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <FileSignature className="w-3.5 h-3.5" />
-            <span>
-              {contraAssinarLoteMutation.isPending
-                ? 'Homologando...'
-                : `Contra-Assinar Selecionados (${selectedIds.length})`}
-            </span>
-          </button>
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Aguard. Gestor</span>
+          <span className="t-stat-sm font-mono text-[var(--info)]">
+            {ind?.aguardando_gestor ?? 0}
+          </span>
+        </div>
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Pend. Colab.</span>
+          <span className="t-stat-sm font-mono text-[var(--warn)]">
+            {ind?.aguardando_colaborador ?? 0}
+          </span>
+        </div>
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Contestados</span>
+          <span className="t-stat-sm font-mono text-[var(--danger)]">
+            {ind?.contestados ?? 0}
+          </span>
         </div>
       </div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-8">
+      <PageMasthead
+        eyebrow="Homologação Bilateral · SHA-256"
+        title="Assinatura Eletrônica de Folha"
+        lead="Homologação bilateral, rastreabilidade de versões retificadas e cadeia SHA-256 por competência."
+        factLabel="adesão dos colaboradores"
+        factValue={ind ? `${ind.percentual_adesao}%` : '—'}
+        action={
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex items-center gap-1.5 bg-[var(--p-card)] border border-[var(--p-line)] rounded-[var(--r-btn)] px-3 py-1.5 text-xs">
+              <Calendar className="w-3.5 h-3.5 text-[var(--p-muted)]" />
+              <select
+                value={mesAno}
+                onChange={(e) => {
+                  setMesAno(e.target.value);
+                  setSelectedIds([]);
+                }}
+                className="bg-transparent font-medium text-[var(--p-ink)] focus:outline-none cursor-pointer"
+              >
+                <option value="2026-11">Novembro / 2026</option>
+                <option value="2026-10">Outubro / 2026</option>
+                <option value="2026-09">Setembro / 2026</option>
+              </select>
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => lembretesMutation.mutate()}
+              disabled={lembretesMutation.isPending}
+            >
+              <BellRing className="w-3.5 h-3.5 mr-1.5 text-[var(--p-accent)]" />
+              {lembretesMutation.isPending ? 'Enviando...' : 'Disparar Lembretes'}
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              disabled={selectedIds.length === 0 || contraAssinarLoteMutation.isPending}
+              onClick={() => contraAssinarLoteMutation.mutate(selectedIds)}
+            >
+              <FileSignature className="w-3.5 h-3.5 mr-1.5" />
+              {contraAssinarLoteMutation.isPending
+                ? 'Homologando...'
+                : `Contra-Assinar (${selectedIds.length})`}
+            </Button>
+          </div>
+        }
+        visual={mastheadVisual}
+      />
 
       {feedback && (
         <div
-          className={`p-3.5 rounded-2xl text-xs font-semibold flex items-center justify-between border ${
+          className={`p-3.5 rounded-[var(--r-lg)] text-xs font-medium flex items-center justify-between border ${
             feedback.tipo === 'ok'
-              ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
-              : 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+              ? 'bg-[var(--ok)]/10 border-[var(--ok)]/35 text-[var(--ok)]'
+              : 'bg-[var(--danger)]/10 border-[var(--danger)]/35 text-[var(--danger)]'
           }`}
         >
           <span>{feedback.texto}</span>
@@ -231,72 +257,12 @@ export const PainelAssinaturasPage: React.FC = () => {
       )}
 
       {error && (
-        <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs">
+        <div className="p-4 rounded-[var(--r-lg)] bg-[var(--danger)]/10 border border-[var(--danger)]/35 text-[var(--danger)] text-xs">
           Erro ao carregar painel de assinaturas: {(error as Error).message}
         </div>
       )}
 
-      {/* Indicadores de Adesão */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <Card className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] col-span-2 lg:col-span-1">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Adesão Colaboradores
-          </div>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold font-mono text-[#0284C7] dark:text-[#38BDF8]">
-              {ind ? `${ind.percentual_adesao}%` : '—'}
-            </span>
-            <span className="text-[11px] text-slate-500 font-mono">
-              ({ind?.assinados_colaborador ?? 0}/{ind?.total ?? 0})
-            </span>
-          </div>
-          <div className="mt-2.5 h-2 rounded-full bg-slate-100 dark:bg-[#131E33] overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-[#0284C7] to-[#38BDF8] transition-all duration-500"
-              style={{ width: `${Math.min(100, ind?.percentual_adesao ?? 0)}%` }}
-            />
-          </div>
-        </Card>
-
-        <Card className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" /> Homologados
-          </div>
-          <div className="mt-1.5 text-2xl font-extrabold font-mono text-emerald-600 dark:text-emerald-400">
-            {ind?.homologados ?? 0}
-          </div>
-        </Card>
-
-        <Card className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-            <CheckCircle2 className="w-3.5 h-3.5 text-[#0EA5E9]" /> Aguardando Gestor
-          </div>
-          <div className="mt-1.5 text-2xl font-extrabold font-mono text-[#0284C7] dark:text-[#38BDF8]">
-            {ind?.aguardando_gestor ?? 0}
-          </div>
-        </Card>
-
-        <Card className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-            <Clock className="w-3.5 h-3.5 text-amber-500" /> Pendentes Colab.
-          </div>
-          <div className="mt-1.5 text-2xl font-extrabold font-mono text-amber-600 dark:text-amber-400">
-            {ind?.aguardando_colaborador ?? 0}
-          </div>
-        </Card>
-
-        <Card className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-            <AlertTriangle className="w-3.5 h-3.5 text-rose-500" /> Contestados
-          </div>
-          <div className="mt-1.5 text-2xl font-extrabold font-mono text-rose-600 dark:text-rose-400">
-            {ind?.contestados ?? 0}
-          </div>
-        </Card>
-      </div>
-
-      {/* Filtros & Tabela */}
-      <Card className="p-5 rounded-3xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] space-y-4">
+      <Card className="p-5 rounded-[var(--r-xl)] border-[var(--p-line)] bg-[var(--p-card)] space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-1.5">
             {[
@@ -310,10 +276,10 @@ export const PainelAssinaturasPage: React.FC = () => {
                 key={tab.id}
                 type="button"
                 onClick={() => setFiltroStatus(tab.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                className={`px-3 py-1.5 rounded-[var(--r-btn)] text-xs font-medium border transition-colors cursor-pointer ${
                   filtroStatus === tab.id
-                    ? 'bg-[#0284C7] text-white'
-                    : 'bg-slate-100 dark:bg-[#131E33] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#1E2D44]'
+                    ? 'bg-[var(--p-action)] text-[var(--p-action-ink)] border-[var(--p-action)]'
+                    : 'bg-[var(--p-surface)] border-[var(--p-line)] text-[var(--p-muted)] hover:text-[var(--p-ink)]'
                 }`}
               >
                 {tab.label}
@@ -321,22 +287,26 @@ export const PainelAssinaturasPage: React.FC = () => {
             ))}
           </div>
 
-          <Badge variant="outline" className="font-mono text-[11px]">
+          <Badge variant="outline" className="t-micro">
             Competência {painel?.competencia_status || 'ABERTO'}
           </Badge>
         </div>
 
         {isLoading ? (
-          <div className="py-12 text-center text-xs text-slate-400">Carregando adesão da equipe...</div>
-        ) : itensFiltrados.length === 0 ? (
-          <div className="py-12 text-center text-xs text-slate-400">
-            Nenhum espelho encontrado neste filtro para {mesAno}.
+          <div className="space-y-2 py-4">
+            <Skeleton className="h-12" />
+            <Skeleton className="h-12" />
           </div>
+        ) : itensFiltrados.length === 0 ? (
+          <EmptyState
+            title="Nenhum espelho neste filtro"
+            description={`Nenhum espelho encontrado neste filtro para ${mesAno}.`}
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-[#1E2D44] text-[11px] font-mono uppercase text-slate-400">
+                <tr className="border-b border-[var(--p-line)] t-label text-[var(--p-muted)]">
                   <th className="py-2.5 px-3 w-8">
                     <input
                       type="checkbox"
@@ -347,99 +317,91 @@ export const PainelAssinaturasPage: React.FC = () => {
                       }
                       onChange={toggleSelectAllEligible}
                       disabled={elegiveisLote.length === 0}
-                      className="rounded border-slate-300 cursor-pointer"
+                      className="rounded border-[var(--p-line-strong)] cursor-pointer accent-[var(--p-accent)]"
                     />
                   </th>
-                  <th className="py-2.5 px-3">Colaborador</th>
-                  <th className="py-2.5 px-3">Versão</th>
-                  <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 px-3">Cadeia Criptográfica</th>
-                  <th className="py-2.5 px-3 text-right">Ações</th>
+                  <th className="py-2.5 px-3 font-medium">Colaborador</th>
+                  <th className="py-2.5 px-3 font-medium">Versão</th>
+                  <th className="py-2.5 px-3 font-medium">Status</th>
+                  <th className="py-2.5 px-3 font-medium">Cadeia Criptográfica</th>
+                  <th className="py-2.5 px-3 text-right font-medium">Ações</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-[#1E2D44]">
+              <tbody className="divide-y divide-[var(--p-line)]">
                 {itensFiltrados.map((item) => {
-                  const statusCfg = STATUS_BADGE_MAP[item.status_assinatura] || {
+                  const statusCfg = STATUS_MAP[item.status_assinatura] || {
                     label: item.status_assinatura,
-                    classes: 'bg-slate-500/15 text-slate-600 border-slate-500/30',
+                    variant: 'neutral' as const,
                   };
                   const podeContraAssinar = item.status_assinatura === 'AGUARDANDO_GESTOR';
 
                   return (
-                    <tr
-                      key={item.colaborador_id}
-                      className="hover:bg-slate-50/70 dark:hover:bg-[#131E33]/50 transition-colors"
-                    >
+                    <tr key={item.colaborador_id} className="hover:bg-[var(--p-surface)] transition-colors">
                       <td className="py-3 px-3">
                         <input
                           type="checkbox"
                           disabled={!podeContraAssinar}
                           checked={selectedIds.includes(item.colaborador_id)}
                           onChange={() => toggleSelect(item.colaborador_id)}
-                          className="rounded border-slate-300 cursor-pointer disabled:opacity-30"
+                          className="rounded border-[var(--p-line-strong)] cursor-pointer disabled:opacity-30 accent-[var(--p-accent)]"
                         />
                       </td>
                       <td className="py-3 px-3">
-                        <div className="font-bold text-slate-900 dark:text-white">{item.nome}</div>
-                        <div className="text-[11px] font-mono text-slate-400">
+                        <div className="font-semibold text-[var(--p-ink)]">{item.nome}</div>
+                        <div className="t-micro text-[var(--p-muted)]">
                           {item.matricula} · {item.departamento}
                         </div>
                       </td>
-                      <td className="py-3 px-3 font-mono font-bold text-slate-700 dark:text-slate-200">
+                      <td className="py-3 px-3 t-mono font-semibold text-[var(--p-ink)]">
                         v{item.versao}
                         {item.total_versoes > 1 && (
-                          <span className="ml-1 text-[10px] text-slate-400">({item.total_versoes} rev.)</span>
+                          <span className="ml-1 t-micro text-[var(--p-muted)]">
+                            ({item.total_versoes} rev.)
+                          </span>
                         )}
                       </td>
                       <td className="py-3 px-3 space-y-1">
-                        <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${statusCfg.classes}`}
-                        >
-                          {statusCfg.label}
-                        </span>
+                        <StatusChip variant={statusCfg.variant} label={statusCfg.label} />
                         {item.motivo_contestacao && (
-                          <div className="text-[11px] text-rose-600 dark:text-rose-400 max-w-xs">
+                          <div className="text-[11px] text-[var(--danger)] max-w-xs">
                             Motivo: {item.motivo_contestacao}
                           </div>
                         )}
                       </td>
-                      <td className="py-3 px-3 font-mono text-[10px] text-slate-500 space-y-0.5">
+                      <td className="py-3 px-3 space-y-1">
                         {item.hash_integridade_espelho ? (
-                          <div>
-                            Colab: <span className="text-slate-700 dark:text-slate-300">{item.hash_integridade_espelho.slice(0, 18)}…</span>
-                          </div>
+                          <HashCopy hash={item.hash_integridade_espelho} label="Colab" />
                         ) : (
-                          <div>Colab: —</div>
+                          <span className="t-micro text-[var(--p-muted)]">Colab: —</span>
                         )}
                         {item.hash_contra_assinatura ? (
-                          <div>
-                            Gestor: <span className="text-emerald-600 dark:text-emerald-400">{item.hash_contra_assinatura.slice(0, 18)}…</span>
-                          </div>
+                          <HashCopy hash={item.hash_contra_assinatura} label="Gestor" />
                         ) : (
-                          <div>Gestor: —</div>
+                          <span className="t-micro text-[var(--p-muted)] block">Gestor: —</span>
                         )}
                       </td>
                       <td className="py-3 px-3 text-right space-x-2">
                         {podeContraAssinar && (
-                          <button
+                          <Button
                             type="button"
+                            size="sm"
                             onClick={() => contraAssinarLoteMutation.mutate([item.colaborador_id])}
                             disabled={contraAssinarLoteMutation.isPending}
-                            className="px-2.5 py-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white text-[11px] font-bold cursor-pointer"
                           >
                             Contra-Assinar
-                          </button>
+                          </Button>
                         )}
                         {item.status_assinatura === 'CONTESTADO' && (
-                          <button
+                          <Button
                             type="button"
+                            variant="outline"
+                            size="sm"
                             onClick={() => retificarMutation.mutate(item.colaborador_id)}
                             disabled={retificarMutation.isPending}
-                            className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                           >
-                            <RefreshCw className="w-3 h-3" />
+                            <RefreshCw className="w-3 h-3 mr-1" />
                             Retificar (v{item.versao + 1})
-                          </button>
+                          </Button>
                         )}
                       </td>
                     </tr>

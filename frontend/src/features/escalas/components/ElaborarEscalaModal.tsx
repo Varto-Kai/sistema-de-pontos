@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, Calendar, Clock, UserCheck, Layers, AlertCircle, Sparkles } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { escalasApi } from '../api';
 import type { TurnoTrabalho } from '../types';
 
@@ -45,13 +46,12 @@ export const ElaborarEscalaModal: React.FC<ElaborarEscalaModalProps> = ({
       return;
     }
 
-    // Calcula todas as datas do intervalo
     const datas: string[] = [];
     const curr = new Date(dataInicio + 'T00:00:00');
     const end = new Date(dataFim + 'T00:00:00');
 
     while (curr <= end) {
-      const dayOfWeek = curr.getDay(); // 0 = Domingo, 6 = Sábado
+      const dayOfWeek = curr.getDay();
       if (ignorarFinaisDeSemana && (dayOfWeek === 0 || dayOfWeek === 6) && tipoDia === 'TRABALHO') {
         // Pula fins de semana para trabalho regular caso marcado
       } else {
@@ -86,51 +86,57 @@ export const ElaborarEscalaModal: React.FC<ElaborarEscalaModalProps> = ({
 
   const turnoSelecionado = turnos.find((t) => t.id === Number(turnoId)) || turnos[0];
 
+  const inputClass =
+    'w-full px-3.5 py-2.5 rounded-[var(--r-md)] border border-[var(--p-line)] bg-[var(--p-surface)] text-sm text-[var(--p-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-accent)] cursor-pointer';
+
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-[#0D1524] rounded-3xl border border-slate-200/90 dark:border-[#1E2D44] shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in-50 zoom-in-95 duration-200">
-        {/* Header do Modal */}
-        <div className="flex items-center justify-between p-6 border-b border-slate-100 dark:border-[#1E2D44]">
+    <div
+      className="fixed inset-0 z-50 bg-[var(--p-ink)]/60 backdrop-blur-xs flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="bg-[var(--p-card)] rounded-[var(--r-xl)] border border-[var(--p-line)] shadow-[var(--shadow-float)] w-full max-w-lg overflow-hidden text-[var(--p-ink)]">
+        <div className="flex items-center justify-between p-6 border-b border-[var(--p-line)] bg-[var(--p-surface)]">
           <div className="flex items-center gap-3">
-            <span className="p-2 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400">
+            <span className="p-2 rounded-[var(--r-md)] bg-[var(--p-card)] border border-[var(--p-line)] text-[var(--p-accent)]">
               <Calendar className="w-5 h-5" />
             </span>
             <div>
-              <h2 className="text-lg font-display font-bold text-slate-900 dark:text-white">
+              <h2 className="t-h3 text-[var(--p-ink)]">
                 Elaborar Escala do Time
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[var(--p-muted)]">
                 Atribua turnos de trabalho e folgas aos membros da sua equipe.
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            aria-label="Fechar"
+            className="p-2 rounded-[var(--r-sm)] text-[var(--p-muted)] hover:text-[var(--p-ink)] hover:bg-[var(--p-card)] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Formulário */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {errorMsg && (
-            <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
+            <div className="p-3.5 rounded-[var(--r-md)] bg-[var(--danger)]/10 border border-[var(--danger)]/35 text-[var(--danger)] text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
           )}
 
-          {/* Seleção do Colaborador */}
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-              <UserCheck className="w-3.5 h-3.5 text-sky-500" />
+            <label className="text-xs font-semibold text-[var(--p-ink)] flex items-center gap-1.5">
+              <UserCheck className="w-3.5 h-3.5 text-[var(--p-accent)]" />
               Colaborador da Equipe
             </label>
             <select
               value={colaboradorId}
               onChange={(e) => setColaboradorId(Number(e.target.value))}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#131E33] text-sm text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-sky-500 cursor-pointer"
+              className={inputClass}
             >
               {colaboradores.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -140,16 +146,15 @@ export const ElaborarEscalaModal: React.FC<ElaborarEscalaModalProps> = ({
             </select>
           </div>
 
-          {/* Seleção do Turno & Informações de Quórum */}
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-sky-500" />
+            <label className="text-xs font-semibold text-[var(--p-ink)] flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5 text-[var(--p-accent)]" />
               Turno Designado
             </label>
             <select
               value={turnoId}
               onChange={(e) => setTurnoId(Number(e.target.value))}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#131E33] text-sm text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-sky-500 cursor-pointer"
+              className={inputClass}
             >
               {turnos.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -158,18 +163,27 @@ export const ElaborarEscalaModal: React.FC<ElaborarEscalaModalProps> = ({
               ))}
             </select>
             {turnoSelecionado && (
-              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-800 text-[11px] font-mono text-slate-500 flex justify-between">
-                <span>Horário: <strong>{turnoSelecionado.horario_inicio} - {turnoSelecionado.horario_fim}</strong></span>
-                <span>Quórum Mínimo: <strong className="text-sky-600 dark:text-sky-400">{turnoSelecionado.quorum_minimo} operadores</strong></span>
+              <div className="p-2.5 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)] t-micro text-[var(--p-muted)] flex justify-between">
+                <span>
+                  Horário:{' '}
+                  <strong className="text-[var(--p-ink)]">
+                    {turnoSelecionado.horario_inicio} - {turnoSelecionado.horario_fim}
+                  </strong>
+                </span>
+                <span>
+                  Quórum Mínimo:{' '}
+                  <strong className="text-[var(--p-accent)]">
+                    {turnoSelecionado.quorum_minimo} operadores
+                  </strong>
+                </span>
               </div>
             )}
           </div>
 
-          {/* Intervalo de Datas */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-sky-500" />
+              <label className="text-xs font-semibold text-[var(--p-ink)] flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-[var(--p-accent)]" />
                 Data Inicial
               </label>
               <input
@@ -177,13 +191,13 @@ export const ElaborarEscalaModal: React.FC<ElaborarEscalaModalProps> = ({
                 required
                 value={dataInicio}
                 onChange={(e) => setDataInicio(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#131E33] text-sm font-mono text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-sky-500 cursor-pointer"
+                className={`${inputClass} t-mono`}
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-sky-500" />
+              <label className="text-xs font-semibold text-[var(--p-ink)] flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-[var(--p-accent)]" />
                 Data Final
               </label>
               <input
@@ -191,14 +205,13 @@ export const ElaborarEscalaModal: React.FC<ElaborarEscalaModalProps> = ({
                 required
                 value={dataFim}
                 onChange={(e) => setDataFim(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#131E33] text-sm font-mono text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-sky-500 cursor-pointer"
+                className={`${inputClass} t-mono`}
               />
             </div>
           </div>
 
-          {/* Tipo de Alocação e Regra */}
           <div className="space-y-2">
-            <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+            <label className="text-xs font-semibold text-[var(--p-ink)]">
               Tipo do Período
             </label>
             <div className="grid grid-cols-3 gap-2">
@@ -211,10 +224,10 @@ export const ElaborarEscalaModal: React.FC<ElaborarEscalaModalProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => setTipoDia(opt.id as any)}
-                  className={`p-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                  className={`p-2.5 rounded-[var(--r-md)] text-xs font-medium border transition-colors cursor-pointer ${
                     tipoDia === opt.id
-                      ? 'bg-sky-50 dark:bg-sky-950/40 border-sky-500 text-sky-600 dark:text-sky-400'
-                      : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
+                      ? 'bg-[var(--p-action)] text-[var(--p-action-ink)] border-[var(--p-action)]'
+                      : 'bg-[var(--p-surface)] border-[var(--p-line)] text-[var(--p-muted)] hover:text-[var(--p-ink)]'
                   }`}
                 >
                   {opt.label}
@@ -224,35 +237,25 @@ export const ElaborarEscalaModal: React.FC<ElaborarEscalaModalProps> = ({
           </div>
 
           {tipoDia === 'TRABALHO' && (
-            <label className="flex items-center gap-2 pt-1 text-xs text-slate-600 dark:text-slate-400 cursor-pointer">
+            <label className="flex items-center gap-2 pt-1 text-xs text-[var(--p-muted)] cursor-pointer">
               <input
                 type="checkbox"
                 checked={ignorarFinaisDeSemana}
                 onChange={(e) => setIgnorarFinaisDeSemana(e.target.checked)}
-                className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                className="rounded border-[var(--p-line-strong)] accent-[var(--p-accent)]"
               />
               <span>Manter Sábados e Domingos como folga (escala padrão 5x2)</span>
             </label>
           )}
 
-          {/* Rodapé com Ações */}
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-[#1E2D44]">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={loading}
-              className="px-4 py-2.5 text-xs font-bold rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-            >
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[var(--p-line)]">
+            <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={loading}>
               Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="btn-pressable px-5 py-2.5 text-xs font-bold rounded-xl bg-sky-600 hover:bg-sky-500 text-white shadow-xs shadow-sky-600/20 flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50"
-            >
-              <Sparkles className="w-4 h-4" />
+            </Button>
+            <Button type="submit" size="sm" disabled={loading}>
+              <Sparkles className="w-4 h-4 mr-1.5" />
               {loading ? 'Processando...' : 'Atribuir Escala da Equipe'}
-            </button>
+            </Button>
           </div>
         </form>
       </div>

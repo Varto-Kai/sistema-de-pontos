@@ -3,10 +3,11 @@ import {
   Calendar as CalendarIcon,
   ChevronLeft,
   ChevronRight,
-  AlertTriangle,
-  AlertCircle,
   Users,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { StatusChip } from '@/components/cockpit/StatusChip';
 import type { HeatmapResponse, HeatmapDia } from '../types';
 
 interface EscalaHeatmapProps {
@@ -34,7 +35,6 @@ export const EscalaHeatmap: React.FC<EscalaHeatmapProps> = ({
 }) => {
   const [selectedDay, setSelectedDay] = useState<HeatmapDia | null>(null);
 
-  // Navegação de mês
   const handlePrevMonth = () => {
     const [ano, mes] = currentMonth.split('-').map(Number);
     const d = new Date(ano, mes - 2, 1);
@@ -47,43 +47,48 @@ export const EscalaHeatmap: React.FC<EscalaHeatmapProps> = ({
     onMonthChange(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
   };
 
-  // Cálculo de dias vazios no início para alinhar com segunda-feira (0 = Seg, 6 = Dom)
   const primeiroDia = data.dias[0];
   const espacosInicio = primeiroDia ? primeiroDia.dia_semana : 0;
 
-  // Métricas rápidas
-  const totalCriticos = data.dias.reduce((acc, d) => {
-    return acc + d.turnos.filter((t) => t.status_quorum === 'CRITICO').length;
-  }, 0);
+  const totalCriticos = data.dias.reduce(
+    (acc, d) => acc + d.turnos.filter((t) => t.status_quorum === 'CRITICO').length,
+    0
+  );
 
-  const totalAtencao = data.dias.reduce((acc, d) => {
-    return acc + d.turnos.filter((t) => t.status_quorum === 'ATENCAO').length;
-  }, 0);
+  const totalAtencao = data.dias.reduce(
+    (acc, d) => acc + d.turnos.filter((t) => t.status_quorum === 'ATENCAO').length,
+    0
+  );
 
   return (
     <div className="space-y-6">
       {/* Barra de Controles & Métricas Executivas */}
-      <div className="card-taste flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 bg-white dark:bg-[#0D1524] p-4 sm:p-5 rounded-2xl border border-slate-200/90 dark:border-[#1E2D44] shadow-xs">
-        
-        {/* Navegador de Mês */}
+      <Card className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 bg-[var(--p-card)] p-4 sm:p-5 rounded-[var(--r-xl)] border-[var(--p-line)]">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 shrink-0">
+          <div className="p-2.5 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)] text-[var(--p-accent)] shrink-0">
             <CalendarIcon className="w-5 h-5" />
           </div>
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={handlePrevMonth}
-              className="btn-pressable p-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors"
+              aria-label="Mês anterior"
+              className="p-2 rounded-[var(--r-md)] border border-[var(--p-line)] hover:bg-[var(--p-surface)] text-[var(--p-muted)] hover:text-[var(--p-ink)] transition-colors cursor-pointer"
               title="Mês anterior"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="font-display font-extrabold text-base text-slate-900 dark:text-white min-w-36 text-center capitalize">
-              {new Date(currentMonth + '-02').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}
+            <span className="text-base font-semibold text-[var(--p-ink)] min-w-36 text-center capitalize">
+              {new Date(currentMonth + '-02').toLocaleDateString('pt-BR', {
+                month: 'long',
+                year: 'numeric',
+              })}
             </span>
             <button
+              type="button"
               onClick={handleNextMonth}
-              className="btn-pressable p-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors"
+              aria-label="Próximo mês"
+              className="p-2 rounded-[var(--r-md)] border border-[var(--p-line)] hover:bg-[var(--p-surface)] text-[var(--p-muted)] hover:text-[var(--p-ink)] transition-colors cursor-pointer"
               title="Próximo mês"
             >
               <ChevronRight className="w-4 h-4" />
@@ -93,13 +98,14 @@ export const EscalaHeatmap: React.FC<EscalaHeatmapProps> = ({
 
         {/* Filtro por Turno */}
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-xs text-slate-500 dark:text-slate-400 font-mono uppercase tracking-wider">Turno:</span>
+          <span className="t-label text-[var(--p-muted)]">Turno:</span>
           <button
+            type="button"
             onClick={() => onSelectTurnoId(undefined)}
-            className={`btn-pressable px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all ${
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-[var(--r-btn)] border transition-colors cursor-pointer ${
               selectedTurnoId === undefined
-                ? 'bg-sky-600 text-white shadow-xs shadow-sky-600/20'
-                : 'bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700'
+                ? 'bg-[var(--p-action)] text-[var(--p-action-ink)] border-[var(--p-action)]'
+                : 'bg-[var(--p-surface)] text-[var(--p-ink)] hover:bg-[var(--p-bg)] border-[var(--p-line)]'
             }`}
           >
             Todos os Turnos
@@ -107,11 +113,12 @@ export const EscalaHeatmap: React.FC<EscalaHeatmapProps> = ({
           {data.turnos_configurados.map((turno) => (
             <button
               key={turno.id}
+              type="button"
               onClick={() => onSelectTurnoId(turno.id)}
-              className={`btn-pressable px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all ${
+              className={`px-3.5 py-1.5 text-xs font-medium rounded-[var(--r-btn)] border transition-colors cursor-pointer ${
                 selectedTurnoId === turno.id
-                  ? 'bg-sky-600 text-white shadow-xs shadow-sky-600/20'
-                  : 'bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700'
+                  ? 'bg-[var(--p-action)] text-[var(--p-action-ink)] border-[var(--p-action)]'
+                  : 'bg-[var(--p-surface)] text-[var(--p-ink)] hover:bg-[var(--p-bg)] border-[var(--p-line)]'
               }`}
             >
               {turno.nome}
@@ -119,31 +126,23 @@ export const EscalaHeatmap: React.FC<EscalaHeatmapProps> = ({
           ))}
         </div>
 
-        {/* Pílulas de Quórum Telemetria */}
-        <div className="flex items-center gap-2.5 text-xs font-mono">
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 font-bold tabular-nums">
-            <AlertCircle className="w-3.5 h-3.5" />
-            <span>{totalCriticos} Déficit</span>
-          </div>
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 font-bold tabular-nums">
-            <AlertTriangle className="w-3.5 h-3.5" />
-            <span>{totalAtencao} Atenção</span>
-          </div>
+        {/* Pílulas de Quórum */}
+        <div className="flex items-center gap-2.5">
+          <StatusChip variant="danger" label={`${totalCriticos} Déficit`} />
+          <StatusChip variant="warn" label={`${totalAtencao} Atenção`} />
         </div>
-      </div>
+      </Card>
 
       {/* Grade do Calendário (Heatmap) */}
-      <div className="card-taste bg-white dark:bg-[#0D1524] rounded-3xl border border-slate-200/90 dark:border-[#1E2D44] p-4 sm:p-6 shadow-xs overflow-x-auto">
-        
-        {/* Cabeçalho dos Dias da Semana */}
+      <Card className="bg-[var(--p-card)] rounded-[var(--r-xl)] border-[var(--p-line)] p-4 sm:p-6 overflow-x-auto">
         <div className="grid grid-cols-7 gap-2.5 mb-3 min-w-[720px]">
           {DIAS_SEMANA_HEADERS.map((dia, idx) => (
             <div
               key={dia}
-              className={`text-center py-2.5 text-xs font-mono font-bold uppercase tracking-wider ${
+              className={`text-center py-2.5 t-label ${
                 idx === 6
-                  ? 'text-rose-600 dark:text-rose-400 bg-rose-500/10 rounded-xl border border-rose-500/20'
-                  : 'text-slate-500 dark:text-slate-400'
+                  ? 'text-[var(--danger)] bg-[var(--danger)]/10 rounded-[var(--r-md)] border border-[var(--danger)]/25'
+                  : 'text-[var(--p-muted)]'
               }`}
             >
               {dia}
@@ -151,78 +150,70 @@ export const EscalaHeatmap: React.FC<EscalaHeatmapProps> = ({
           ))}
         </div>
 
-        {/* Grade de Dias */}
         <div className="grid grid-cols-7 gap-2.5 min-w-[720px]">
-          {/* Espaços vazios no início do mês */}
           {Array.from({ length: espacosInicio }).map((_, i) => (
             <div
               key={`empty-${i}`}
-              className="min-h-[115px] rounded-2xl bg-slate-50/40 dark:bg-[#0A101D]/40 border border-dashed border-slate-200/60 dark:border-slate-800/60"
+              className="min-h-[115px] rounded-[var(--r-lg)] bg-[var(--p-surface)]/50 border border-dashed border-[var(--p-line)]"
             />
           ))}
 
-          {/* Células dos Dias Reais */}
           {data.dias.map((dia) => {
             const isSelected = selectedDay?.data === dia.data;
             const hasCritico = dia.turnos.some((t) => t.status_quorum === 'CRITICO');
             const hasAtencao = dia.turnos.some((t) => t.status_quorum === 'ATENCAO');
 
-            let cardBorder = 'border-slate-200/90 dark:border-[#1E2D44]';
+            let cardStyle = 'border-[var(--p-line)] bg-[var(--p-card)]';
             if (isSelected) {
-              cardBorder = 'ring-2 ring-sky-500 border-sky-500 shadow-md bg-sky-500/[0.04] dark:bg-sky-500/[0.06]';
+              cardStyle =
+                'ring-2 ring-[var(--p-accent)] border-[var(--p-accent)] bg-[var(--p-surface)]';
             } else if (hasCritico) {
-              cardBorder = 'border-rose-500/50 dark:border-rose-500/50 bg-rose-500/[0.03] dark:bg-rose-950/20';
+              cardStyle = 'border-[var(--danger)]/50 bg-[var(--danger)]/5';
             } else if (hasAtencao) {
-              cardBorder = 'border-amber-500/50 dark:border-amber-500/50 bg-amber-500/[0.02]';
+              cardStyle = 'border-[var(--warn)]/50 bg-[var(--warn)]/5';
+            } else if (dia.is_domingo) {
+              cardStyle = 'border-[var(--p-line)] bg-[var(--p-surface)]';
             }
 
             return (
               <div
                 key={dia.data}
                 onClick={() => setSelectedDay(dia)}
-                className={`min-h-[115px] p-3 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between hover:-translate-y-0.5 hover:shadow-md ${cardBorder} ${
-                  dia.is_domingo && !hasCritico
-                    ? 'bg-rose-50/20 dark:bg-rose-950/15'
-                    : !isSelected && !hasCritico
-                    ? 'bg-white dark:bg-[#131E33]'
-                    : ''
-                }`}
+                className={`min-h-[115px] p-3 rounded-[var(--r-lg)] border transition-colors cursor-pointer flex flex-col justify-between hover:border-[var(--p-line-strong)] ${cardStyle}`}
               >
-                {/* Topo do Card de Dia */}
                 <div className="flex items-center justify-between">
                   <span
-                    className={`text-xs font-display font-extrabold ${
-                      dia.is_domingo
-                        ? 'text-rose-600 dark:text-rose-400'
-                        : 'text-slate-900 dark:text-white'
+                    className={`t-mono text-xs font-semibold ${
+                      dia.is_domingo ? 'text-[var(--danger)]' : 'text-[var(--p-ink)]'
                     }`}
                   >
                     {dia.dia_mes}
                   </span>
                   {dia.is_domingo && (
-                    <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold border border-rose-500/20">
-                      DOM • ART. 386
+                    <span className="t-micro px-1.5 py-0.5 rounded-[var(--r-btn)] bg-[var(--danger)]/10 text-[var(--danger)] border border-[var(--danger)]/25">
+                      DOM · 386
                     </span>
                   )}
                 </div>
 
-                {/* Chips de Quórum dos Turnos */}
                 <div className="space-y-1.5 my-1.5">
                   {dia.turnos.map((t) => {
                     const statusColors = {
-                      OK: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
-                      ATENCAO: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30',
-                      CRITICO: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30 font-bold animate-pulse',
+                      OK: 'bg-[var(--ok)]/10 text-[var(--ok)] border-[var(--ok)]/30',
+                      ATENCAO: 'bg-[var(--warn)]/10 text-[var(--warn)] border-[var(--warn)]/30',
+                      CRITICO: 'bg-[var(--danger)]/10 text-[var(--danger)] border-[var(--danger)]/40 font-semibold',
                     };
 
                     return (
                       <div
                         key={t.turno_id}
-                        className={`px-2 py-0.5 rounded-lg text-[10px] font-mono flex items-center justify-between border ${statusColors[t.status_quorum]} tabular-nums`}
+                        className={`px-2 py-0.5 rounded-[var(--r-sm)] text-[10px] t-mono flex items-center justify-between border ${statusColors[t.status_quorum]}`}
                         title={`${t.turno_nome} (${t.horario_inicio}-${t.horario_fim}): ${t.total_escalado}/${t.minimo_operacional} operadores`}
                       >
-                        <span className="truncate max-w-[55px] font-medium">{t.turno_nome.split(' ')[0]}</span>
-                        <span className="font-bold">
+                        <span className="truncate max-w-[55px]">
+                          {t.turno_nome.split(' ')[0]}
+                        </span>
+                        <span>
                           {t.total_escalado}/{t.minimo_operacional}
                         </span>
                       </div>
@@ -230,33 +221,39 @@ export const EscalaHeatmap: React.FC<EscalaHeatmapProps> = ({
                   })}
                 </div>
 
-                {/* Footer do Card com Indicador Visual */}
-                <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono">
-                  <span className="truncate text-[10px] tabular-nums">
+                <div className="flex items-center justify-between t-micro text-[var(--p-muted)]">
+                  <span className="truncate">
                     {dia.turnos.reduce((acc, t) => acc + t.total_escalado, 0)} op
                   </span>
-                  {hasCritico && <span className="text-rose-500 font-bold text-xs" title="Déficit Crítico de Quórum">🚨</span>}
+                  {hasCritico && (
+                    <span className="text-[var(--danger)] font-semibold" title="Déficit Crítico de Quórum">
+                      !
+                    </span>
+                  )}
                 </div>
               </div>
             );
           })}
         </div>
-      </div>
+      </Card>
 
-      {/* Inspetor Lateral / Drawer do Dia Selecionado */}
+      {/* Inspetor do Dia Selecionado */}
       {selectedDay && (
-        <div className="card-taste bg-white dark:bg-[#0D1524] rounded-3xl border border-sky-500/40 dark:border-sky-500/40 p-6 sm:p-7 shadow-xl animate-in fade-in slide-in-from-bottom-2 space-y-6">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-[#1E2D44]">
+        <Card className="bg-[var(--p-card)] rounded-[var(--r-xl)] border-[var(--p-accent)] p-6 sm:p-7 space-y-6">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[var(--p-line)]">
             <div className="flex items-center gap-3">
-              <span className="p-2.5 rounded-2xl bg-sky-500/10 text-sky-600 dark:text-sky-400 shrink-0">
+              <span className="p-2.5 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)] text-[var(--p-accent)] shrink-0">
                 <Users className="w-5 h-5" />
               </span>
               <div>
-                <h3 className="text-base sm:text-lg font-display font-extrabold text-slate-900 dark:text-white">
+                <h3 className="t-h3 text-[var(--p-ink)]">
                   Detalhamento Operacional: {selectedDay.dia_mes} de{' '}
-                  {new Date(selectedDay.data + 'T00:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}
+                  {new Date(selectedDay.data + 'T00:00:00').toLocaleDateString('pt-BR', {
+                    month: 'long',
+                    year: 'numeric',
+                  })}
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 font-sans mt-0.5">
+                <p className="text-xs text-[var(--p-muted)] mt-0.5">
                   {selectedDay.is_domingo
                     ? 'Domingo de escala especial (Proteção Art. 386 CLT e Lei 10.101/2000)'
                     : 'Dia útil regular de atendimento ao cliente / Call Center ISP'}
@@ -264,64 +261,56 @@ export const EscalaHeatmap: React.FC<EscalaHeatmapProps> = ({
               </div>
             </div>
 
-            <button
-              onClick={() => setSelectedDay(null)}
-              className="btn-pressable px-3 py-1.5 rounded-xl border border-slate-200 dark:border-[#1E2D44] text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-            >
-              Fechar Detalhes ✕
-            </button>
+            <Button type="button" variant="outline" size="sm" onClick={() => setSelectedDay(null)}>
+              Fechar Detalhes
+            </Button>
           </div>
 
-          {/* Cards dos Turnos do Dia */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {selectedDay.turnos.map((turno) => (
               <div
                 key={turno.turno_id}
-                className="bg-slate-50/80 dark:bg-[#131E33] rounded-2xl p-4 sm:p-5 border border-slate-200/90 dark:border-[#1E2D44] flex flex-col justify-between space-y-4"
+                className="bg-[var(--p-surface)] rounded-[var(--r-lg)] p-4 sm:p-5 border border-[var(--p-line)] flex flex-col justify-between space-y-4"
               >
                 <div>
                   <div className="flex items-center justify-between mb-2">
-                    <h4 className="text-sm font-display font-bold text-slate-900 dark:text-white">
+                    <h4 className="text-sm font-semibold text-[var(--p-ink)]">
                       {turno.turno_nome}
                     </h4>
-                    <span className="text-xs font-mono font-bold text-slate-500 dark:text-slate-400">
+                    <span className="t-micro text-[var(--p-muted)]">
                       {turno.horario_inicio} - {turno.horario_fim}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2 mb-3.5 text-xs font-mono">
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full border ${
+                  <div className="mb-3.5">
+                    <StatusChip
+                      variant={
                         turno.status_quorum === 'OK'
-                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                          ? 'ok'
                           : turno.status_quorum === 'ATENCAO'
-                          ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
-                          : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20 font-bold'
-                      }`}
-                    >
-                      Quórum: {turno.total_escalado} / {turno.minimo_operacional} mín
-                    </span>
+                          ? 'warn'
+                          : 'danger'
+                      }
+                      label={`Quórum: ${turno.total_escalado} / ${turno.minimo_operacional} mín`}
+                    />
                   </div>
 
-                  {/* Operadores Escalados */}
                   <div className="space-y-2 mb-4">
-                    <span className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider block">
+                    <span className="t-label text-[var(--p-muted)] block">
                       Operadores Alocados ({turno.colaboradores.length}):
                     </span>
                     {turno.colaboradores.length === 0 ? (
-                      <p className="text-xs text-rose-500 dark:text-rose-400 italic">
+                      <p className="text-xs text-[var(--danger)] italic">
                         Nenhum operador alocado. Turno desguarnecido!
                       </p>
                     ) : (
                       turno.colaboradores.map((colab) => (
                         <div
                           key={colab.colaborador_id}
-                          className="flex items-center justify-between text-xs py-1.5 px-3 rounded-xl bg-white dark:bg-[#0D1524] border border-slate-200/80 dark:border-[#1E2D44]"
+                          className="flex items-center justify-between text-xs py-1.5 px-3 rounded-[var(--r-md)] bg-[var(--p-card)] border border-[var(--p-line)]"
                         >
-                          <span className="font-semibold text-slate-800 dark:text-slate-200">
-                            {colab.nome}
-                          </span>
-                          <span className="text-[10px] font-mono font-bold text-sky-600 dark:text-sky-400">
+                          <span className="font-medium text-[var(--p-ink)]">{colab.nome}</span>
+                          <span className="t-micro text-[var(--p-accent)]">
                             {colab.origem_escala}
                           </span>
                         </div>
@@ -330,27 +319,32 @@ export const EscalaHeatmap: React.FC<EscalaHeatmapProps> = ({
                   </div>
                 </div>
 
-                {/* Ações Rápidas por Turno */}
-                <div className="flex items-center gap-2 pt-3 border-t border-slate-200/70 dark:border-[#1E2D44]">
+                <div className="flex items-center gap-2 pt-3 border-t border-[var(--p-line)]">
                   {isGestor && (
-                    <button
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      className="flex-1"
                       onClick={() => onOpenEmergencia(selectedDay.data, turno.turno_id)}
-                      className="btn-pressable flex-1 px-3 py-2 text-xs font-bold rounded-xl bg-rose-600 hover:bg-rose-500 text-white shadow-xs transition-all"
                     >
                       Alocar Emergência
-                    </button>
+                    </Button>
                   )}
-                  <button
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
                     onClick={() => onOpenNovaSolicitacao(selectedDay.data, turno.turno_id)}
-                    className="btn-pressable flex-1 px-3 py-2 text-xs font-bold rounded-xl border border-sky-500/40 text-sky-600 dark:text-sky-400 hover:bg-sky-500/10 transition-all"
                   >
                     Solicitar Permuta
-                  </button>
+                  </Button>
                 </div>
               </div>
             ))}
           </div>
-        </div>
+        </Card>
       )}
     </div>
   );

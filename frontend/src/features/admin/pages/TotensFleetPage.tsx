@@ -4,7 +4,6 @@ import {
   Tablet,
   Plus,
   Battery,
-  WifiOff,
   Building2,
   MapPin,
   CheckCircle2,
@@ -15,6 +14,10 @@ import {
 } from 'lucide-react';
 import { apiClient, ApiError } from '@/core/api/client';
 import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { PageMasthead } from '@/components/cockpit/PageMasthead';
+import { StatusChip } from '@/components/cockpit/StatusChip';
+import { EmptyState } from '@/components/cockpit/EmptyState';
 
 interface TotemItem {
   id: number;
@@ -95,199 +98,197 @@ export const TotensFleetPage: React.FC = () => {
     setTimeout(() => setCopied(false), 3000);
   };
 
+  const inputClass =
+    'w-full px-3 py-2 rounded-[var(--r-md)] border border-[var(--p-line)] bg-[var(--p-surface)] text-xs text-[var(--p-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-accent)]';
+
+  const mastheadVisual = (
+    <div className="p-4 space-y-4">
+      <div className="flex items-center justify-between pb-3 border-b border-[var(--p-line)]">
+        <span className="t-label text-[var(--p-muted)]">Telemetria da Frota</span>
+        <StatusChip variant="info" label="REP-P Coletor 05" />
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Total</span>
+          <span className="t-stat-sm font-mono text-[var(--p-ink)]">{total}</span>
+        </div>
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Online (&lt; 5m)</span>
+          <span className="t-stat-sm font-mono text-[var(--ok)]">{online}</span>
+        </div>
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Offline / Alerta</span>
+          <span className="t-stat-sm font-mono text-[var(--danger)]">{offline}</span>
+        </div>
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Padrão</span>
+          <span className="t-stat-sm font-mono text-[var(--p-accent)]">05</span>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
-    <div id="view-frota-totens" className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-              Frota de Totens & Estações Kiosk
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-[#0EA5E9]/10 text-[#0284C7] dark:text-[#38BDF8] border border-[#0EA5E9]/20">
-              {total} totens
-            </span>
+    <div id="view-frota-totens" className="space-y-8">
+      <PageMasthead
+        eyebrow="Hardware & Filiais · Portaria 671"
+        title="Frota de Totens & Estações Kiosk"
+        lead="Monitoramento de presença de hardware, telemetria de bateria e gestão multi-filiais de terminais REP-P."
+        factLabel="totens pareados"
+        factValue={total}
+        action={
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => refetch()}
+              disabled={isFetching}
+              title="Atualizar Status"
+            >
+              <RefreshCw className={`w-4 h-4 ${isFetching ? 'animate-spin' : ''}`} />
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setPairResult(null);
+                setForm({ empresa_id: 1, nome: '', local_instalacao: '' });
+                setIsPairModalOpen(true);
+              }}
+            >
+              <Plus className="w-4 h-4 mr-1.5" />
+              Parear Novo Totem
+            </Button>
           </div>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Monitoramento de presença de hardware, telemetria de bateria e gestão multi-filiais de terminais REP-P (Portaria 671)
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => refetch()}
-            disabled={isFetching}
-            className="p-2.5 rounded-2xl border border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] text-slate-700 dark:text-slate-300 hover:border-[#0EA5E9] cursor-pointer transition"
-            title="Atualizar Status"
-          >
-            <RefreshCw className={`w-4 h-4 ${isFetching ? 'animate-spin' : ''}`} />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setPairResult(null);
-              setForm({ empresa_id: 1, nome: '', local_instalacao: '' });
-              setIsPairModalOpen(true);
-            }}
-            className="px-4 py-2.5 rounded-2xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold shadow-lg shadow-[#0284C7]/20 flex items-center gap-2 transition cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Parear Novo Totem</span>
-          </button>
-        </div>
-      </div>
-
-      {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
-          <div className="text-[11px] font-mono uppercase text-slate-400">Total de Totens</div>
-          <div className="text-2xl font-extrabold font-mono text-slate-900 dark:text-white mt-1">{total}</div>
-        </Card>
-        <Card className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
-          <div className="text-[11px] font-mono uppercase text-slate-400">Online (&lt; 5 min)</div>
-          <div className="text-2xl font-extrabold font-mono text-emerald-500 mt-1">{online}</div>
-        </Card>
-        <Card className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
-          <div className="text-[11px] font-mono uppercase text-slate-400">Offline / Alerta</div>
-          <div className="text-2xl font-extrabold font-mono text-rose-500 mt-1">{offline}</div>
-        </Card>
-        <Card className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
-          <div className="text-[11px] font-mono uppercase text-slate-400">Padrão Coletor</div>
-          <div className="text-2xl font-extrabold font-mono text-[#0EA5E9] mt-1">REP-P (05)</div>
-        </Card>
-      </div>
+        }
+        visual={mastheadVisual}
+      />
 
       {feedback && (
         <div
-          className={`p-4 rounded-2xl border text-xs font-semibold flex items-center justify-between gap-3 ${
+          className={`p-4 rounded-[var(--r-lg)] border text-xs font-medium flex items-center justify-between gap-3 ${
             feedback.type === 'success'
-              ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
-              : 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+              ? 'bg-[var(--ok)]/10 border-[var(--ok)]/35 text-[var(--ok)]'
+              : 'bg-[var(--danger)]/10 border-[var(--danger)]/35 text-[var(--danger)]'
           }`}
         >
           <span>{feedback.text}</span>
-          <button onClick={() => setFeedback(null)} className="cursor-pointer">
+          <button type="button" onClick={() => setFeedback(null)} className="cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
-      {/* Tabela de Totens */}
-      <Card className="rounded-3xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 dark:bg-[#131E33] border-b border-slate-200 dark:border-[#1E2D44] font-mono uppercase text-slate-400">
-              <tr>
-                <th className="py-3 px-4">Estação / Nome</th>
-                <th className="py-3 px-4">Filial / Endereço</th>
-                <th className="py-3 px-4">Status & Telemetria</th>
-                <th className="py-3 px-4">Bateria</th>
-                <th className="py-3 px-4 text-right">Ações</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-[#1E2D44]">
-              {totens.length === 0 ? (
+      <Card className="rounded-[var(--r-xl)] border-[var(--p-line)] bg-[var(--p-card)] overflow-hidden">
+        {totens.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              title="Nenhum totem cadastrado na frota"
+              description='Clique em "Parear Novo Totem" para adicionar o primeiro tablet.'
+            />
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[var(--p-surface)] border-b border-[var(--p-line)] t-label text-[var(--p-muted)]">
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-slate-400">
-                    Nenhum totem cadastrado na frota. Clique em "Parear Novo Totem" para adicionar o primeiro tablet.
-                  </td>
+                  <th className="py-3 px-4 font-medium">Estação / Nome</th>
+                  <th className="py-3 px-4 font-medium">Filial / Endereço</th>
+                  <th className="py-3 px-4 font-medium">Status &amp; Telemetria</th>
+                  <th className="py-3 px-4 font-medium">Bateria</th>
+                  <th className="py-3 px-4 text-right font-medium">Ações</th>
                 </tr>
-              ) : (
-                totens.map((t) => (
-                  <tr key={t.id} className="hover:bg-slate-50/50 dark:hover:bg-[#131E33]/30">
+              </thead>
+              <tbody className="divide-y divide-[var(--p-line)]">
+                {totens.map((t) => (
+                  <tr key={t.id} className="hover:bg-[var(--p-surface)] transition-colors">
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-2">
-                        <Tablet className="w-4 h-4 text-[#0EA5E9]" />
+                        <Tablet className="w-4 h-4 text-[var(--p-accent)]" />
                         <div>
-                          <div className="font-bold text-slate-900 dark:text-white">{t.nome}</div>
-                          <div className="text-[10px] font-mono text-slate-400">ID: #{t.id}</div>
+                          <div className="font-semibold text-[var(--p-ink)]">{t.nome}</div>
+                          <div className="t-micro text-[var(--p-muted)]">ID: #{t.id}</div>
                         </div>
                       </div>
                     </td>
                     <td className="py-3.5 px-4">
-                      <div className="flex items-center gap-1 font-semibold text-slate-800 dark:text-slate-200">
-                        <Building2 className="w-3.5 h-3.5 text-slate-400" />
+                      <div className="flex items-center gap-1 font-medium text-[var(--p-ink)]">
+                        <Building2 className="w-3.5 h-3.5 text-[var(--p-muted)]" />
                         {t.empresa_nome}
                       </div>
                       {t.local_instalacao && (
-                        <div className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
+                        <div className="t-micro text-[var(--p-muted)] flex items-center gap-1 mt-0.5">
                           <MapPin className="w-3 h-3" /> {t.local_instalacao}
                         </div>
                       )}
                     </td>
-                    <td className="py-3.5 px-4 font-mono">
-                      {t.ativo ? (
-                        t.is_online ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                            Online
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-500 border border-rose-500/20">
-                            <WifiOff className="w-3 h-3" />
-                            Sem sinal (&gt; 5 min)
-                          </span>
-                        )
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-400">
-                          Revogado
-                        </span>
-                      )}
+                    <td className="py-3.5 px-4 t-mono">
+                      <StatusChip
+                        variant={!t.ativo ? 'neutral' : t.is_online ? 'ok' : 'danger'}
+                        label={!t.ativo ? 'Revogado' : t.is_online ? 'Online' : 'Sem sinal (> 5 min)'}
+                      />
                       {t.ultimo_ping_at && (
-                        <div className="text-[10px] text-slate-400 mt-1 flex items-center gap-1">
+                        <div className="t-micro text-[var(--p-muted)] mt-1 flex items-center gap-1">
                           <Clock className="w-3 h-3" />
                           {new Date(t.ultimo_ping_at).toLocaleTimeString('pt-BR')}
                         </div>
                       )}
                     </td>
-                    <td className="py-3.5 px-4 font-mono">
+                    <td className="py-3.5 px-4 t-mono">
                       {t.bateria_nivel != null ? (
-                        <div className="flex items-center gap-1 text-slate-700 dark:text-slate-300">
-                          <Battery className="w-4 h-4 text-emerald-500" />
+                        <div className="flex items-center gap-1 text-[var(--p-ink)]">
+                          <Battery className="w-4 h-4 text-[var(--ok)]" />
                           <span>{t.bateria_nivel}%</span>
                         </div>
                       ) : (
-                        <span className="text-slate-400">—</span>
+                        <span className="text-[var(--p-muted)]">—</span>
                       )}
                     </td>
                     <td className="py-3.5 px-4 text-right">
                       {t.ativo && (
-                        <button
+                        <Button
                           type="button"
+                          variant="destructive"
+                          size="sm"
                           onClick={() => {
                             if (confirm(`Tem certeza que deseja revogar o acesso do totem "${t.nome}"?`)) {
                               revokeMutation.mutate(t.id);
                             }
                           }}
-                          className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 hover:bg-rose-500 hover:text-white text-[11px] font-semibold cursor-pointer transition"
                         >
                           Revogar
-                        </button>
+                        </Button>
                       )}
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
 
-      {/* Modal Parear Novo Totem */}
       {isPairModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-[#1E2D44] shadow-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-[#1E2D44]">
-              <h2 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                <Tablet className="w-4 h-4 text-[#0EA5E9]" />
+        <div
+          className="fixed inset-0 z-50 bg-[var(--p-ink)]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-lg rounded-[var(--r-xl)] bg-[var(--p-card)] border border-[var(--p-line)] shadow-[var(--shadow-float)] p-6 space-y-5 max-h-[90vh] overflow-y-auto text-[var(--p-ink)]">
+            <div className="flex items-center justify-between border-b pb-3 border-[var(--p-line)]">
+              <h2 className="t-h3 text-[var(--p-ink)] flex items-center gap-2">
+                <Tablet className="w-4 h-4 text-[var(--p-accent)]" />
                 Parear Estação Totem
               </h2>
               <button
+                type="button"
                 onClick={() => {
                   setIsPairModalOpen(false);
                   setPairResult(null);
                 }}
-                className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-[#131E33] cursor-pointer"
+                aria-label="Fechar"
+                className="p-1.5 rounded-[var(--r-sm)] text-[var(--p-muted)] hover:bg-[var(--p-surface)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -302,95 +303,93 @@ export const TotensFleetPage: React.FC = () => {
                 className="space-y-4 text-xs"
               >
                 <div>
-                  <label className="block font-semibold mb-1">Filial / Estabelecimento Físico *</label>
+                  <label className="block t-micro text-[var(--p-muted)] mb-1">
+                    Filial / Estabelecimento Físico *
+                  </label>
                   <select
                     value={form.empresa_id}
                     onChange={(e) => setForm({ ...form, empresa_id: Number(e.target.value) })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                    className={inputClass}
                   >
                     <option value={1}>Matriz / Filial Principal (ID #1)</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block font-semibold mb-1">Nome de Identificação da Estação *</label>
+                  <label className="block t-micro text-[var(--p-muted)] mb-1">
+                    Nome de Identificação da Estação *
+                  </label>
                   <input
                     required
                     placeholder="Ex: Totem Portaria Social - Filial Campinas"
                     value={form.nome}
                     onChange={(e) => setForm({ ...form, nome: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                    className={inputClass}
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold mb-1">Local de Instalação (Opcional)</label>
+                  <label className="block t-micro text-[var(--p-muted)] mb-1">
+                    Local de Instalação (Opcional)
+                  </label>
                   <input
                     placeholder="Ex: Térreo, Entrada de Funcionários, Portaria 2"
                     value={form.local_instalacao}
                     onChange={(e) => setForm({ ...form, local_instalacao: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                    className={inputClass}
                   />
                 </div>
 
-                <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-[#1E2D44]">
-                  <button
-                    type="button"
-                    onClick={() => setIsPairModalOpen(false)}
-                    className="px-4 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] cursor-pointer"
-                  >
+                <div className="flex justify-end gap-2 pt-3 border-t border-[var(--p-line)]">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setIsPairModalOpen(false)}>
                     Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={pairMutation.isPending || !form.nome.trim()}
-                    className="px-5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold cursor-pointer transition disabled:opacity-50"
-                  >
+                  </Button>
+                  <Button type="submit" size="sm" disabled={pairMutation.isPending || !form.nome.trim()}>
                     {pairMutation.isPending ? 'Gerando Credencial…' : 'Gerar Pareamento'}
-                  </button>
+                  </Button>
                 </div>
               </form>
             ) : (
               <div className="space-y-4 text-xs">
-                <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 space-y-1">
-                  <div className="font-bold flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                <div className="p-4 rounded-[var(--r-lg)] bg-[var(--ok)]/10 border border-[var(--ok)]/35 text-[var(--ok)] space-y-1">
+                  <div className="font-semibold flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4" />
                     Estação Pareada com Sucesso!
                   </div>
-                  <p className="text-[11px]">
+                  <p className="text-[11px] text-[var(--p-ink)]">
                     Configure o tablet na portaria acessando a rota <code>/totem</code> e inserindo o token da estação abaixo:
                   </p>
                 </div>
 
-                <div className="p-3 rounded-2xl bg-slate-100 dark:bg-[#131E33] border border-slate-200 dark:border-[#1E2D44] space-y-1.5 font-mono">
-                  <span className="text-[10px] uppercase text-slate-400">Token da Estação (X-Totem-Token)</span>
-                  <div className="flex items-center justify-between gap-2 bg-white dark:bg-[#0D1524] p-2.5 rounded-xl border border-slate-200 dark:border-[#1E2D44]">
-                    <span className="text-xs break-all text-slate-800 dark:text-slate-200 select-all">
+                <div className="p-3 rounded-[var(--r-lg)] bg-[var(--p-surface)] border border-[var(--p-line)] space-y-1.5 t-mono">
+                  <span className="t-label text-[var(--p-muted)]">Token da Estação (X-Totem-Token)</span>
+                  <div className="flex items-center justify-between gap-2 bg-[var(--p-card)] p-2.5 rounded-[var(--r-md)] border border-[var(--p-line)]">
+                    <span className="text-xs break-all text-[var(--p-ink)] select-all">
                       {pairResult.token}
                     </span>
                     <button
                       type="button"
                       onClick={handleCopyToken}
-                      className="p-1.5 rounded-lg border border-slate-200 dark:border-[#1E2D44] hover:bg-slate-100 dark:hover:bg-[#131E33] cursor-pointer shrink-0"
+                      className="p-1.5 rounded-[var(--r-sm)] border border-[var(--p-line)] hover:bg-[var(--p-surface)] cursor-pointer shrink-0"
                       title="Copiar Token"
                     >
-                      <Copy className="w-4 h-4 text-[#0EA5E9]" />
+                      <Copy className="w-4 h-4 text-[var(--p-accent)]" />
                     </button>
                   </div>
-                  {copied && <span className="text-emerald-500 text-[10px]">Copiado para a área de transferência!</span>}
+                  {copied && <span className="text-[var(--ok)] t-micro">Copiado para a área de transferência!</span>}
                 </div>
 
                 <div className="flex justify-end pt-2">
-                  <button
+                  <Button
                     type="button"
+                    size="sm"
                     onClick={() => {
                       setIsPairModalOpen(false);
                       setPairResult(null);
                     }}
-                    className="px-5 py-2 rounded-xl bg-[#0284C7] text-white font-bold cursor-pointer"
                   >
                     Concluir
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}

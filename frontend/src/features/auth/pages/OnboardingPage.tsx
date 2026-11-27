@@ -17,6 +17,9 @@ import {
   Hash,
 } from 'lucide-react';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { StatusChip } from '@/components/cockpit/StatusChip';
 import { apiClient, ApiError } from '@/core/api/client';
 import { useAuthStore, type AuthUser } from '@/core/auth/auth-store';
 import { homeFor, ROLE_LABEL } from '@/core/auth/rbac';
@@ -124,94 +127,84 @@ export const OnboardingPage: React.FC = () => {
       ? validationQuery.error?.detail?.email
       : undefined;
 
+  const inputClass =
+    'w-full rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)] pl-10 pr-10 py-2.5 text-xs text-[var(--p-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-accent)]';
+
   return (
     <div
       id="view-onboarding"
-      className="min-h-screen w-full flex items-center justify-center p-4 sm:p-6 relative overflow-hidden bg-slate-50 dark:bg-slate-950 bg-mesh-kairos transition-colors duration-200"
+      className="min-h-screen w-full flex items-center justify-center p-4 sm:p-6 bg-[var(--p-bg)] text-[var(--p-ink)] transition-colors duration-200"
     >
-      {/* Halos atmosféricos Nordic Cyan */}
-      <div
-        className="pointer-events-none fixed -top-32 -left-32 w-96 h-96 rounded-full opacity-20 blur-3xl"
-        style={{ background: 'radial-gradient(circle, #0284C7 0%, transparent 70%)' }}
-      />
-      <div
-        className="pointer-events-none fixed -bottom-32 -right-32 w-96 h-96 rounded-full opacity-20 blur-3xl"
-        style={{ background: 'radial-gradient(circle, #0EA5E9 0%, transparent 70%)' }}
-      />
-
       <div className="fixed top-5 right-5 z-40 flex items-center gap-2">
         <ThemeToggle />
       </div>
 
-      <div className="w-full max-w-xl rounded-2xl bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800 shadow-xl backdrop-blur-md relative z-10 p-7 sm:p-9 space-y-6">
-        {/* Cabeçalho Kairós */}
+      <Card className="w-full max-w-xl rounded-[var(--r-xl)] bg-[var(--p-card)] border border-[var(--p-line)] shadow-[var(--shadow-float)] p-7 sm:p-9 space-y-6">
         <div className="flex items-start justify-between">
           <div className="flex items-center space-x-3">
-            <div className="w-11 h-11 rounded-2xl bg-sky-600 flex items-center justify-center text-white shadow-xs shadow-sky-600/30">
+            <div className="w-11 h-11 rounded-[var(--r-lg)] bg-[var(--p-action)] flex items-center justify-center text-[var(--p-action-ink)]">
               <Clock className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-extrabold tracking-tight font-display text-slate-900 dark:text-white">
-                  Ativação de Credencial Kairós
-                </h1>
-                <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-300 border border-sky-500/20">
-                  IAM ZERO-TRUST
-                </span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="t-h3 text-[var(--p-ink)]">Ativação de Credencial Kairós</h1>
+                <StatusChip variant="info" label="IAM ZERO-TRUST" />
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-[var(--p-muted)] mt-0.5">
                 Provisionamento seguro e aceite do Termo LGPD (Portaria MTP nº 671/2021)
               </p>
             </div>
           </div>
         </div>
 
-        {/* Estado sem token */}
         {!rawToken && (
-          <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200 space-y-3">
+          <div className="p-4 rounded-[var(--r-lg)] bg-[var(--danger)]/10 border border-[var(--danger)]/35 text-xs text-[var(--danger)] space-y-3">
             <div className="flex items-center gap-2 font-semibold">
-              <AlertTriangle className="w-4 h-4 text-[#E95095]" />
+              <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>Link de convite ausente ou incompleto.</span>
             </div>
-            <p>Verifique o link recebido no seu e-mail corporativo ou solicite um novo convite ao RH.</p>
+            <p className="text-[var(--p-ink)]">
+              Verifique o link recebido no seu e-mail corporativo ou solicite um novo convite ao RH.
+            </p>
             <Link
               to="/login"
-              className="inline-flex items-center gap-1.5 font-semibold text-sky-600 hover:underline"
+              className="inline-flex items-center gap-1.5 font-semibold text-[var(--p-accent)] hover:underline"
             >
               Ir para a tela de login <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         )}
 
-        {/* Carregando validação */}
         {rawToken && validationQuery.isLoading && (
           <div className="py-10 text-center space-y-3">
-            <RefreshCw className="w-7 h-7 text-sky-600 animate-spin mx-auto" />
-            <p className="text-xs font-mono uppercase tracking-wider text-slate-500">
+            <RefreshCw className="w-7 h-7 text-[var(--p-accent)] animate-spin mx-auto" />
+            <p className="t-label text-[var(--p-muted)]">
               Verificando assinatura criptográfica SHA-256 do convite...
             </p>
           </div>
         )}
 
-        {/* Convite Expirado (HTTP 410) com Auto-Serviço de Reenvio */}
         {rawToken && validationQuery.isError && validationQuery.error.status === 410 && (
           <div
             id="onboarding-expired-box"
-            className="p-5 rounded-2xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/80 space-y-4"
+            className="p-5 rounded-[var(--r-lg)] bg-[var(--warn)]/10 border border-[var(--warn)]/35 space-y-4"
           >
             <div className="flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-5 h-5 text-[var(--warn)] shrink-0 mt-0.5" />
               <div className="space-y-1">
-                <h2 className="text-sm font-display font-bold text-amber-950 dark:text-amber-200">
+                <h2 className="text-sm font-semibold text-[var(--p-ink)]">
                   Este link de convite expirou
                 </h2>
-                <p className="text-xs text-amber-800 dark:text-amber-300">
+                <p className="text-xs text-[var(--p-muted)]">
                   Por segurança corporativa, links de primeiro acesso possuem validade temporária.
                   {expiredEmail && (
                     <>
                       {' '}
                       Destinatário vinculado:{' '}
-                      <span className="font-mono font-semibold">{expiredEmail}</span>.
+                      <span className="t-mono font-semibold text-[var(--p-ink)]">
+                        {expiredEmail}
+                      </span>
+                      .
                     </>
                   )}
                 </p>
@@ -219,100 +212,91 @@ export const OnboardingPage: React.FC = () => {
             </div>
 
             {resendMessage ? (
-              <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-xs text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+              <div className="p-3.5 rounded-[var(--r-md)] bg-[var(--ok)]/10 border border-[var(--ok)]/35 text-xs text-[var(--ok)] flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>{resendMessage}</span>
               </div>
             ) : (
               expiredEmail && (
-                <button
+                <Button
                   type="button"
                   id="btn-solicitar-novo-link"
                   disabled={resendSelfMutation.isPending}
                   onClick={() => resendSelfMutation.mutate(expiredEmail)}
-                  className="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-xs shadow-sky-600/20 transition cursor-pointer"
+                  className="w-full"
                 >
                   <RefreshCw
-                    className={`w-3.5 h-3.5 ${resendSelfMutation.isPending ? 'animate-spin' : ''}`}
+                    className={`w-3.5 h-3.5 mr-1.5 ${resendSelfMutation.isPending ? 'animate-spin' : ''}`}
                   />
-                  <span>
-                    {resendSelfMutation.isPending
-                      ? 'Enviando novo link...'
-                      : 'Solicitar novo link para meu e-mail'}
-                  </span>
-                </button>
+                  {resendSelfMutation.isPending
+                    ? 'Enviando novo link...'
+                    : 'Solicitar novo link para meu e-mail'}
+                </Button>
               )
             )}
           </div>
         )}
 
-        {/* Convite Inválido / Revogado (HTTP 400 / Outros) */}
         {rawToken && validationQuery.isError && validationQuery.error.status !== 410 && (
           <div
             id="onboarding-invalid-box"
-            className="p-5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 space-y-3"
+            className="p-5 rounded-[var(--r-lg)] bg-[var(--danger)]/10 border border-[var(--danger)]/35 space-y-3"
           >
-            <div className="flex items-center gap-2 text-rose-800 dark:text-rose-300 font-semibold text-xs">
-              <AlertTriangle className="w-4 h-4 text-[#E95095] shrink-0" />
+            <div className="flex items-center gap-2 text-[var(--danger)] font-semibold text-xs">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>{validationQuery.error.message || 'Convite inválido ou já utilizado.'}</span>
             </div>
             <Link
               to="/login"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-600 hover:underline"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--p-accent)] hover:underline"
             >
               Voltar para autenticação <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         )}
 
-        {/* Formulário de Onboarding quando token é válido */}
         {validationQuery.isSuccess && validationQuery.data && (
           <form id="form-onboarding" onSubmit={handleSubmit} className="space-y-5">
-            {/* Cartão Somente Leitura dos Dados Cadastrais */}
-            <div className="p-4 rounded-xl bg-slate-100/80 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/70 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="p-4 rounded-[var(--r-lg)] bg-[var(--p-surface)] border border-[var(--p-line)] grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="flex items-start gap-2.5">
-                <UserCheck className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
+                <UserCheck className="w-4 h-4 text-[var(--p-accent)] shrink-0 mt-0.5" />
                 <div>
-                  <span className="block text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                  <span className="block t-label text-[var(--p-muted)]">
                     Titular da Credencial
                   </span>
-                  <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                  <span className="text-xs font-semibold text-[var(--p-ink)]">
                     {validationQuery.data.colaborador_nome}
                   </span>
                 </div>
               </div>
 
               <div className="flex items-start gap-2.5">
-                <Mail className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
+                <Mail className="w-4 h-4 text-[var(--p-accent)] shrink-0 mt-0.5" />
                 <div className="min-w-0">
-                  <span className="block text-[10px] font-mono uppercase tracking-wider text-slate-500">
-                    E-mail Corporativo
-                  </span>
-                  <span className="text-xs font-mono font-medium text-slate-800 dark:text-slate-200 truncate block">
+                  <span className="block t-label text-[var(--p-muted)]">E-mail Corporativo</span>
+                  <span className="text-xs t-mono font-medium text-[var(--p-ink)] truncate block">
                     {validationQuery.data.email}
                   </span>
                 </div>
               </div>
 
               <div className="flex items-start gap-2.5">
-                <Building2 className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
+                <Building2 className="w-4 h-4 text-[var(--p-muted)] shrink-0 mt-0.5" />
                 <div>
-                  <span className="block text-[10px] font-mono uppercase tracking-wider text-slate-500">
-                    Empresa
-                  </span>
-                  <span className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                  <span className="block t-label text-[var(--p-muted)]">Empresa</span>
+                  <span className="text-xs font-medium text-[var(--p-ink)]">
                     {validationQuery.data.empresa_nome}
                   </span>
                 </div>
               </div>
 
               <div className="flex items-start gap-2.5">
-                <Hash className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                <Hash className="w-4 h-4 text-[var(--ok)] shrink-0 mt-0.5" />
                 <div>
-                  <span className="block text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                  <span className="block t-label text-[var(--p-muted)]">
                     Matrícula / Perfil RBAC
                   </span>
-                  <span className="text-xs font-mono font-medium text-slate-800 dark:text-slate-200">
+                  <span className="text-xs t-mono font-medium text-[var(--p-ink)]">
                     {validationQuery.data.matricula} ·{' '}
                     {ROLE_LABEL[validationQuery.data.role] || validationQuery.data.role}
                   </span>
@@ -321,23 +305,22 @@ export const OnboardingPage: React.FC = () => {
             </div>
 
             {completeMutation.isError && (
-              <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0" />
+              <div className="p-3.5 rounded-[var(--r-md)] bg-[var(--danger)]/10 border border-[var(--danger)]/35 text-xs text-[var(--danger)] flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span>{completeMutation.error.message}</span>
               </div>
             )}
 
-            {/* Campos de Senha e Confirmação */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label
                   htmlFor="onboarding-senha"
-                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                  className="block t-micro text-[var(--p-muted)] mb-1.5"
                 >
                   Definir Nova Senha
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--p-muted)]" />
                   <input
                     id="onboarding-senha"
                     type={showPassword ? 'text' : 'password'}
@@ -345,12 +328,12 @@ export const OnboardingPage: React.FC = () => {
                     value={senha}
                     onChange={(e) => setSenha(e.target.value)}
                     placeholder="Mínimo 8 caracteres"
-                    className="w-full rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 pl-10 pr-10 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 transition"
+                    className={inputClass}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-sky-500 cursor-pointer"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--p-muted)] hover:text-[var(--p-accent)] cursor-pointer"
                     aria-label="Alternar visibilidade da senha"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -361,12 +344,12 @@ export const OnboardingPage: React.FC = () => {
               <div>
                 <label
                   htmlFor="onboarding-confirmacao"
-                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                  className="block t-micro text-[var(--p-muted)] mb-1.5"
                 >
                   Confirmar Nova Senha
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--p-muted)]" />
                   <input
                     id="onboarding-confirmacao"
                     type={showPassword ? 'text' : 'password'}
@@ -374,19 +357,16 @@ export const OnboardingPage: React.FC = () => {
                     value={confirmacaoSenha}
                     onChange={(e) => setConfirmacaoSenha(e.target.value)}
                     placeholder="Repita a senha"
-                    className="w-full rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 pl-10 pr-4 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 transition"
+                    className={inputClass}
                   />
                 </div>
               </div>
             </div>
 
-            {/* Medidor Visual de Entropia & Checklist */}
-            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+            <div className="p-3.5 rounded-[var(--r-lg)] bg-[var(--p-surface)] border border-[var(--p-line)] space-y-2.5">
               <div className="flex items-center justify-between text-[11px]">
-                <span className="font-mono uppercase tracking-wider text-slate-500">
-                  Entropia da Credencial
-                </span>
-                <span className="font-mono font-semibold text-slate-700 dark:text-slate-300">
+                <span className="t-label text-[var(--p-muted)]">Entropia da Credencial</span>
+                <span className="t-mono font-semibold text-[var(--p-ink)]">
                   {passwordChecks.score}/5 requisitos
                 </span>
               </div>
@@ -397,9 +377,9 @@ export const OnboardingPage: React.FC = () => {
                     className={`rounded-full transition-colors ${
                       passwordChecks.score >= step
                         ? passwordChecks.score === 5
-                          ? 'bg-emerald-500'
-                          : 'bg-sky-500'
-                        : 'bg-slate-200 dark:bg-slate-700'
+                          ? 'bg-[var(--ok)]'
+                          : 'bg-[var(--p-accent)]'
+                        : 'bg-[var(--p-line)]'
                     }`}
                   />
                 ))}
@@ -407,9 +387,7 @@ export const OnboardingPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] pt-1">
                 <div
                   className={
-                    passwordChecks.minLen
-                      ? 'text-emerald-500 font-medium'
-                      : 'text-slate-500 dark:text-slate-400'
+                    passwordChecks.minLen ? 'text-[var(--ok)] font-medium' : 'text-[var(--p-muted)]'
                   }
                 >
                   ✓ Mínimo de 8 caracteres
@@ -417,8 +395,8 @@ export const OnboardingPage: React.FC = () => {
                 <div
                   className={
                     passwordChecks.hasUpper
-                      ? 'text-emerald-500 font-medium'
-                      : 'text-slate-500 dark:text-slate-400'
+                      ? 'text-[var(--ok)] font-medium'
+                      : 'text-[var(--p-muted)]'
                   }
                 >
                   ✓ Pelo menos 1 letra maiúscula
@@ -426,8 +404,8 @@ export const OnboardingPage: React.FC = () => {
                 <div
                   className={
                     passwordChecks.hasLower
-                      ? 'text-emerald-500 font-medium'
-                      : 'text-slate-500 dark:text-slate-400'
+                      ? 'text-[var(--ok)] font-medium'
+                      : 'text-[var(--p-muted)]'
                   }
                 >
                   ✓ Pelo menos 1 letra minúscula
@@ -435,8 +413,8 @@ export const OnboardingPage: React.FC = () => {
                 <div
                   className={
                     passwordChecks.hasDigit
-                      ? 'text-emerald-500 font-medium'
-                      : 'text-slate-500 dark:text-slate-400'
+                      ? 'text-[var(--ok)] font-medium'
+                      : 'text-[var(--p-muted)]'
                   }
                 >
                   ✓ Pelo menos 1 número
@@ -444,8 +422,8 @@ export const OnboardingPage: React.FC = () => {
                 <div
                   className={
                     passwordChecks.matches
-                      ? 'text-emerald-500 font-medium sm:col-span-2'
-                      : 'text-slate-500 dark:text-slate-400 sm:col-span-2'
+                      ? 'text-[var(--ok)] font-medium sm:col-span-2'
+                      : 'text-[var(--p-muted)] sm:col-span-2'
                   }
                 >
                   ✓ Confirmação idêntica à nova senha
@@ -453,13 +431,12 @@ export const OnboardingPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Termo de Consentimento e Ciência LGPD */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 space-y-2.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
-                <ShieldCheck className="w-4 h-4 text-sky-600" />
+            <div className="p-4 rounded-[var(--r-lg)] bg-[var(--p-surface)] border border-[var(--p-line)] space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--p-ink)]">
+                <ShieldCheck className="w-4 h-4 text-[var(--p-accent)]" />
                 <span>Termo de Ciência e Tratamento de Dados Pessoais (LGPD — v1.0-2026)</span>
               </div>
-              <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+              <p className="text-[11px] leading-relaxed text-[var(--p-muted)]">
                 Declaro ciência de que meus registros de jornada, geolocalização no ato da marcação e
                 assinatura eletrônica de espelho de ponto são processados em estrito cumprimento
                 legal da CLT (Art. 74) e da Portaria MTP nº 671/2021 (REP-P), com preservação
@@ -471,30 +448,30 @@ export const OnboardingPage: React.FC = () => {
                   type="checkbox"
                   checked={aceitouLgpd}
                   onChange={(e) => setAceitouLgpd(e.target.checked)}
-                  className="w-4 h-4 rounded accent-sky-600 cursor-pointer"
+                  className="w-4 h-4 rounded accent-[var(--p-accent)] cursor-pointer"
                 />
-                <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                <span className="text-xs font-semibold text-[var(--p-ink)]">
                   Li e aceito o Termo de Ciência LGPD e Governança de Acesso
                 </span>
               </label>
             </div>
 
-            <button
+            <Button
               type="submit"
               id="onboarding-btn-submit"
               disabled={!passwordChecks.allValid || !aceitouLgpd || completeMutation.isPending}
-              className="w-full py-3 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-semibold text-xs rounded-xl shadow-xs shadow-sky-600/20 transition flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full"
             >
               <span>
                 {completeMutation.isPending
                   ? 'Ativando Credencial & Autenticando...'
                   : 'Concluir Ativação e Entrar na Plataforma'}
               </span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
+              <ArrowRight className="w-4 h-4 ml-1.5" />
+            </Button>
           </form>
         )}
-      </div>
+      </Card>
     </div>
   );
 };

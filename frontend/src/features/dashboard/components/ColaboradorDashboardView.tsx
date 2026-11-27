@@ -190,7 +190,7 @@ export const ColaboradorDashboardView: React.FC<ColaboradorDashboardViewProps> =
         <CardHeader className="flex flex-row items-center justify-between pb-4">
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-[var(--p-accent)]" />
-            <CardTitle className="text-base font-bold text-[var(--p-ink)]">
+            <CardTitle className="text-base font-semibold text-[var(--p-ink)]">
               Minhas Marcações Recentes (Ledger REP-P)
             </CardTitle>
           </div>

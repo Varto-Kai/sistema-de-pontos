@@ -437,7 +437,7 @@ export const DashboardPage: React.FC = () => {
         <TabsContent value="banco-horas" className="space-y-4">
           <Card className="max-w-4xl mx-auto border-[var(--p-line)]">
             <CardHeader className="pb-2">
-              <CardTitle className="text-base font-bold text-[var(--p-ink)]">
+              <CardTitle className="text-base font-semibold text-[var(--p-ink)]">
                 Evolução Mensal de Banco de Horas
               </CardTitle>
               <CardDescription className="text-xs text-[var(--p-muted)]">
@@ -490,7 +490,7 @@ export const DashboardPage: React.FC = () => {
                 {escalaEquipe.map((shift) => (
                   <div key={shift.id} className="flex flex-col rounded-[var(--r-md)] border border-[var(--p-line)] p-4 space-y-1">
                     <span className="text-sm font-medium text-[var(--p-ink)]">{shift.escala}</span>
-                    <span className="text-2xl font-bold text-[var(--p-ink)] tabular-nums">
+                    <span className="text-2xl font-semibold text-[var(--p-ink)] tabular-nums">
                       {totalColaboradores > 0 ? 1 : '—'}
                     </span>
                     <span className="text-xs text-[var(--p-muted)]">

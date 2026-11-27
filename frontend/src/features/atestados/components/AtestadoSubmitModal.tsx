@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Upload, X, FileText, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { apiClient, ApiError } from '@/core/api/client';
+import { Button } from '@/components/ui/button';
 
 interface AtestadoSubmitModalProps {
   isOpen: boolean;
@@ -61,26 +62,40 @@ export const AtestadoSubmitModal: React.FC<AtestadoSubmitModalProps> = ({
 
   if (!isOpen) return null;
 
+  const inputClass =
+    'w-full px-3 py-2 rounded-[var(--r-md)] border border-[var(--p-line)] bg-[var(--p-surface)] text-[var(--p-ink)] text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-accent)]';
+
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-[#1E2D44] shadow-2xl p-6 space-y-4">
-        <div className="flex items-center justify-between">
+    <div
+      className="fixed inset-0 z-50 bg-[var(--p-ink)]/60 backdrop-blur-xs flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="atestado-modal-title"
+    >
+      <div className="w-full max-w-lg rounded-[var(--r-xl)] bg-[var(--p-card)] border border-[var(--p-line)] shadow-[var(--shadow-float)] p-6 space-y-4 text-[var(--p-ink)]">
+        <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
+            <p className="t-label text-[var(--p-muted)] mb-1">Afastamento &amp; Abono</p>
+            <h2 id="atestado-modal-title" className="t-h3 text-[var(--p-ink)]">
               Enviar Atestado Médico
             </h2>
-            <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+            <p className="t-micro text-[var(--p-muted)] flex items-center gap-1.5 mt-1">
+              <ShieldCheck className="w-3.5 h-3.5 text-[var(--ok)] shrink-0" />
               CID e anexo restritos ao RH e titular (LGPD Art. 11)
             </p>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-[#131E33] cursor-pointer">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar"
+            className="p-2 rounded-[var(--r-sm)] text-[var(--p-muted)] hover:text-[var(--p-ink)] hover:bg-[var(--p-surface)] transition-colors cursor-pointer"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {erro && (
-          <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-200 text-xs flex items-center gap-2">
+          <div className="p-3 rounded-[var(--r-md)] bg-[var(--danger)]/10 border border-[var(--danger)]/35 text-[var(--danger)] text-xs flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{erro}</span>
           </div>
@@ -95,7 +110,7 @@ export const AtestadoSubmitModal: React.FC<AtestadoSubmitModalProps> = ({
         >
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold mb-1">Data Início *</label>
+              <label className="block t-micro text-[var(--p-muted)] mb-1">Data Início *</label>
               <input
                 type="date"
                 required
@@ -104,90 +119,100 @@ export const AtestadoSubmitModal: React.FC<AtestadoSubmitModalProps> = ({
                   setDataInicio(e.target.value);
                   if (e.target.value > dataFim) setDataFim(e.target.value);
                 }}
-                className="w-full px-3 py-2 rounded-xl font-mono border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                className={`${inputClass} t-mono`}
               />
             </div>
             <div>
-              <label className="block font-semibold mb-1">Data Fim *</label>
+              <label className="block t-micro text-[var(--p-muted)] mb-1">Data Fim *</label>
               <input
                 type="date"
                 required
                 min={dataInicio}
                 value={dataFim}
                 onChange={(e) => setDataFim(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl font-mono border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                className={`${inputClass} t-mono`}
               />
             </div>
           </div>
 
           {dataInicio === dataFim && (
             <div>
-              <label className="block font-semibold mb-1">Horas de Abono (0 = dia integral)</label>
+              <label className="block t-micro text-[var(--p-muted)] mb-1">
+                Horas de Abono (0 = dia integral)
+              </label>
               <input
                 type="number"
                 min={0}
                 max={24}
                 value={horasAbono}
                 onChange={(e) => setHorasAbono(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl font-mono border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                className={`${inputClass} t-mono`}
               />
             </div>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block font-semibold mb-1">CID (Opcional)</label>
+              <label className="block t-micro text-[var(--p-muted)] mb-1">CID (Opcional)</label>
               <input
                 value={cid}
                 onChange={(e) => setCid(e.target.value)}
                 placeholder="Ex: J11"
-                className="w-full px-3 py-2 rounded-xl font-mono border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                className={`${inputClass} t-mono`}
               />
             </div>
             <div>
-              <label className="block font-semibold mb-1">Médico (Opcional)</label>
+              <label className="block t-micro text-[var(--p-muted)] mb-1">Médico (Opcional)</label>
               <input
                 value={nomeMedico}
                 onChange={(e) => setNomeMedico(e.target.value)}
                 placeholder="Nome do profissional"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                className={inputClass}
               />
             </div>
             <div>
-              <label className="block font-semibold mb-1">CRM (Opcional)</label>
+              <label className="block t-micro text-[var(--p-muted)] mb-1">CRM (Opcional)</label>
               <input
                 value={crmMedico}
                 onChange={(e) => setCrmMedico(e.target.value)}
                 placeholder="CRM-UF 00000"
-                className="w-full px-3 py-2 rounded-xl font-mono border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                className={`${inputClass} t-mono`}
               />
             </div>
           </div>
 
           <div>
-            <label className="block font-semibold mb-1">Descrição / Justificativa *</label>
+            <label className="block t-micro text-[var(--p-muted)] mb-1">
+              Descrição / Justificativa *
+            </label>
             <textarea
               required
               rows={2}
               value={justificativa}
               onChange={(e) => setJustificativa(e.target.value)}
               placeholder="Ex: Afastamento médico por consulta ou repouso"
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+              className={inputClass}
             />
           </div>
 
           <div>
-            <label className="block font-semibold mb-1">Documento Digitalizado (PDF, PNG ou JPG até 10MB)</label>
-            <label className="flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border border-dashed border-slate-300 dark:border-[#1E2D44] hover:border-[#0EA5E9] bg-slate-50/70 dark:bg-[#131E33]/50 cursor-pointer transition">
+            <label className="block t-micro text-[var(--p-muted)] mb-1">
+              Documento Digitalizado (PDF, PNG ou JPG até 10MB)
+            </label>
+            <label className="flex items-center justify-center gap-2 px-4 py-3 rounded-[var(--r-lg)] border border-dashed border-[var(--p-line-strong)] hover:border-[var(--p-accent)] bg-[var(--p-surface)] cursor-pointer transition-colors">
               {arquivo ? (
                 <>
-                  <FileText className="w-4 h-4 text-[#0EA5E9]" />
-                  <span className="font-mono font-semibold truncate max-w-xs">{arquivo.name}</span>
+                  <FileText className="w-4 h-4 text-[var(--p-accent)] shrink-0" />
+                  <span className="t-mono font-medium truncate max-w-xs text-[var(--p-ink)]">
+                    {arquivo.name}
+                  </span>
                 </>
               ) : (
                 <>
-                  <Upload className="w-4 h-4 text-slate-400" />
-                  <span className="text-slate-500">Selecionar atestado (.pdf, .png, .jpg)</span>
+                  <Upload className="w-4 h-4 text-[var(--p-muted)] shrink-0" />
+                  <span className="text-[var(--p-muted)]">
+                    Selecionar atestado (.pdf, .png, .jpg)
+                  </span>
                 </>
               )}
               <input
@@ -199,21 +224,13 @@ export const AtestadoSubmitModal: React.FC<AtestadoSubmitModalProps> = ({
             </label>
           </div>
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-[#1E2D44]">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] cursor-pointer"
-            >
+          <div className="flex justify-end gap-2 pt-3 border-t border-[var(--p-line)]">
+            <Button type="button" variant="outline" size="sm" onClick={onClose}>
               Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={submitMutation.isPending}
-              className="px-5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold cursor-pointer disabled:opacity-60"
-            >
+            </Button>
+            <Button type="submit" size="sm" disabled={submitMutation.isPending}>
               {submitMutation.isPending ? 'Enviando...' : 'Submeter Atestado'}
-            </button>
+            </Button>
           </div>
         </form>
       </div>

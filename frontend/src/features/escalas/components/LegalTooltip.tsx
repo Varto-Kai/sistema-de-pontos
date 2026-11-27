@@ -16,10 +16,10 @@ export const LegalTooltip: React.FC<LegalTooltipProps> = ({
   const [isOpen, setIsOpen] = useState(false);
 
   const variantStyles = {
-    danger: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20 hover:bg-rose-500/20',
-    warning: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 hover:bg-amber-500/20',
-    info: 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20 hover:bg-sky-500/20',
-    neutral: 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20 hover:bg-slate-500/20',
+    danger: 'bg-[var(--danger)]/10 text-[var(--danger)] border-[var(--danger)]/35 hover:bg-[var(--danger)]/20',
+    warning: 'bg-[var(--warn)]/10 text-[var(--warn)] border-[var(--warn)]/35 hover:bg-[var(--warn)]/20',
+    info: 'bg-[var(--info)]/10 text-[var(--info)] border-[var(--info)]/35 hover:bg-[var(--info)]/20',
+    neutral: 'bg-[var(--p-surface)] text-[var(--p-muted)] border-[var(--p-line)] hover:text-[var(--p-ink)]',
   };
 
   return (
@@ -32,7 +32,7 @@ export const LegalTooltip: React.FC<LegalTooltipProps> = ({
     >
       <button
         type="button"
-        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-mono font-medium rounded-full border transition-all cursor-help focus:outline-hidden focus:ring-2 focus:ring-sky-500/40 ${variantStyles[variant]}`}
+        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs t-mono font-medium rounded-[var(--r-btn)] border transition-colors cursor-help focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-accent)] ${variantStyles[variant]}`}
         aria-label={`Informação legal sobre ${info.artigo}`}
       >
         {badgeLabel && <span>{badgeLabel}</span>}
@@ -42,32 +42,28 @@ export const LegalTooltip: React.FC<LegalTooltipProps> = ({
       {isOpen && (
         <div
           role="tooltip"
-          className="absolute z-50 bottom-full left-1/2 -translate-x-1/2 mb-2 w-72 sm:w-80 p-3.5 bg-white dark:bg-[#0D1524] border border-sky-500/30 dark:border-sky-500/40 rounded-2xl shadow-2xl backdrop-blur-md text-left transition-all duration-150 animate-in fade-in zoom-in-95 pointer-events-none"
+          className="absolute z-50 bottom-full left-1/2 -translate-x-1/2 mb-2 w-72 sm:w-80 p-3.5 bg-[var(--p-card)] border border-[var(--p-line-strong)] rounded-[var(--r-lg)] shadow-[var(--shadow-float)] text-left pointer-events-none"
         >
-          {/* Header com Ícone da Balança e Artigo */}
-          <div className="flex items-center gap-2 pb-2 mb-2 border-b border-slate-100 dark:border-[#1E2D44]">
-            <span className="p-1.5 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400">
+          <div className="flex items-center gap-2 pb-2 mb-2 border-b border-[var(--p-line)]">
+            <span className="p-1.5 rounded-[var(--r-sm)] bg-[var(--p-surface)] border border-[var(--p-line)] text-[var(--p-accent)]">
               <Scale className="w-4 h-4" />
             </span>
             <div className="flex-1 min-w-0">
-              <span className="inline-block text-[11px] font-mono font-bold text-sky-600 dark:text-sky-400 uppercase tracking-wider">
+              <span className="inline-block t-label text-[var(--p-accent)]">
                 {info.artigo}
               </span>
             </div>
           </div>
 
-          {/* Título da Norma */}
-          <h5 className="text-xs font-display font-bold text-slate-900 dark:text-white mb-1 leading-snug">
+          <h5 className="text-xs font-semibold text-[var(--p-ink)] mb-1 leading-snug">
             {info.titulo}
           </h5>
 
-          {/* Texto Oficial da Lei */}
-          <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed font-sans">
+          <p className="text-[11px] text-[var(--p-muted)] leading-relaxed">
             {info.texto}
           </p>
 
-          {/* Seta do Tooltip */}
-          <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-px w-2 h-2 bg-white dark:bg-[#0D1524] border-r border-b border-sky-500/30 dark:border-sky-500/40 rotate-45" />
+          <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-px w-2 h-2 bg-[var(--p-card)] border-r border-b border-[var(--p-line-strong)] rotate-45" />
         </div>
       )}
     </div>

@@ -20,6 +20,11 @@ import { apiClient, ApiError } from '@/core/api/client';
 import { useAuthStore } from '@/core/auth/auth-store';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { PageMasthead } from '@/components/cockpit/PageMasthead';
+import { StatusChip } from '@/components/cockpit/StatusChip';
+import { EmptyState } from '@/components/cockpit/EmptyState';
+import { Skeleton } from '@/components/cockpit/Skeleton';
 
 export interface ColaboradorItem {
   id: number;
@@ -44,11 +49,11 @@ export interface ColaboradorItem {
   salario_base?: number | null;
 }
 
-const STATUS_BADGES: Record<string, string> = {
-  ATIVO: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20',
-  FERIAS: 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/20',
-  AFASTADO: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20',
-  DESLIGADO: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/20',
+const STATUS_VARIANT: Record<string, 'ok' | 'info' | 'warn' | 'danger' | 'neutral'> = {
+  ATIVO: 'ok',
+  FERIAS: 'info',
+  AFASTADO: 'warn',
+  DESLIGADO: 'danger',
 };
 
 export const ColaboradoresPage: React.FC = () => {
@@ -69,7 +74,6 @@ export const ColaboradoresPage: React.FC = () => {
   const [bioFotoPreview, setBioFotoPreview] = useState<string | null>(null);
   const [bioLgpdConsent, setBioLgpdConsent] = useState(false);
 
-  // Create form state
   const [form, setForm] = useState({
     nome: '',
     cpf: '',
@@ -86,7 +90,6 @@ export const ColaboradoresPage: React.FC = () => {
     role_convite: 'colaborador',
   });
 
-  // Edit form state
   const [editForm, setEditForm] = useState({
     nome: '',
     email: '',
@@ -288,64 +291,63 @@ export const ColaboradoresPage: React.FC = () => {
     });
   };
 
-  return (
-    <div id="view-colaboradores" className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-              Diretório & Ciclo Contratual
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-[#0EA5E9]/10 text-[#0284C7] dark:text-[#38BDF8] border border-[#0EA5E9]/20">
-              {contadores.total} registros
-            </span>
-          </div>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Gestão unificada de quadro funcional, escalas, salários (RH/Admin) e revogação instantânea no desligamento
-          </p>
+  const inputClass =
+    'w-full px-3 py-2 rounded-[var(--r-md)] border border-[var(--p-line)] bg-[var(--p-surface)] text-xs text-[var(--p-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-accent)]';
+
+  const mastheadVisual = (
+    <div className="p-4 space-y-4">
+      <div className="flex items-center justify-between pb-3 border-b border-[var(--p-line)]">
+        <span className="t-label text-[var(--p-muted)]">Quadro Funcional</span>
+        <span className="t-micro text-[var(--p-accent)]">{contadores.total} registros</span>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Ativos</span>
+          <span className="t-stat-sm font-mono text-[var(--ok)]">{contadores.ativos}</span>
         </div>
-
-        {isAdmin && (
-          <button
-            type="button"
-            id="btn-novo-colaborador"
-            onClick={() => setIsCreateOpen(true)}
-            className="px-4 py-2.5 rounded-2xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold shadow-lg shadow-[#0284C7]/20 flex items-center gap-2 transition cursor-pointer self-start sm:self-auto"
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>Novo Colaborador</span>
-          </button>
-        )}
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Em Férias</span>
+          <span className="t-stat-sm font-mono text-[var(--info)]">{contadores.ferias}</span>
+        </div>
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Afastados</span>
+          <span className="t-stat-sm font-mono text-[var(--warn)]">{contadores.afastados}</span>
+        </div>
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Desligados</span>
+          <span className="t-stat-sm font-mono text-[var(--danger)]">{contadores.desligados}</span>
+        </div>
       </div>
+    </div>
+  );
 
-      {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
-          <div className="text-[11px] font-mono uppercase text-slate-400">Ativos</div>
-          <div className="text-2xl font-extrabold font-mono text-emerald-600 dark:text-emerald-400 mt-1">
-            {contadores.ativos}
-          </div>
-        </Card>
-        <Card className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
-          <div className="text-[11px] font-mono uppercase text-slate-400">Em Férias</div>
-          <div className="text-2xl font-extrabold font-mono text-[#0EA5E9] mt-1">{contadores.ferias}</div>
-        </Card>
-        <Card className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
-          <div className="text-[11px] font-mono uppercase text-slate-400">Afastados</div>
-          <div className="text-2xl font-extrabold font-mono text-amber-500 mt-1">{contadores.afastados}</div>
-        </Card>
-        <Card className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
-          <div className="text-[11px] font-mono uppercase text-slate-400">Desligados</div>
-          <div className="text-2xl font-extrabold font-mono text-rose-500 mt-1">{contadores.desligados}</div>
-        </Card>
-      </div>
+  return (
+    <div id="view-colaboradores" className="space-y-8">
+      <PageMasthead
+        eyebrow="Pessoas & Contratos · RH"
+        title="Diretório & Ciclo Contratual"
+        lead="Gestão unificada de quadro funcional, escalas, salários, biometria facial e revogação instantânea no desligamento."
+        factLabel="colaboradores no quadro"
+        factValue={contadores.total}
+        action={
+          isAdmin ? (
+            <Button type="button" id="btn-novo-colaborador" size="sm" onClick={() => setIsCreateOpen(true)}>
+              <UserPlus className="w-4 h-4 mr-1.5" />
+              Novo Colaborador
+            </Button>
+          ) : (
+            <StatusChip variant="info" label="Visualização de equipe" />
+          )
+        }
+        visual={mastheadVisual}
+      />
 
       {feedback && (
         <div
-          className={`p-4 rounded-2xl border text-xs font-semibold flex items-center justify-between gap-3 ${
+          className={`p-4 rounded-[var(--r-lg)] border text-xs font-medium flex items-center justify-between gap-3 ${
             feedback.type === 'success'
-              ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
-              : 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+              ? 'bg-[var(--ok)]/10 border-[var(--ok)]/35 text-[var(--ok)]'
+              : 'bg-[var(--danger)]/10 border-[var(--danger)]/35 text-[var(--danger)]'
           }`}
         >
           <div className="flex items-center gap-2">
@@ -356,30 +358,29 @@ export const ColaboradoresPage: React.FC = () => {
             )}
             <span>{feedback.text}</span>
           </div>
-          <button onClick={() => setFeedback(null)} className="hover:underline cursor-pointer">
+          <button type="button" onClick={() => setFeedback(null)} className="hover:underline cursor-pointer">
             Fechar
           </button>
         </div>
       )}
 
-      {/* Filtros */}
-      <Card className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
+      <Card className="p-4 rounded-[var(--r-xl)] border-[var(--p-line)] bg-[var(--p-card)]">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[var(--p-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
               placeholder="Buscar nome, matrícula, e-mail ou CPF..."
-              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] text-xs focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+              className={`${inputClass} pl-9`}
             />
           </div>
 
           <select
             value={statusFiltro}
             onChange={(e) => setStatusFiltro(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] text-xs"
+            className={inputClass}
           >
             <option value="TODOS">Todos os Status Contratuais</option>
             <option value="ATIVO">Ativos</option>
@@ -391,7 +392,7 @@ export const ColaboradoresPage: React.FC = () => {
           <select
             value={departamentoFiltro}
             onChange={(e) => setDepartamentoFiltro(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] text-xs"
+            className={inputClass}
           >
             <option value="TODOS">Todos os Departamentos</option>
             {departamentos.map((d) => (
@@ -403,40 +404,39 @@ export const ColaboradoresPage: React.FC = () => {
         </div>
       </Card>
 
-      {/* Tabela */}
-      <Card className="rounded-3xl overflow-hidden border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-[#1E2D44] text-[11px] font-mono uppercase text-slate-400 bg-slate-50/70 dark:bg-[#131E33]/60">
-                <th className="py-3.5 px-4">Colaborador</th>
-                <th className="py-3.5 px-4">Matrícula / CPF</th>
-                <th className="py-3.5 px-4">Cargo & Área</th>
-                <th className="py-3.5 px-4">Contrato & Escala</th>
-                {isAdmin && <th className="py-3.5 px-4">Salário Base</th>}
-                <th className="py-3.5 px-4">Status</th>
-                {isAdmin && <th className="py-3.5 px-4 text-right">Ações</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-[#1E2D44] text-xs">
-              {isLoading ? (
-                <tr>
-                  <td colSpan={isAdmin ? 7 : 5} className="py-10 text-center font-mono text-slate-400">
-                    Carregando quadro funcional...
-                  </td>
+      <Card className="rounded-[var(--r-xl)] overflow-hidden border-[var(--p-line)] bg-[var(--p-card)]">
+        {isLoading ? (
+          <div className="p-6 space-y-2">
+            <Skeleton className="h-12" />
+            <Skeleton className="h-12" />
+          </div>
+        ) : colaboradores.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              title="Nenhum colaborador encontrado"
+              description="Nenhum colaborador encontrado para os filtros aplicados."
+            />
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[var(--p-line)] t-label text-[var(--p-muted)] bg-[var(--p-surface)]">
+                  <th className="py-3.5 px-4 font-medium">Colaborador</th>
+                  <th className="py-3.5 px-4 font-medium">Matrícula / CPF</th>
+                  <th className="py-3.5 px-4 font-medium">Cargo &amp; Área</th>
+                  <th className="py-3.5 px-4 font-medium">Contrato &amp; Escala</th>
+                  {isAdmin && <th className="py-3.5 px-4 font-medium">Salário Base</th>}
+                  <th className="py-3.5 px-4 font-medium">Status</th>
+                  {isAdmin && <th className="py-3.5 px-4 text-right font-medium">Ações</th>}
                 </tr>
-              ) : colaboradores.length === 0 ? (
-                <tr>
-                  <td colSpan={isAdmin ? 7 : 5} className="py-10 text-center text-slate-400">
-                    Nenhum colaborador encontrado para os filtros aplicados.
-                  </td>
-                </tr>
-              ) : (
-                colaboradores.map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-50/70 dark:hover:bg-[#131E33]/50 transition">
+              </thead>
+              <tbody className="divide-y divide-[var(--p-line)] text-xs">
+                {colaboradores.map((c) => (
+                  <tr key={c.id} className="hover:bg-[var(--p-surface)] transition-colors">
                     <td className="py-3.5 px-4">
-                      <div className="font-bold text-slate-900 dark:text-white">{c.nome}</div>
-                      <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
+                      <div className="font-semibold text-[var(--p-ink)]">{c.nome}</div>
+                      <div className="t-micro text-[var(--p-muted)] flex items-center gap-2 mt-0.5 flex-wrap">
                         {c.email && (
                           <span className="inline-flex items-center gap-1">
                             <Mail className="w-3 h-3" /> {c.email}
@@ -449,92 +449,99 @@ export const ColaboradoresPage: React.FC = () => {
                         )}
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 font-mono">
-                      <div className="font-semibold text-slate-800 dark:text-slate-200">{c.matricula}</div>
-                      <div className="text-[11px] text-slate-400">{c.cpf_mascarado}</div>
+                    <td className="py-3.5 px-4 t-mono">
+                      <div className="font-medium text-[var(--p-ink)]">{c.matricula}</div>
+                      <div className="t-micro text-[var(--p-muted)]">{c.cpf_mascarado}</div>
                     </td>
                     <td className="py-3.5 px-4">
-                      <div className="font-semibold text-slate-800 dark:text-slate-200">{c.cargo}</div>
-                      <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                      <div className="font-medium text-[var(--p-ink)]">{c.cargo}</div>
+                      <div className="t-micro text-[var(--p-muted)] flex items-center gap-1 mt-0.5">
                         <Building2 className="w-3 h-3" /> {c.departamento}
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 font-mono">
-                      <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-[#131E33] text-slate-700 dark:text-slate-300 text-[11px] font-bold">
-                        {c.tipo_contrato} • {c.escala_tipo}
-                      </span>
+                    <td className="py-3.5 px-4 t-mono">
+                      <Badge variant="outline" className="t-micro">
+                        {c.tipo_contrato} · {c.escala_tipo}
+                      </Badge>
                       {c.data_admissao && (
-                        <div className="text-[10px] text-slate-400 mt-1">Adm: {c.data_admissao}</div>
+                        <div className="t-micro text-[var(--p-muted)] mt-1">Adm: {c.data_admissao}</div>
                       )}
                     </td>
                     {isAdmin && (
-                      <td className="py-3.5 px-4 font-mono font-bold text-slate-800 dark:text-slate-200">
+                      <td className="py-3.5 px-4 t-mono font-semibold text-[var(--p-ink)]">
                         {c.salario_base != null
                           ? `R$ ${Number(c.salario_base).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
                           : '—'}
                       </td>
                     )}
                     <td className="py-3.5 px-4">
-                      <Badge
-                        variant="outline"
-                        className={`font-mono text-[10px] ${STATUS_BADGES[c.status_contratual] || ''}`}
-                      >
-                        {c.status_contratual}
-                      </Badge>
+                      <StatusChip
+                        variant={STATUS_VARIANT[c.status_contratual] || 'neutral'}
+                        label={c.status_contratual}
+                      />
                     </td>
                     {isAdmin && (
                       <td className="py-3.5 px-4 text-right">
                         <div className="inline-flex items-center gap-1.5">
-                          <button
+                          <Button
                             type="button"
+                            variant="outline"
+                            size="sm"
                             onClick={() => {
                               setBioModalColab(c);
                               setBioPinInput('');
                               setBioFotoPreview(null);
                               setBioLgpdConsent(false);
                             }}
-                            className="px-2.5 py-1.5 rounded-xl border border-[#0EA5E9]/30 bg-[#0EA5E9]/10 text-[#0284C7] dark:text-[#38BDF8] hover:bg-[#0EA5E9]/20 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition"
                             title="Gerenciar Biometria Facial e PIN de Ponto"
                           >
-                            <Camera className="w-3 h-3" /> Biometria / PIN
-                          </button>
-                          <button
+                            <Camera className="w-3 h-3 mr-1" /> Biometria / PIN
+                          </Button>
+                          <Button
                             type="button"
+                            variant="outline"
+                            size="sm"
                             onClick={() => openEditModal(c)}
-                            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-[#1E2D44] hover:border-[#0EA5E9] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                           >
-                            <Edit3 className="w-3 h-3" /> Editar
-                          </button>
-                          <button
+                            <Edit3 className="w-3 h-3 mr-1" /> Editar
+                          </Button>
+                          <Button
                             type="button"
+                            variant="destructive"
+                            size="sm"
                             onClick={() => {
                               setStatusModalColab(c);
                               setNovoStatus(c.status_contratual);
                             }}
-                            className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 hover:bg-rose-500 hover:text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition"
                           >
-                            <UserX className="w-3 h-3" /> Status
-                          </button>
+                            <UserX className="w-3 h-3 mr-1" /> Status
+                          </Button>
                         </div>
                       </td>
                     )}
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
 
-      {/* Modal Criar Colaborador */}
       {isCreateOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl rounded-3xl bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-[#1E2D44] shadow-2xl p-6 max-h-[90vh] overflow-y-auto space-y-5">
+        <div
+          className="fixed inset-0 z-50 bg-[var(--p-ink)]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-2xl rounded-[var(--r-xl)] bg-[var(--p-card)] border border-[var(--p-line)] shadow-[var(--shadow-float)] p-6 max-h-[90vh] overflow-y-auto space-y-5 text-[var(--p-ink)]">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
-                Cadastrar Novo Colaborador
-              </h2>
-              <button onClick={() => setIsCreateOpen(false)} className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-[#131E33] cursor-pointer">
+              <h2 className="t-h3 text-[var(--p-ink)]">Cadastrar Novo Colaborador</h2>
+              <button
+                type="button"
+                onClick={() => setIsCreateOpen(false)}
+                aria-label="Fechar"
+                className="p-1.5 rounded-[var(--r-sm)] text-[var(--p-muted)] hover:bg-[var(--p-surface)] cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -547,65 +554,65 @@ export const ColaboradoresPage: React.FC = () => {
               className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs"
             >
               <div>
-                <label className="block font-semibold mb-1">Nome Completo *</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Nome Completo *</label>
                 <input
                   required
                   value={form.nome}
                   onChange={(e) => setForm({ ...form, nome: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">CPF (11 dígitos) *</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">CPF (11 dígitos) *</label>
                 <input
                   required
                   value={form.cpf}
                   onChange={(e) => setForm({ ...form, cpf: e.target.value })}
                   placeholder="000.000.000-00"
-                  className="w-full px-3 py-2 rounded-xl font-mono border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                  className={`${inputClass} t-mono`}
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">E-mail Corporativo</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">E-mail Corporativo</label>
                 <input
                   type="email"
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">Telefone</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Telefone</label>
                 <input
                   value={form.telefone}
                   onChange={(e) => setForm({ ...form, telefone: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">Cargo *</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Cargo *</label>
                 <input
                   required
                   value={form.cargo}
                   onChange={(e) => setForm({ ...form, cargo: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">Departamento *</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Departamento *</label>
                 <input
                   required
                   value={form.departamento}
                   onChange={(e) => setForm({ ...form, departamento: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">Tipo de Contrato</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Tipo de Contrato</label>
                 <select
                   value={form.tipo_contrato}
                   onChange={(e) => setForm({ ...form, tipo_contrato: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                  className={inputClass}
                 >
                   <option value="CLT">CLT</option>
                   <option value="ESTAGIO">Estágio</option>
@@ -615,11 +622,11 @@ export const ColaboradoresPage: React.FC = () => {
                 </select>
               </div>
               <div>
-                <label className="block font-semibold mb-1">Escala</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Escala</label>
                 <select
                   value={form.escala_tipo}
                   onChange={(e) => setForm({ ...form, escala_tipo: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                  className={inputClass}
                 >
                   <option value="5x2">5x2 Comercial</option>
                   <option value="6x1">6x1 Operacional</option>
@@ -627,31 +634,31 @@ export const ColaboradoresPage: React.FC = () => {
                 </select>
               </div>
               <div>
-                <label className="block font-semibold mb-1">Data de Admissão</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Data de Admissão</label>
                 <input
                   type="date"
                   value={form.data_admissao}
                   onChange={(e) => setForm({ ...form, data_admissao: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl font-mono border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                  className={`${inputClass} t-mono`}
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">Salário Base (R$)</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Salário Base (R$)</label>
                 <input
                   type="number"
                   step="0.01"
                   value={form.salario_base}
                   onChange={(e) => setForm({ ...form, salario_base: e.target.value })}
                   placeholder="Ex: 4500.00"
-                  className="w-full px-3 py-2 rounded-xl font-mono border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                  className={`${inputClass} t-mono`}
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">Gestor Direto</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Gestor Direto</label>
                 <select
                   value={form.gestor_id}
                   onChange={(e) => setForm({ ...form, gestor_id: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                  className={inputClass}
                 >
                   <option value="">Sem gestor atribuído</option>
                   {colaboradores.map((g) => (
@@ -662,11 +669,11 @@ export const ColaboradoresPage: React.FC = () => {
                 </select>
               </div>
               <div>
-                <label className="block font-semibold mb-1">Perfil de Acesso (Convite)</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Perfil de Acesso (Convite)</label>
                 <select
                   value={form.role_convite}
                   onChange={(e) => setForm({ ...form, role_convite: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                  className={inputClass}
                 >
                   <option value="colaborador">Colaborador</option>
                   <option value="gestor">Gestor</option>
@@ -674,43 +681,44 @@ export const ColaboradoresPage: React.FC = () => {
                 </select>
               </div>
 
-              <label className="sm:col-span-2 flex items-center gap-2 pt-1 cursor-pointer">
+              <label className="sm:col-span-2 flex items-center gap-2 pt-1 cursor-pointer text-[var(--p-ink)]">
                 <input
                   type="checkbox"
                   checked={form.enviar_convite}
                   onChange={(e) => setForm({ ...form, enviar_convite: e.target.checked })}
+                  className="accent-[var(--p-accent)]"
                 />
                 <span>Enviar convite criptográfico de onboarding imediatamente para o e-mail informado</span>
               </label>
 
-              <div className="sm:col-span-2 flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-[#1E2D44]">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] font-semibold cursor-pointer"
-                >
+              <div className="sm:col-span-2 flex justify-end gap-2 pt-3 border-t border-[var(--p-line)]">
+                <Button type="button" variant="outline" size="sm" onClick={() => setIsCreateOpen(false)}>
                   Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={createMutation.isPending}
-                  className="px-5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold cursor-pointer disabled:opacity-60"
-                >
+                </Button>
+                <Button type="submit" size="sm" disabled={createMutation.isPending}>
                   {createMutation.isPending ? 'Salvando...' : 'Salvar Colaborador'}
-                </button>
+                </Button>
               </div>
             </form>
           </div>
         </div>
       )}
 
-      {/* Modal Editar */}
       {editingColab && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-[#1E2D44] p-6 space-y-4">
+        <div
+          className="fixed inset-0 z-50 bg-[var(--p-ink)]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-lg rounded-[var(--r-xl)] bg-[var(--p-card)] border border-[var(--p-line)] shadow-[var(--shadow-float)] p-6 space-y-4 text-[var(--p-ink)]">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-extrabold">Editar {editingColab.nome}</h2>
-              <button onClick={() => setEditingColab(null)} className="cursor-pointer">
+              <h2 className="t-h3 text-[var(--p-ink)]">Editar {editingColab.nome}</h2>
+              <button
+                type="button"
+                onClick={() => setEditingColab(null)}
+                aria-label="Fechar"
+                className="p-1.5 rounded-[var(--r-sm)] text-[var(--p-muted)] hover:bg-[var(--p-surface)] cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -722,86 +730,86 @@ export const ColaboradoresPage: React.FC = () => {
               className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs"
             >
               <div className="sm:col-span-2">
-                <label className="block font-semibold mb-1">Nome</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Nome</label>
                 <input
                   value={editForm.nome}
                   onChange={(e) => setEditForm({ ...editForm, nome: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">Cargo</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Cargo</label>
                 <input
                   value={editForm.cargo}
                   onChange={(e) => setEditForm({ ...editForm, cargo: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">Departamento</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Departamento</label>
                 <input
                   value={editForm.departamento}
                   onChange={(e) => setEditForm({ ...editForm, departamento: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">E-mail</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">E-mail</label>
                 <input
                   value={editForm.email}
                   onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">Salário Base (R$)</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Salário Base (R$)</label>
                 <input
                   type="number"
                   step="0.01"
                   value={editForm.salario_base}
                   onChange={(e) => setEditForm({ ...editForm, salario_base: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl font-mono border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                  className={`${inputClass} t-mono`}
                 />
               </div>
-              <div className="sm:col-span-2 flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-[#1E2D44]">
-                <button
-                  type="button"
-                  onClick={() => setEditingColab(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] cursor-pointer"
-                >
+              <div className="sm:col-span-2 flex justify-end gap-2 pt-3 border-t border-[var(--p-line)]">
+                <Button type="button" variant="outline" size="sm" onClick={() => setEditingColab(null)}>
                   Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={updateMutation.isPending}
-                  className="px-5 py-2 rounded-xl bg-[#0284C7] text-white font-bold cursor-pointer"
-                >
+                </Button>
+                <Button type="submit" size="sm" disabled={updateMutation.isPending}>
                   Atualizar
-                </button>
+                </Button>
               </div>
             </form>
           </div>
         </div>
       )}
 
-      {/* Modal Alterar Status Contratual */}
       {statusModalColab && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-[#1E2D44] p-6 space-y-4">
+        <div
+          className="fixed inset-0 z-50 bg-[var(--p-ink)]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-[var(--r-xl)] bg-[var(--p-card)] border border-[var(--p-line)] shadow-[var(--shadow-float)] p-6 space-y-4 text-[var(--p-ink)]">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-extrabold">Alterar Status — {statusModalColab.nome}</h2>
-              <button onClick={() => setStatusModalColab(null)} className="cursor-pointer">
+              <h2 className="t-h3 text-[var(--p-ink)]">Alterar Status — {statusModalColab.nome}</h2>
+              <button
+                type="button"
+                onClick={() => setStatusModalColab(null)}
+                aria-label="Fechar"
+                className="p-1.5 rounded-[var(--r-sm)] text-[var(--p-muted)] hover:bg-[var(--p-surface)] cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-semibold mb-1">Novo Status Contratual</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">Novo Status Contratual</label>
                 <select
                   value={novoStatus}
                   onChange={(e) => setNovoStatus(e.target.value as any)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                  className={inputClass}
                 >
                   <option value="ATIVO">ATIVO</option>
                   <option value="FERIAS">FERIAS</option>
@@ -811,7 +819,7 @@ export const ColaboradoresPage: React.FC = () => {
               </div>
 
               {novoStatus === 'DESLIGADO' && (
-                <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 flex items-start gap-2">
+                <div className="p-3 rounded-[var(--r-lg)] bg-[var(--danger)]/10 border border-[var(--danger)]/35 text-[var(--danger)] flex items-start gap-2">
                   <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>
                     Ao confirmar o desligamento, o usuário será inativado, sessões JWT serão revogadas via token_version e credenciais offline serão invalidadas imediatamente.
@@ -820,103 +828,90 @@ export const ColaboradoresPage: React.FC = () => {
               )}
 
               <div>
-                <label className="block font-semibold mb-1">Motivo / Observação (Auditoria)</label>
+                <label className="block t-micro text-[var(--p-muted)] mb-1">
+                  Motivo / Observação (Auditoria)
+                </label>
                 <input
                   value={motivoStatus}
                   onChange={(e) => setMotivoStatus(e.target.value)}
                   placeholder="Ex: Rescisão contratual / Retorno de licença"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33]"
+                  className={inputClass}
                 />
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-[#1E2D44] text-xs">
-              <button
-                type="button"
-                onClick={() => setStatusModalColab(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] cursor-pointer"
-              >
+            <div className="flex justify-end gap-2 pt-3 border-t border-[var(--p-line)] text-xs">
+              <Button type="button" variant="outline" size="sm" onClick={() => setStatusModalColab(null)}>
                 Cancelar
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant={novoStatus === 'DESLIGADO' ? 'destructive' : 'default'}
+                size="sm"
                 disabled={statusMutation.isPending}
                 onClick={() => statusMutation.mutate()}
-                className={`px-5 py-2 rounded-xl text-white font-bold cursor-pointer ${
-                  novoStatus === 'DESLIGADO' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-[#0284C7] hover:bg-[#0369A1]'
-                }`}
               >
                 Confirmar Status
-              </button>
+              </Button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Modal Biometria Facial & PIN de Ponto */}
       {bioModalColab && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-[#0D1524] border border-slate-200 dark:border-[#1E2D44] p-6 space-y-5 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-[#1E2D44]">
+        <div
+          className="fixed inset-0 z-50 bg-[var(--p-ink)]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-lg rounded-[var(--r-xl)] bg-[var(--p-card)] border border-[var(--p-line)] shadow-[var(--shadow-float)] p-6 space-y-5 max-h-[90vh] overflow-y-auto text-[var(--p-ink)]">
+            <div className="flex items-center justify-between border-b pb-3 border-[var(--p-line)]">
               <div>
-                <h2 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Camera className="w-4 h-4 text-[#0EA5E9]" />
-                  Biometria Facial & PIN — {bioModalColab.nome}
+                <h2 className="t-h3 text-[var(--p-ink)] flex items-center gap-2">
+                  <Camera className="w-4 h-4 text-[var(--p-accent)]" />
+                  Biometria Facial &amp; PIN — {bioModalColab.nome}
                 </h2>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="t-micro text-[var(--p-muted)] mt-0.5">
                   Autenticação touchless para totens de autoatendimento e contingência Portaria 671
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setBioModalColab(null)}
-                className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-[#131E33] cursor-pointer"
+                aria-label="Fechar"
+                className="p-1.5 rounded-[var(--r-sm)] text-[var(--p-muted)] hover:bg-[var(--p-surface)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Status Atual */}
             <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-[#131E33] border border-slate-200 dark:border-[#1E2D44] space-y-1">
-                <span className="text-[10px] uppercase font-mono text-slate-400">Biometria Facial</span>
-                <div className="flex items-center gap-1.5 font-bold">
-                  {bioStatus?.tem_biometria ? (
-                    <span className="text-emerald-500 flex items-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Cadastrada
-                    </span>
-                  ) : (
-                    <span className="text-amber-500 flex items-center gap-1">
-                      <AlertTriangle className="w-3.5 h-3.5" /> Não cadastrada
-                    </span>
-                  )}
+              <div className="p-3 rounded-[var(--r-lg)] bg-[var(--p-surface)] border border-[var(--p-line)] space-y-1">
+                <span className="t-label text-[var(--p-muted)]">Biometria Facial</span>
+                <div>
+                  <StatusChip
+                    variant={bioStatus?.tem_biometria ? 'ok' : 'warn'}
+                    label={bioStatus?.tem_biometria ? 'Cadastrada' : 'Não cadastrada'}
+                  />
                 </div>
               </div>
 
-              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-[#131E33] border border-slate-200 dark:border-[#1E2D44] space-y-1">
-                <span className="text-[10px] uppercase font-mono text-slate-400">PIN de Ponto</span>
-                <div className="flex items-center gap-1.5 font-bold">
-                  {bioStatus?.tem_pin ? (
-                    <span className="text-emerald-500 flex items-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Ativo
-                    </span>
-                  ) : (
-                    <span className="text-slate-400 flex items-center gap-1">
-                      <KeyRound className="w-3.5 h-3.5" /> Não configurado
-                    </span>
-                  )}
+              <div className="p-3 rounded-[var(--r-lg)] bg-[var(--p-surface)] border border-[var(--p-line)] space-y-1">
+                <span className="t-label text-[var(--p-muted)]">PIN de Ponto</span>
+                <div>
+                  <StatusChip
+                    variant={bioStatus?.tem_pin ? 'ok' : 'neutral'}
+                    label={bioStatus?.tem_pin ? 'Ativo' : 'Não configurado'}
+                  />
                 </div>
               </div>
             </div>
 
-            {/* Seção 1: PIN de Ponto Numérico */}
-            <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50/50 dark:bg-[#131E33]/40 space-y-3 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold flex items-center gap-1.5 text-slate-800 dark:text-slate-200">
-                  <KeyRound className="w-3.5 h-3.5 text-[#0EA5E9]" />
-                  Definir PIN Numérico (4 a 6 dígitos)
-                </span>
-              </div>
+            <div className="p-4 rounded-[var(--r-lg)] border border-[var(--p-line)] bg-[var(--p-surface)] space-y-3 text-xs">
+              <span className="font-semibold flex items-center gap-1.5 text-[var(--p-ink)]">
+                <KeyRound className="w-3.5 h-3.5 text-[var(--p-accent)]" />
+                Definir PIN Numérico (4 a 6 dígitos)
+              </span>
               <div className="flex items-center gap-2">
                 <input
                   type="password"
@@ -924,46 +919,46 @@ export const ColaboradoresPage: React.FC = () => {
                   placeholder="Ex: 1234"
                   value={bioPinInput}
                   onChange={(e) => setBioPinInput(e.target.value.replace(/\D/g, ''))}
-                  className="flex-1 px-3 py-2 rounded-xl font-mono text-center tracking-widest text-base border border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]"
+                  className="flex-1 px-3 py-2 rounded-[var(--r-md)] t-mono text-center tracking-widest text-base border border-[var(--p-line)] bg-[var(--p-card)] text-[var(--p-ink)]"
                 />
-                <button
+                <Button
                   type="button"
+                  size="sm"
                   disabled={bioPinInput.length < 4 || pinMutation.isPending}
                   onClick={() => pinMutation.mutate()}
-                  className="px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] disabled:opacity-50 text-white font-bold cursor-pointer transition"
                 >
                   {pinMutation.isPending ? 'Salvando…' : 'Salvar PIN'}
-                </button>
+                </Button>
               </div>
             </div>
 
-            {/* Seção 2: Biometria Facial */}
-            <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50/50 dark:bg-[#131E33]/40 space-y-3 text-xs">
-              <span className="font-bold flex items-center gap-1.5 text-slate-800 dark:text-slate-200">
-                <Camera className="w-3.5 h-3.5 text-[#0EA5E9]" />
+            <div className="p-4 rounded-[var(--r-lg)] border border-[var(--p-line)] bg-[var(--p-surface)] space-y-3 text-xs">
+              <span className="font-semibold flex items-center gap-1.5 text-[var(--p-ink)]">
+                <Camera className="w-3.5 h-3.5 text-[var(--p-accent)]" />
                 Foto de Referência para Reconhecimento
               </span>
 
-              <div className="flex flex-col items-center justify-center p-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1524]">
+              <div className="flex flex-col items-center justify-center p-4 rounded-[var(--r-md)] border border-dashed border-[var(--p-line-strong)] bg-[var(--p-card)]">
                 {bioFotoPreview ? (
                   <div className="relative">
                     <img
                       src={bioFotoPreview}
                       alt="Selfie"
-                      className="w-32 h-32 object-cover rounded-full border-2 border-[#0EA5E9]"
+                      className="w-32 h-32 object-cover rounded-full border-2 border-[var(--p-accent)]"
                     />
                     <button
                       type="button"
                       onClick={() => setBioFotoPreview(null)}
-                      className="absolute -top-1 -right-1 p-1 bg-rose-500 text-white rounded-full cursor-pointer"
+                      aria-label="Remover foto"
+                      className="absolute -top-1 -right-1 p-1 bg-[var(--danger)] text-[var(--destructive-foreground)] rounded-full cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                     </button>
                   </div>
                 ) : (
                   <label className="cursor-pointer flex flex-col items-center gap-2">
-                    <Camera className="w-8 h-8 text-slate-400" />
-                    <span className="text-[11px] font-semibold text-[#0EA5E9]">
+                    <Camera className="w-8 h-8 text-[var(--p-muted)]" />
+                    <span className="text-[11px] font-medium text-[var(--p-accent)]">
                       Clique para selecionar foto ou capturar selfie
                     </span>
                     <input
@@ -984,38 +979,33 @@ export const ColaboradoresPage: React.FC = () => {
                 )}
               </div>
 
-              {/* Consentimento LGPD */}
-              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#0EA5E9]/5 border border-[#0EA5E9]/20 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer">
+              <label className="flex items-start gap-2.5 p-3 rounded-[var(--r-md)] bg-[var(--p-card)] border border-[var(--p-line)] text-[11px] text-[var(--p-muted)] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={bioLgpdConsent}
                   onChange={(e) => setBioLgpdConsent(e.target.checked)}
-                  className="mt-0.5 rounded text-[#0EA5E9]"
+                  className="mt-0.5 rounded accent-[var(--p-accent)]"
                 />
                 <span className="flex-1 leading-relaxed">
-                  <strong className="text-slate-900 dark:text-white">Consentimento LGPD (Art. 11):</strong> Autorizo a extração e o tratamento do vetor biométrico facial exclusivamente para fins de autenticação de presença e conformidade trabalhista na Portaria MTP nº 671/2021.
+                  <strong className="text-[var(--p-ink)]">Consentimento LGPD (Art. 11):</strong> Autorizo a extração e o tratamento do vetor biométrico facial exclusivamente para fins de autenticação de presença e conformidade trabalhista na Portaria MTP nº 671/2021.
                 </span>
               </label>
 
-              <button
+              <Button
                 type="button"
                 disabled={!bioFotoPreview || !bioLgpdConsent || bioMutation.isPending}
                 onClick={() => bioMutation.mutate()}
-                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold cursor-pointer transition flex items-center justify-center gap-2"
+                className="w-full"
               >
-                <ShieldCheck className="w-4 h-4" />
+                <ShieldCheck className="w-4 h-4 mr-1.5" />
                 {bioMutation.isPending ? 'Processando Biometria…' : 'Salvar Biometria Facial'}
-              </button>
+              </Button>
             </div>
 
-            <div className="flex justify-end pt-2 border-t border-slate-200 dark:border-[#1E2D44]">
-              <button
-                type="button"
-                onClick={() => setBioModalColab(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-[#1E2D44] text-xs font-semibold cursor-pointer"
-              >
+            <div className="flex justify-end pt-2 border-t border-[var(--p-line)]">
+              <Button type="button" variant="outline" size="sm" onClick={() => setBioModalColab(null)}>
                 Fechar
-              </button>
+              </Button>
             </div>
           </div>
         </div>

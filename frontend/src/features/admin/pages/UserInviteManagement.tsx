@@ -16,6 +16,11 @@ import {
 import { apiClient, ApiError } from '@/core/api/client';
 import { ROLE_LABEL } from '@/core/auth/rbac';
 import type { UserRole } from '@/core/auth/auth-store';
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { PageMasthead } from '@/components/cockpit/PageMasthead';
+import { StatusChip } from '@/components/cockpit/StatusChip';
+import { EmptyState } from '@/components/cockpit/EmptyState';
 
 interface InviteItem {
   id: number;
@@ -182,188 +187,214 @@ export const UserInviteManagement: React.FC = () => {
     createInviteMutation.mutate();
   };
 
-  return (
-    <div id="view-admin-convites" className="space-y-6">
-      {/* Cabeçalho da Página */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl sm:text-3xl font-display font-extrabold text-slate-900 dark:text-white">
-              Provisionamento & Governança Multi-Admin
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
-              IAM & LGPD
-            </span>
-          </div>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Gestão de convites criptográficos SHA-256 e quórum mínimo de administradores
-          </p>
+  const inputClass =
+    'w-full rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)] px-3 py-2 text-xs text-[var(--p-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-accent)]';
+
+  const mastheadVisual = (
+    <div className="p-4 space-y-4">
+      <div className="flex items-center justify-between pb-3 border-b border-[var(--p-line)]">
+        <span className="t-label text-[var(--p-muted)]">Governança Multi-Admin</span>
+        <StatusChip
+          variant={gov?.quorum_minimo_atingido ? 'ok' : 'warn'}
+          label={gov?.estado_governanca || 'CARREGANDO'}
+        />
+      </div>
+      <div className="grid grid-cols-3 gap-3">
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Admins Ativos</span>
+          <span className="t-stat-sm font-mono text-[var(--p-ink)]">{totalAdminsAtivos}</span>
+        </div>
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Usuários Ativos</span>
+          <span className="t-stat-sm font-mono text-[var(--p-ink)]">
+            {gov?.total_usuarios_ativos ?? 0}
+          </span>
+        </div>
+        <div className="p-3 rounded-[var(--r-md)] bg-[var(--p-surface)] border border-[var(--p-line)]">
+          <span className="t-micro text-[var(--p-muted)] block">Convites</span>
+          <span className="t-stat-sm font-mono text-[var(--p-accent)]">{inviteItems.length}</span>
         </div>
       </div>
+    </div>
+  );
 
-      {/* Banner de Governança Multi-Admin */}
+  return (
+    <div id="view-admin-convites" className="space-y-8">
+      <PageMasthead
+        eyebrow="IAM & LGPD · Controle de Acesso"
+        title="Provisionamento & Governança Multi-Admin"
+        lead="Gestão de convites criptográficos SHA-256 e quórum mínimo de administradores corporativos."
+        factLabel="administradores ativos"
+        factValue={totalAdminsAtivos}
+        action={
+          <StatusChip
+            variant={gov?.quorum_minimo_atingido ? 'ok' : 'warn'}
+            label={gov?.quorum_minimo_atingido ? 'Quórum mínimo atingido' : 'Modo Bootstrap'}
+          />
+        }
+        visual={mastheadVisual}
+      />
+
       {gov && (
         <div
           id="banner-governanca-multiadmin"
-          className={`p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+          className={`p-5 rounded-[var(--r-xl)] border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
             gov.quorum_minimo_atingido
-              ? 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-800/70'
-              : 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800/80'
+              ? 'bg-[var(--ok)]/10 border-[var(--ok)]/35'
+              : 'bg-[var(--warn)]/10 border-[var(--warn)]/35'
           }`}
         >
           <div className="flex items-start gap-3.5">
             {gov.quorum_minimo_atingido ? (
-              <ShieldCheck className="w-6 h-6 text-[#46C655] shrink-0 mt-0.5" />
+              <ShieldCheck className="w-6 h-6 text-[var(--ok)] shrink-0 mt-0.5" />
             ) : (
-              <ShieldAlert className="w-6 h-6 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <ShieldAlert className="w-6 h-6 text-[var(--warn)] shrink-0 mt-0.5" />
             )}
             <div className="space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-sm font-display font-bold text-slate-900 dark:text-white">
+                <h2 className="text-sm font-semibold text-[var(--p-ink)]">
                   Estado de Governança IAM: {gov.estado_governanca}
                 </h2>
-                <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-900/10 dark:bg-white/10 text-slate-800 dark:text-slate-200">
+                <span className="px-2 py-0.5 rounded-[var(--r-sm)] t-micro bg-[var(--p-card)] border border-[var(--p-line)] text-[var(--p-ink)]">
                   {gov.total_admins_ativos} Admin(s) Ativo(s)
                 </span>
               </div>
               {gov.quorum_minimo_atingido ? (
-                <p className="text-xs text-slate-600 dark:text-slate-300">
+                <p className="text-xs text-[var(--p-muted)]">
                   Quórum mínimo de 2 administradores corporativos ativos atingido. A trava matemática{' '}
-                  <code className="font-mono">(total_admins - 1) &lt; 2</code> protege o ambiente contra lockout acidental.
+                  <code className="t-mono text-[var(--p-ink)]">(total_admins - 1) &lt; 2</code> protege o ambiente contra lockout acidental.
                 </p>
               ) : (
-                <p className="text-xs text-amber-900 dark:text-amber-200">
+                <p className="text-xs text-[var(--warn)]">
                   Atenção (Modo Bootstrap): Convide e ative pelo menos <strong>2 administradores corporativos do RH</strong> antes de descomissionar ou rebaixar a conta temporária de setup.
                 </p>
               )}
             </div>
           </div>
 
-          <div className="text-right font-mono text-[11px] text-slate-500 shrink-0">
+          <div className="text-right t-micro text-[var(--p-muted)] shrink-0">
             <div>Estado IAM: {gov.estado_governanca}</div>
             <div>Usuários ativos: {gov.total_usuarios_ativos}</div>
           </div>
         </div>
       )}
 
-      {/* Feedback Banner */}
       {feedbackBanner && (
         <div
-          className={`p-4 rounded-xl border text-xs flex items-center justify-between gap-3 ${
+          className={`p-4 rounded-[var(--r-lg)] border text-xs flex items-center justify-between gap-3 ${
             feedbackBanner.type === 'success'
-              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-              : 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200'
+              ? 'bg-[var(--ok)]/10 border-[var(--ok)]/35 text-[var(--ok)]'
+              : 'bg-[var(--danger)]/10 border-[var(--danger)]/35 text-[var(--danger)]'
           }`}
         >
           <div className="flex items-center gap-2">
             {feedbackBanner.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 text-[#46C655] shrink-0" />
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
             ) : (
-              <AlertTriangle className="w-4 h-4 text-[#E95095] shrink-0" />
+              <AlertTriangle className="w-4 h-4 shrink-0" />
             )}
             <span>{feedbackBanner.text}</span>
           </div>
           {lastCreatedLink && feedbackBanner.type === 'success' && (
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => navigator.clipboard?.writeText(lastCreatedLink)}
-              className="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-800 border border-emerald-300 dark:border-emerald-700 font-mono text-[11px] flex items-center gap-1.5 hover:bg-white cursor-pointer"
             >
-              <Copy className="w-3 h-3" />
+              <Copy className="w-3 h-3 mr-1.5" />
               Copiar Link de Ativação
-            </button>
+            </Button>
           )}
         </div>
       )}
 
-      {/* Formulário de Emissão Individual de Convite */}
-      <form
-        id="form-emitir-convite"
-        onSubmit={handleCreateInvite}
-        className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4"
-      >
-        <h2 className="text-base font-display font-bold text-slate-900 dark:text-white flex items-center gap-2">
-          <Send className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-          Emitir Novo Convite de Acesso
-        </h2>
+      {/* Formulário de Emissão Individual */}
+      <Card className="p-6 rounded-[var(--r-xl)] bg-[var(--p-card)] border border-[var(--p-line)]">
+        <form id="form-emitir-convite" onSubmit={handleCreateInvite} className="space-y-4">
+          <h2 className="t-h3 text-[var(--p-ink)] flex items-center gap-2">
+            <Send className="w-4 h-4 text-[var(--p-accent)]" />
+            Emitir Novo Convite de Acesso
+          </h2>
 
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-          <div className="sm:col-span-1">
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Vincular Colaborador (Opcional)
-            </label>
-            <select
-              id="select-colaborador-convite"
-              value={colabIdInput}
-              onChange={(e) => {
-                const val = e.target.value;
-                setColabIdInput(val);
-                if (val && colaboradoresQuery.data) {
-                  const found = colaboradoresQuery.data.find((c) => String(c.id) === val);
-                  if (found?.email) setEmailInput(found.email);
-                }
-              }}
-              className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white"
-            >
-              <option value="">Sem vínculo / Selecionar...</option>
-              {colaboradoresQuery.data?.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nome} ({c.matricula})
-                </option>
-              ))}
-            </select>
-          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+            <div className="sm:col-span-1">
+              <label className="block t-micro text-[var(--p-muted)] mb-1">
+                Vincular Colaborador (Opcional)
+              </label>
+              <select
+                id="select-colaborador-convite"
+                value={colabIdInput}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setColabIdInput(val);
+                  if (val && colaboradoresQuery.data) {
+                    const found = colaboradoresQuery.data.find((c) => String(c.id) === val);
+                    if (found?.email) setEmailInput(found.email);
+                  }
+                }}
+                className={inputClass}
+              >
+                <option value="">Sem vínculo / Selecionar...</option>
+                {colaboradoresQuery.data?.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome} ({c.matricula})
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <div className="sm:col-span-1">
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              E-mail Corporativo
-            </label>
-            <input
-              id="input-email-convite"
-              type="email"
-              value={emailInput}
-              onChange={(e) => setEmailInput(e.target.value)}
-              placeholder="colaborador@empresa.com.br"
-              className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white"
-            />
-          </div>
+            <div className="sm:col-span-1">
+              <label className="block t-micro text-[var(--p-muted)] mb-1">
+                E-mail Corporativo
+              </label>
+              <input
+                id="input-email-convite"
+                type="email"
+                value={emailInput}
+                onChange={(e) => setEmailInput(e.target.value)}
+                placeholder="colaborador@empresa.com.br"
+                className={inputClass}
+              />
+            </div>
 
-          <div className="sm:col-span-1">
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Perfil RBAC & Prazo TTL
-            </label>
-            <select
-              id="select-role-convite"
-              value={roleInput}
-              onChange={(e) => setRoleInput(e.target.value as UserRole)}
-              className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white"
-            >
-              <option value="colaborador">Colaborador CLT (TTL 7 dias)</option>
-              <option value="gestor">Gestor de Equipe (TTL 48h)</option>
-              <option value="admin">Administrador RH (TTL 24h)</option>
-            </select>
-          </div>
+            <div className="sm:col-span-1">
+              <label className="block t-micro text-[var(--p-muted)] mb-1">
+                Perfil RBAC &amp; Prazo TTL
+              </label>
+              <select
+                id="select-role-convite"
+                value={roleInput}
+                onChange={(e) => setRoleInput(e.target.value as UserRole)}
+                className={inputClass}
+              >
+                <option value="colaborador">Colaborador CLT (TTL 7 dias)</option>
+                <option value="gestor">Gestor de Equipe (TTL 48h)</option>
+                <option value="admin">Administrador RH (TTL 24h)</option>
+              </select>
+            </div>
 
-          <div className="sm:col-span-1 flex items-end">
-            <button
-              type="submit"
-              id="btn-enviar-convite"
-              disabled={createInviteMutation.isPending || (!emailInput.trim() && !colabIdInput)}
-              className="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-semibold shadow-xs shadow-sky-600/20 flex items-center justify-center gap-2 transition cursor-pointer"
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>{createInviteMutation.isPending ? 'Enviando...' : 'Enviar Convite'}</span>
-            </button>
+            <div className="sm:col-span-1 flex items-end">
+              <Button
+                type="submit"
+                id="btn-enviar-convite"
+                disabled={createInviteMutation.isPending || (!emailInput.trim() && !colabIdInput)}
+                className="w-full"
+              >
+                <Send className="w-3.5 h-3.5 mr-1.5" />
+                {createInviteMutation.isPending ? 'Enviando...' : 'Enviar Convite'}
+              </Button>
+            </div>
           </div>
-        </div>
-      </form>
+        </form>
+      </Card>
 
       {/* Tabela de Convites Emitidos */}
-      <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+      <Card className="p-6 rounded-[var(--r-xl)] bg-[var(--p-card)] border border-[var(--p-line)] space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h2 className="text-base font-display font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <Clock className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-            Histórico de Convites & Links Temporários ({inviteItems.length})
+          <h2 className="t-h3 text-[var(--p-ink)] flex items-center gap-2">
+            <Clock className="w-4 h-4 text-[var(--p-accent)]" />
+            Histórico de Convites &amp; Links Temporários ({inviteItems.length})
           </h2>
 
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -372,10 +403,10 @@ export const UserInviteManagement: React.FC = () => {
                 key={st || 'TODOS'}
                 type="button"
                 onClick={() => setStatusFilter(st)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold transition cursor-pointer ${
+                className={`px-3 py-1 rounded-[var(--r-btn)] t-micro border transition-colors cursor-pointer ${
                   statusFilter === st
-                    ? 'bg-sky-600 text-white'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
+                    ? 'bg-[var(--p-action)] text-[var(--p-action-ink)] border-[var(--p-action)]'
+                    : 'bg-[var(--p-surface)] border-[var(--p-line)] text-[var(--p-muted)] hover:text-[var(--p-ink)]'
                 }`}
               >
                 {st || 'TODOS'}
@@ -384,114 +415,112 @@ export const UserInviteManagement: React.FC = () => {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-mono uppercase text-slate-500">
-                <th className="py-2.5 px-3">Destinatário</th>
-                <th className="py-2.5 px-3">Perfil</th>
-                <th className="py-2.5 px-3">Emissão</th>
-                <th className="py-2.5 px-3">Validade</th>
-                <th className="py-2.5 px-3">Status</th>
-                <th className="py-2.5 px-3 text-right">Ações</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs">
-              {inviteItems.map((inv) => (
-                <tr key={inv.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                  <td className="py-3 px-3">
-                    <div className="font-semibold text-slate-900 dark:text-white">
-                      {inv.colaborador_nome || 'Conta Nominal / Setup'}
-                    </div>
-                    <div className="font-mono text-[11px] text-slate-500">{inv.email}</div>
-                  </td>
-                  <td className="py-3 px-3 font-mono text-[11px]">
-                    {ROLE_LABEL[inv.role] || inv.role}
-                  </td>
-                  <td className="py-3 px-3 font-mono text-[11px] text-slate-500">
-                    {inv.criado_em}
-                  </td>
-                  <td className="py-3 px-3 font-mono text-[11px]">
-                    {inv.status === 'PENDENTE' ? (
-                      <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                        {inv.horas_restantes}h restantes
-                      </span>
-                    ) : (
-                      <span className="text-slate-400">{inv.expira_em}</span>
-                    )}
-                  </td>
-                  <td className="py-3 px-3">
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
-                        inv.status === 'CONCLUÍDO'
-                          ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
-                          : inv.status === 'PENDENTE'
-                            ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300'
+        {inviteItems.length === 0 ? (
+          <EmptyState
+            title="Nenhum convite encontrado"
+            description="Nenhum convite encontrado para o filtro selecionado."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[var(--p-line)] t-label text-[var(--p-muted)]">
+                  <th className="py-2.5 px-3 font-medium">Destinatário</th>
+                  <th className="py-2.5 px-3 font-medium">Perfil</th>
+                  <th className="py-2.5 px-3 font-medium">Emissão</th>
+                  <th className="py-2.5 px-3 font-medium">Validade</th>
+                  <th className="py-2.5 px-3 font-medium">Status</th>
+                  <th className="py-2.5 px-3 text-right font-medium">Ações</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--p-line)] text-xs">
+                {inviteItems.map((inv) => (
+                  <tr key={inv.id} className="hover:bg-[var(--p-surface)] transition-colors">
+                    <td className="py-3 px-3">
+                      <div className="font-semibold text-[var(--p-ink)]">
+                        {inv.colaborador_nome || 'Conta Nominal / Setup'}
+                      </div>
+                      <div className="t-micro text-[var(--p-muted)]">{inv.email}</div>
+                    </td>
+                    <td className="py-3 px-3 t-micro text-[var(--p-ink)]">
+                      {ROLE_LABEL[inv.role] || inv.role}
+                    </td>
+                    <td className="py-3 px-3 t-micro text-[var(--p-muted)]">{inv.criado_em}</td>
+                    <td className="py-3 px-3 t-micro">
+                      {inv.status === 'PENDENTE' ? (
+                        <span className="text-[var(--ok)] font-medium">
+                          {inv.horas_restantes}h restantes
+                        </span>
+                      ) : (
+                        <span className="text-[var(--p-muted)]">{inv.expira_em}</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-3">
+                      <StatusChip
+                        variant={
+                          inv.status === 'CONCLUÍDO'
+                            ? 'ok'
+                            : inv.status === 'PENDENTE'
+                            ? 'info'
                             : inv.status === 'EXPIRADO'
-                              ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
-                      }`}
-                    >
-                      {inv.status}
-                    </span>
-                  </td>
-                  <td className="py-3 px-3 text-right">
-                    {inv.status !== 'CONCLUÍDO' && (
-                      <button
-                        type="button"
-                        disabled={resendMutation.isPending}
-                        onClick={() => resendMutation.mutate(inv.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-sky-600 hover:text-white text-slate-700 dark:text-slate-200 text-[11px] font-semibold transition cursor-pointer"
-                      >
-                        <RefreshCw className="w-3 h-3" />
-                        <span>Reenviar Convite</span>
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {inviteItems.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="py-8 text-center text-xs text-slate-400">
-                    Nenhum convite encontrado para o filtro selecionado.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                            ? 'warn'
+                            : 'neutral'
+                        }
+                        label={inv.status}
+                      />
+                    </td>
+                    <td className="py-3 px-3 text-right">
+                      {inv.status !== 'CONCLUÍDO' && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={resendMutation.isPending}
+                          onClick={() => resendMutation.mutate(inv.id)}
+                        >
+                          <RefreshCw className="w-3 h-3 mr-1" />
+                          Reenviar Convite
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
 
-      {/* Tabela de Contas de Usuário & Descomissionamento Multi-Admin */}
-      <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
-        <h2 className="text-base font-display font-bold text-slate-900 dark:text-white flex items-center gap-2">
-          <Users className="w-4 h-4 text-[#5646CE]" />
-          Contas Ativas & Governança de Administradores
+      {/* Tabela de Contas de Usuário */}
+      <Card className="p-6 rounded-[var(--r-xl)] bg-[var(--p-card)] border border-[var(--p-line)] space-y-4">
+        <h2 className="t-h3 text-[var(--p-ink)] flex items-center gap-2">
+          <Users className="w-4 h-4 text-[var(--p-accent)]" />
+          Contas Ativas &amp; Governança de Administradores
         </h2>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-mono uppercase text-slate-500">
-                <th className="py-2.5 px-3">Usuário / E-mail</th>
-                <th className="py-2.5 px-3">Vínculo CLT</th>
-                <th className="py-2.5 px-3">Perfil RBAC</th>
-                <th className="py-2.5 px-3">Estado</th>
-                <th className="py-2.5 px-3 text-right">Governança</th>
+              <tr className="border-b border-[var(--p-line)] t-label text-[var(--p-muted)]">
+                <th className="py-2.5 px-3 font-medium">Usuário / E-mail</th>
+                <th className="py-2.5 px-3 font-medium">Vínculo CLT</th>
+                <th className="py-2.5 px-3 font-medium">Perfil RBAC</th>
+                <th className="py-2.5 px-3 font-medium">Estado</th>
+                <th className="py-2.5 px-3 text-right font-medium">Governança</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs">
+            <tbody className="divide-y divide-[var(--p-line)] text-xs">
               {gov?.usuarios.map((u) => {
                 const isProtectedAdmin = Boolean(u.ativo) && u.role === 'admin' && adminLockActive;
                 return (
-                  <tr key={u.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                  <tr key={u.id} className="hover:bg-[var(--p-surface)] transition-colors">
                     <td className="py-3 px-3">
-                      <div className="font-semibold text-slate-900 dark:text-white">
+                      <div className="font-semibold text-[var(--p-ink)]">
                         {u.colaborador_nome || 'Conta Técnica / Setup Day-0'}
                       </div>
-                      <div className="font-mono text-[11px] text-slate-500">{u.email}</div>
+                      <div className="t-micro text-[var(--p-muted)]">{u.email}</div>
                     </td>
-                    <td className="py-3 px-3 font-mono text-[11px] text-slate-500">
+                    <td className="py-3 px-3 t-micro text-[var(--p-muted)]">
                       {u.colaborador_id ? `ID #${u.colaborador_id}` : 'Sem vínculo (Setup)'}
                     </td>
                     <td className="py-3 px-3">
@@ -504,7 +533,7 @@ export const UserInviteManagement: React.FC = () => {
                             novaRole: e.target.value as UserRole,
                           })
                         }
-                        className="rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-xs font-medium text-slate-800 dark:text-slate-200"
+                        className="rounded-[var(--r-sm)] bg-[var(--p-surface)] border border-[var(--p-line)] px-2.5 py-1 text-xs font-medium text-[var(--p-ink)]"
                       >
                         <option value="colaborador">Colaborador CLT</option>
                         <option value="gestor">Gestor</option>
@@ -512,20 +541,17 @@ export const UserInviteManagement: React.FC = () => {
                       </select>
                     </td>
                     <td className="py-3 px-3">
-                      {u.ativo ? (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
-                          ATIVO
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-200 dark:bg-slate-800 text-slate-500">
-                          DESCOMISSIONADO
-                        </span>
-                      )}
+                      <StatusChip
+                        variant={u.ativo ? 'ok' : 'neutral'}
+                        label={u.ativo ? 'ATIVO' : 'DESCOMISSIONADO'}
+                      />
                     </td>
                     <td className="py-3 px-3 text-right">
                       {u.ativo ? (
-                        <button
+                        <Button
                           type="button"
+                          variant={isProtectedAdmin ? 'outline' : 'destructive'}
+                          size="sm"
                           disabled={isProtectedAdmin || deactivateMutation.isPending}
                           onClick={() => deactivateMutation.mutate(u.id)}
                           title={
@@ -533,26 +559,21 @@ export const UserInviteManagement: React.FC = () => {
                               ? 'Bloqueado pela Governança Multi-Admin: Mínimo de 2 administradores ativos exigido.'
                               : 'Descomissionar / Inativar conta'
                           }
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
-                            isProtectedAdmin
-                              ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
-                              : 'bg-rose-50 dark:bg-rose-950/50 text-[#E95095] hover:bg-[#E95095] hover:text-white cursor-pointer'
-                          }`}
                         >
                           {isProtectedAdmin ? (
                             <>
-                              <Lock className="w-3 h-3" />
-                              <span>Quórum Protegido</span>
+                              <Lock className="w-3 h-3 mr-1" />
+                              Quórum Protegido
                             </>
                           ) : (
                             <>
-                              <UserX className="w-3 h-3" />
-                              <span>Descomissionar</span>
+                              <UserX className="w-3 h-3 mr-1" />
+                              Descomissionar
                             </>
                           )}
-                        </button>
+                        </Button>
                       ) : (
-                        <span className="text-[11px] font-mono text-slate-400">Inativo</span>
+                        <span className="t-micro text-[var(--p-muted)]">Inativo</span>
                       )}
                     </td>
                   </tr>
@@ -561,7 +582,7 @@ export const UserInviteManagement: React.FC = () => {
             </tbody>
           </table>
         </div>
-      </div>
+      </Card>
     </div>
   );
 };
