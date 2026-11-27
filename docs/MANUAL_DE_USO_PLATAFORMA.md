@@ -102,21 +102,18 @@ Se você trabalha na rua, em viagem ou o Wi-Fi da empresa caiu:
 
 ### 4.3 Bater ponto no Totem (tablet da empresa)
 
-Algumas empresas colocam um **tablet na parede ou na recepção** para toda a equipe bater ponto rapidamente. Existem dois jeitos de usar o tablet:
+Algumas empresas colocam um **tablet na parede ou na recepção** para toda a equipe registrar a presença de forma rápida e segura.
 
-#### Jeito 1: Pelo rosto (sem precisar tocar na tela)
-1. Fique de frente para a câmera do tablet, em um local com boa iluminação (evite boné, óculos escuros ou o rosto muito longe).
-2. Aguarde alguns segundos enquanto o tablet reconhece você.
-3. Quando aparecer a **tela verde de confirmação** com o seu nome e horário, pronto! Você já pode sair.
+O registro no tablet é feito digitando seu **CPF ou Matrícula** e o seu **PIN de Ponto**:
 
-#### Jeito 2: Digitando CPF ou Matrícula + Senha numérica (PIN)
-Se o seu rosto ainda não estiver cadastrado, se a luz estiver ruim ou se o tablet não reconhecer você:
-1. Toque na opção de **digitar CPF/Matrícula e PIN** na tela do tablet.
-2. Digite o seu **CPF** (só os números) ou o número da sua **matrícula**.
-3. Digite o seu **PIN** (aquela senha curtinha só de números cadastrada pelo RH).
-4. Toque em **Confirmar** e aguarde a tela verde com o seu nome.
+1. Posicione-se de frente para o tablet (a câmera tira uma foto simples no momento da confirmação para conferência do RH).
+2. Toque no campo e digite o seu **CPF** (apenas os números) ou a sua **Matrícula**.
+3. Digite o seu **PIN** (código numérico de 4 a 6 dígitos cadastrado para você).
+4. Toque em **Confirmar Presença** e aguarde a tela verde com o seu nome e horário.
 
-> **Importante:** Mesmo que a internet da filial caia, o tablet continua funcionando normalmente e guarda os pontos até a conexão voltar.
+> **Importante:** Mesmo que a internet da filial caia, o tablet continua funcionando normalmente no modo de contingência e guarda os pontos até a conexão voltar.
+
+*(Nota: O reconhecimento facial automático encontra-se temporariamente desativado para garantir máxima precisão e segurança, sendo substituído pelo registro direto via Matrícula/CPF + PIN com foto de auditoria).*
 
 ---
 
@@ -182,7 +179,7 @@ No menu **Administração & Controle > Painel Gestor (PTRP)**:
 3. Clique em **Aprovar** (botão verde) para aceitar — o sistema recalcula as horas da pessoa automaticamente — ou em **Recusar**, escrevendo o motivo para o colaborador saber por quê.
 
 ### 5.3 Acompanhamento da Equipe (Gestão & Pessoas)
-- **Colaboradores:** veja os dados da equipe, turnos de trabalho e cadastre a foto (biometria facial) ou o PIN para quem usa o tablet de ponto.
+- **Colaboradores:** veja os dados da equipe, turnos de trabalho e configure o PIN de Ponto para quem utiliza o tablet da empresa.
 - **Escalas & Plantões:** organize os horários da equipe (como segunda a sexta, 6x1 ou plantões 12x36) e analise pedidos de troca de escala.
 - **Gestão de Férias:** acompanhe quem já tem direito a férias, veja as datas vencendo e aprove ou recuse pedidos de descanso.
 - **Assinatura de Folha:** acompanhe rapidamente quem da sua equipe já conferiu e assinou o espelho de ponto do mês e quem ainda está pendente.
@@ -234,8 +231,8 @@ Não precisa se desesperar e não tente bater duas vezes para "compensar". Acess
 ### Estou sem internet no celular. Vou perder o meu ponto?
 **Não!** Pode bater o ponto normalmente. O Kairós guarda sua marcação com segurança no aparelho e envia sozinho assim que a internet voltar, registrando o horário exato em que você bateu.
 
-### O tablet (Totem) não reconheceu o meu rosto. O que eu faço?
-Fique em um lugar com boa luz e olhe direto para a câmera. Se mesmo assim não reconhecer, toque na opção de digitar **CPF/Matrícula + PIN** na própria tela do tablet e confirme.
+### Esqueci o meu PIN de Ponto do Totem. O que eu faço?
+Caso tenha esquecido o seu PIN numérico de ponto, solicite o recadastramento ao seu Gestor ou ao Departamento Pessoal (RH). Eles podem definir um novo código de 4 a 6 dígitos imediatamente na tela de Colaboradores.
 
 ### Esqueci minha senha de entrar no sistema. Como recupero?
 Avise o **RH ou Administrador** da sua empresa. Eles podem gerar um novo link de acesso para você cadastrar uma nova senha.
