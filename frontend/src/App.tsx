@@ -3,6 +3,8 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { AppLayout } from '@/layouts/AppLayout';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { OnboardingPage } from '@/features/auth/pages/OnboardingPage';
+import { ForgotPasswordPage } from '@/features/auth/pages/ForgotPasswordPage';
+import { ResetPasswordPage } from '@/features/auth/pages/ResetPasswordPage';
 import { DashboardPage } from '@/features/dashboard/pages/DashboardPage';
 import { PunchClockPage } from '@/features/ponto/pages/PunchClockPage';
 import { ManagerDashboardPage } from '@/features/ptrp/pages/ManagerDashboardPage';
@@ -34,6 +36,15 @@ export const App: React.FC = () => {
           </RedirectIfAuthenticated>
         }
       />
+      <Route
+        path="/esqueci-senha"
+        element={
+          <RedirectIfAuthenticated>
+            <ForgotPasswordPage />
+          </RedirectIfAuthenticated>
+        }
+      />
+      <Route path="/redefinir-senha" element={<ResetPasswordPage />} />
       <Route path="/onboarding" element={<OnboardingPage />} />
       <Route path="/admissao/:token" element={<CandidatoAdmissaoPublicPage />} />
       <Route path="/totem" element={<TotemKioskPage />} />

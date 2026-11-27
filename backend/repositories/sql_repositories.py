@@ -453,10 +453,12 @@ class SqlIdentidadeRepository(SqlRepositoryBase):
         conn, should_close = self._acquire_conn()
         try:
             c = conn.cursor()
-            c.execute("UPDATE usuarios SET ativo = 0 WHERE id = ?", (user_id,))
+            c.execute(
+                "UPDATE usuarios SET ativo = 0, token_version = COALESCE(token_version, 1) + 1 WHERE id = ?",
+                (user_id,),
+            )
             if should_close:
-                if should_close:
-                    conn.commit()
+                conn.commit()
         finally:
             if should_close:
                 conn.close()
@@ -559,6 +561,114 @@ class SqlIdentidadeRepository(SqlRepositoryBase):
             c.execute("SELECT * FROM lotes_convite WHERE id = ?", (lote_id,))
             row = c.fetchone()
             return dict(row) if row else None
+        finally:
+            if should_close:
+                conn.close()
+
+    def incrementar_token_version(self, user_id: int) -> int:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute(
+                "UPDATE usuarios SET token_version = COALESCE(token_version, 1) + 1 WHERE id = ?",
+                (user_id,),
+            )
+            c.execute("SELECT token_version FROM usuarios WHERE id = ?", (user_id,))
+            row = c.fetchone()
+            if should_close:
+                conn.commit()
+            return int(row["token_version"]) if row else 0
+        finally:
+            if should_close:
+                conn.close()
+
+    def atualizar_senha_e_revogar_sessoes(self, user_id: int, senha_hash: str) -> int:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute(
+                "UPDATE usuarios SET senha_hash = ?, token_version = COALESCE(token_version, 1) + 1 WHERE id = ?",
+                (senha_hash, user_id),
+            )
+            c.execute("SELECT token_version FROM usuarios WHERE id = ?", (user_id,))
+            row = c.fetchone()
+            if should_close:
+                conn.commit()
+            return int(row["token_version"]) if row else 0
+        finally:
+            if should_close:
+                conn.close()
+
+    def criar_token_recuperacao_senha(self, token_data: dict) -> int:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute(
+                """
+                INSERT INTO tokens_recuperacao_senha (
+                    usuario_id, email, token_hash, expira_em, criado_em, revogado, ip_solicitacao
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    token_data["usuario_id"],
+                    token_data["email"].lower().strip(),
+                    token_data["token_hash"],
+                    token_data["expira_em"],
+                    token_data["criado_em"],
+                    token_data.get("revogado", 0),
+                    token_data.get("ip_solicitacao"),
+                ),
+            )
+            token_id = c.lastrowid
+            if should_close:
+                conn.commit()
+            return int(token_id or 0)
+        finally:
+            if should_close:
+                conn.close()
+
+    def buscar_token_recuperacao_por_hash(self, token_hash: str) -> Optional[dict]:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT * FROM tokens_recuperacao_senha WHERE token_hash = ?", (token_hash,))
+            row = c.fetchone()
+            return dict(row) if row else None
+        finally:
+            if should_close:
+                conn.close()
+
+    def revogar_tokens_recuperacao_usuario(self, usuario_id: int) -> int:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            c.execute(
+                """
+                UPDATE tokens_recuperacao_senha
+                SET revogado = 1
+                WHERE usuario_id = ? AND usado_em IS NULL AND revogado = 0
+                """,
+                (usuario_id,),
+            )
+            affected = c.rowcount
+            if should_close:
+                conn.commit()
+            return int(affected or 0)
+        finally:
+            if should_close:
+                conn.close()
+
+    def marcar_token_recuperacao_usado(self, token_id: int, usado_em: Optional[str] = None) -> None:
+        conn, should_close = self._acquire_conn()
+        try:
+            c = conn.cursor()
+            ts = usado_em or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            c.execute(
+                "UPDATE tokens_recuperacao_senha SET usado_em = ? WHERE id = ?",
+                (ts, token_id),
+            )
+            if should_close:
+                conn.commit()
         finally:
             if should_close:
                 conn.close()

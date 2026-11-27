@@ -11,6 +11,10 @@ INSECURE_DEFAULT_SECRET = "tangerino-core-super-secret-key-mtp-671-2026"
 SECRET_KEY = os.getenv("TANGERINO_SECRET_KEY", INSECURE_DEFAULT_SECRET)
 ENVIRONMENT = os.getenv("ENVIRONMENT", "development").lower()
 
+
+def is_production_env() -> bool:
+    return os.getenv("ENVIRONMENT", "development").lower() == "production"
+
 if ENVIRONMENT == "production" and (not SECRET_KEY or SECRET_KEY == INSECURE_DEFAULT_SECRET):
     raise RuntimeError(
         "Configuracao Critica de Seguranca: TANGERINO_SECRET_KEY deve ser definida com valor seguro e secreto em ambiente de producao."
@@ -69,10 +73,10 @@ class SecurityEngine:
         return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
     @staticmethod
-    def create_refresh_token(data: Dict[str, Any]) -> str:
+    def create_refresh_token(data: Dict[str, Any], expires_delta: Optional[timedelta] = None) -> str:
         to_encode = data.copy()
         now = datetime.now(timezone.utc)
-        expire = now + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+        expire = now + (expires_delta if expires_delta else timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS))
         to_encode.update({
             "exp": expire,
             "iat": now,

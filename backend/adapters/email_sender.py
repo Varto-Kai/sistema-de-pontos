@@ -152,7 +152,7 @@ class SMTPEmailSenderAdapter:
     def enviar_notificacao(
         self, destinatario: str, assunto: str, mensagem: str, dados_adicionais: Optional[Dict[str, Any]] = None
     ) -> bool:
-        self._wait_throttle()
+        self._throttle()
         msg = MIMEMultipart("alternative")
         msg["Subject"] = assunto
         msg["From"] = self.sender_from

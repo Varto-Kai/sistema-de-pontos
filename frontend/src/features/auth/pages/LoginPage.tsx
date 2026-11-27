@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Mail, Lock, Eye, EyeOff, ArrowRight, AlertTriangle, RotateCcw } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Mail, Lock, Eye, EyeOff, ArrowRight, AlertTriangle, RotateCcw, CheckCircle2 } from 'lucide-react';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useAuthStore } from '@/core/auth/auth-store';
 import { Button } from '@/components/ui/button';
@@ -24,7 +24,9 @@ const DEMO_CREDS = {
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { setSession, provisionOfflineCredential } = useAuthStore();
+  const resetSuccess = Boolean((location.state as { resetSuccess?: boolean } | null)?.resetSuccess);
 
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
@@ -66,6 +68,7 @@ export const LoginPage: React.FC = () => {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ email: email.trim(), senha }),
       });
 
@@ -142,6 +145,17 @@ export const LoginPage: React.FC = () => {
             </div>
           )}
 
+          {/* Alerta de Redefinição Concluída */}
+          {resetSuccess && !errorMsg && rateLimitSeconds === 0 && (
+            <div
+              id="login-reset-sucesso"
+              className="p-3.5 rounded-[var(--r-sm)] border border-[var(--ok)]/40 bg-[var(--ok)]/10 text-[var(--ok)] text-xs font-medium flex items-center space-x-2.5"
+            >
+              <CheckCircle2 className="w-4 h-4 text-[var(--ok)] shrink-0" />
+              <span>Senha redefinida com sucesso. Entre com sua nova senha.</span>
+            </div>
+          )}
+
           {/* Alerta de Erro de Credenciais */}
           {errorMsg && rateLimitSeconds === 0 && (
             <div
@@ -175,9 +189,18 @@ export const LoginPage: React.FC = () => {
             </div>
 
             <div>
-              <label htmlFor="login-senha" className="t-label text-[var(--p-ink)]">
-                Senha
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label htmlFor="login-senha" className="t-label text-[var(--p-ink)] mb-0">
+                  Senha
+                </label>
+                <Link
+                  to="/esqueci-senha"
+                  id="login-link-esqueci-senha"
+                  className="text-[11px] font-mono text-[var(--p-accent)] hover:underline"
+                >
+                  Esqueci minha senha
+                </Link>
+              </div>
               <div className="relative">
                 <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--p-muted)]" />
                 <Input

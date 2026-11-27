@@ -86,12 +86,14 @@ class InMemoryIdentidadeRepository:
             }
         ]
         self.convites: List[dict] = []
+        self.reset_tokens: List[dict] = []
         self.auditorias: List[dict] = []
         self.configs: dict = {}
         self.lotes: dict = {}
         self.in_tx = False
         self._next_user_id = 1
         self._next_invite_id = 1
+        self._next_reset_id = 1
 
     def buscar_usuario_por_id(self, user_id: int) -> Optional[dict]:
         for u in self.usuarios:
@@ -262,6 +264,46 @@ class InMemoryIdentidadeRepository:
 
     def buscar_lote_convite(self, lote_id: str) -> Optional[dict]:
         return self.lotes.get(lote_id)
+
+    def incrementar_token_version(self, user_id: int) -> int:
+        for u in self.usuarios:
+            if u["id"] == user_id:
+                u["token_version"] = int(u.get("token_version", 1)) + 1
+                return u["token_version"]
+        return 0
+
+    def atualizar_senha_e_revogar_sessoes(self, user_id: int, senha_hash: str) -> int:
+        for u in self.usuarios:
+            if u["id"] == user_id:
+                u["senha_hash"] = senha_hash
+                u["token_version"] = int(u.get("token_version", 1)) + 1
+                return u["token_version"]
+        return 0
+
+    def criar_token_recuperacao_senha(self, token_data: dict) -> int:
+        rid = self._next_reset_id
+        self._next_reset_id += 1
+        self.reset_tokens.append({"id": rid, "usado_em": None, **token_data})
+        return rid
+
+    def buscar_token_recuperacao_por_hash(self, token_hash: str) -> Optional[dict]:
+        for t in self.reset_tokens:
+            if t["token_hash"] == token_hash:
+                return dict(t)
+        return None
+
+    def revogar_tokens_recuperacao_usuario(self, usuario_id: int) -> int:
+        count = 0
+        for t in self.reset_tokens:
+            if t["usuario_id"] == usuario_id and not t.get("usado_em") and t.get("revogado", 0) == 0:
+                t["revogado"] = 1
+                count += 1
+        return count
+
+    def marcar_token_recuperacao_usado(self, token_id: int, usado_em: Optional[str] = None) -> None:
+        for t in self.reset_tokens:
+            if t["id"] == token_id:
+                t["usado_em"] = usado_em or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     def registrar_auditoria_lgpd(
         self,

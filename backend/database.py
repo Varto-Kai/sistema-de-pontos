@@ -538,6 +538,23 @@ def init_db():
     """)
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_convites_email_status ON convites_usuario(email, revogado, usado_em);")
 
+    # Tabela de Tokens de Recuperação de Senha (Uso Único)
+    cursor.execute(f"""
+    CREATE TABLE IF NOT EXISTS tokens_recuperacao_senha (
+        id {pk_type},
+        usuario_id INTEGER NOT NULL,
+        email TEXT NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,
+        expira_em TEXT NOT NULL,
+        criado_em TEXT NOT NULL,
+        usado_em TEXT NULL,
+        revogado INTEGER NOT NULL DEFAULT 0,
+        ip_solicitacao TEXT,
+        FOREIGN KEY(usuario_id) REFERENCES usuarios(id) ON DELETE CASCADE
+    );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_reset_senha_email_status ON tokens_recuperacao_senha(email, revogado, usado_em);")
+
     # Tabela de Configurações e Metadados do Sistema (TASK-067)
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS configuracoes_sistema (

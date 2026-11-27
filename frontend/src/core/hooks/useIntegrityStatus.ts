@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { apiClient } from '@/core/api/client';
 import { useAuthStore } from '@/core/auth/auth-store';
 
 export type IntegrityStatus = 'INTEGRO' | 'DIVERGENTE' | 'INDISPONIVEL';
@@ -49,16 +50,9 @@ export function useIntegrityStatus(): IntegrityState {
       return;
     }
     setLoading(true);
-    fetch('/api/fiscal/verificar-integridade', {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then(async (res) => {
+    apiClient<IntegrityResponse>('/api/fiscal/verificar-integridade')
+      .then((data) => {
         if (!mounted.current) return;
-        if (!res.ok) {
-          setStatus('INDISPONIVEL');
-          return;
-        }
-        const data = (await res.json()) as IntegrityResponse;
         const raw = (data.status || '').toUpperCase();
         setStatus(raw === 'INTEGRO' ? 'INTEGRO' : 'DIVERGENTE');
         setTotalMarcacoes(data.total_marcacoes ?? 0);
