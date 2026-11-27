@@ -36,18 +36,62 @@ def test_secret_key_production_enforcement():
     """
     Vulnerabilidade Alta: Chave secreta padrão em produção
     Garante que em ENVIRONMENT=production a aplicação não inicialize
-    sem uma chave secreta explícita e distinta do valor default inseguro.
+    sem KAIROS_SECRET_KEY explícita, forte (>= 32 chars) e distinta de chaves conhecidas.
     """
     import subprocess
-    cmd = [
-        "python", "-c",
+    import sys
+
+    # 1. Sem KAIROS_SECRET_KEY em produção -> falha
+    cmd_missing = [
+        sys.executable, "-c",
         "import os; os.environ['ENVIRONMENT'] = 'production'; "
-        "os.environ.pop('TANGERINO_SECRET_KEY', None); "
+        "os.environ.pop('KAIROS_SECRET_KEY', None); "
         "import importlib, backend.security; importlib.reload(backend.security)"
     ]
-    proc = subprocess.run(cmd, capture_output=True, text=True)
-    assert proc.returncode != 0
-    assert "Configuracao Critica de Seguranca" in proc.stderr or "TANGERINO_SECRET_KEY" in proc.stderr
+    proc_missing = subprocess.run(cmd_missing, capture_output=True, text=True)
+    assert proc_missing.returncode != 0
+    assert "Configuracao Critica de Seguranca" in proc_missing.stderr and "KAIROS_SECRET_KEY" in proc_missing.stderr
+
+    # 2. Chaves conhecidas/fracas ou curtas em produção -> falham
+    for weak_secret in [
+        "kairos-dev-only-secret-key-not-for-production",
+        "troque-por-uma-chave-segura-gerada-com-secrets-token-hex-32",
+        "chave-curta-123",
+    ]:
+        cmd_weak = [
+            sys.executable, "-c",
+            "import os, importlib, backend.security; "
+            f"os.environ['ENVIRONMENT'] = 'production'; "
+            f"os.environ['KAIROS_SECRET_KEY'] = {weak_secret!r}; "
+            "importlib.reload(backend.security)"
+        ]
+        proc_weak = subprocess.run(cmd_weak, capture_output=True, text=True)
+        assert proc_weak.returncode != 0, f"Chave fraca deveria ter sido rejeitada: {weak_secret}"
+
+    # 3. Chave forte em produção -> sucesso
+    strong_secret = "a1b2c3d4e5f60718293a4b5c6d7e8f901234567890abcdef"
+    cmd_ok = [
+        sys.executable, "-c",
+        "import os, importlib, backend.security; "
+        "os.environ['ENVIRONMENT'] = 'production'; "
+        f"os.environ['KAIROS_SECRET_KEY'] = {strong_secret!r}; "
+        "importlib.reload(backend.security); "
+        "assert backend.security.SECRET_KEY == os.environ['KAIROS_SECRET_KEY']"
+    ]
+    proc_ok = subprocess.run(cmd_ok, capture_output=True, text=True)
+    assert proc_ok.returncode == 0, proc_ok.stderr
+
+
+def test_docker_compose_production_secret_config():
+    """Garante que docker-compose.yml define ENVIRONMENT=production e exige KAIROS_SECRET_KEY sem fallback."""
+    from pathlib import Path
+    compose_path = Path(__file__).resolve().parent.parent / "docker-compose.yml"
+    content = compose_path.read_text(encoding="utf-8")
+
+    assert "ENVIRONMENT: production" in content
+    assert "KAIROS_SECRET_KEY: ${KAIROS_SECRET_KEY:?" in content
+    assert "JWT_SECRET" not in content
+    assert "tangerino" not in content.lower()
 
 
 def test_ptrp_cross_team_idor_blocked(client):
@@ -57,7 +101,7 @@ def test_ptrp_cross_team_idor_blocked(client):
     para colaboradores que não pertençam à sua equipe de liderados diretos.
     """
     # Login como Gestora (colaborador_id = 2)
-    res_login = client.post("/api/auth/login", json={"email": "gestor@tangerino.com.br", "senha": "gestor123"})
+    res_login = client.post("/api/auth/login", json={"email": "gestor@kairos.com.br", "senha": "gestor123"})
     assert res_login.status_code == 200
     gestor_headers = {"Authorization": f"Bearer {res_login.json()['access_token']}"}
 

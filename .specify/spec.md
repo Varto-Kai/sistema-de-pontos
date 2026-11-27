@@ -1,14 +1,14 @@
-# Especificação Funcional: Sistema de Ponto Tangerino Core (v2)
+# Especificação Funcional: Sistema de Ponto Kairós Core (v2)
 
 Nov 4, 2026 · @Victor
 
 ## 1. Visão geral
 
-O Tangerino Core é um REP-P em nuvem que coleta marcações de ponto por app, web e totem, trata a jornada e gera os arquivos exigidos pela fiscalização, em conformidade com a Portaria MTP nº 671/2021.
+O Kairós Core é um REP-P em nuvem que coleta marcações de ponto por app, web e totem, trata a jornada e gera os arquivos exigidos pela fiscalização, em conformidade com a Portaria MTP nº 671/2021.
 
 | Item | Definição |
 | --- | --- |
-| Branch / baseline | `001-tangerino-core-rep-p` |
+| Branch / baseline | `001-kairos-core-rep-p` |
 | Status | Aprovada para planejamento (pendente de revisão jurídica trabalhista) |
 | Normas de referência | Portaria MTP nº 671/2021 (Anexos V e VI), CLT (Art. 58, 59, 62, 71, 73, 66), Súmulas 60 e 366 do TST, Lei 605/49, Lei 8.213/91, LGPD (Lei 13.709/2018) |
 | Metodologia | Spec-Driven Development (spec-kit): a spec descreve comportamento observável; endpoints, módulos e stack ficam no plano técnico |

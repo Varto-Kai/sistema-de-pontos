@@ -31,10 +31,10 @@ def test_fracionamento_valido_e_invalido_trava_dsr_feriado_e_abono():
     init_db()
     client = TestClient(app)
 
-    admin_hdrs = {"Authorization": f"Bearer {_login(client, 'admin@tangerino.com.br', 'admin123')['access_token']}"}
-    gestor_hdrs = {"Authorization": f"Bearer {_login(client, 'gestor@tangerino.com.br', 'gestor123')['access_token']}"}
-    colab1_hdrs = {"Authorization": f"Bearer {_login(client, 'colaborador@tangerino.com.br', 'colab123')['access_token']}"}
-    carlos_hdrs = {"Authorization": f"Bearer {_login(client, 'carlos@tangerino.com.br', 'carlos123')['access_token']}"}
+    admin_hdrs = {"Authorization": f"Bearer {_login(client, 'admin@kairos.com.br', 'admin123')['access_token']}"}
+    gestor_hdrs = {"Authorization": f"Bearer {_login(client, 'gestor@kairos.com.br', 'gestor123')['access_token']}"}
+    colab1_hdrs = {"Authorization": f"Bearer {_login(client, 'colaborador@kairos.com.br', 'colab123')['access_token']}"}
+    carlos_hdrs = {"Authorization": f"Bearer {_login(client, 'carlos@kairos.com.br', 'carlos123')['access_token']}"}
 
     # 1. Garante provisionamento automático do saldo (30d)
     r_saldo = client.get("/api/ferias/saldo", headers=colab1_hdrs)
@@ -160,8 +160,8 @@ def test_alerta_dobro_clt_e_coleta_livre_durante_ferias_homologadas():
     init_db()
     client = TestClient(app)
 
-    admin_hdrs = {"Authorization": f"Bearer {_login(client, 'admin@tangerino.com.br', 'admin123')['access_token']}"}
-    colab1_hdrs = {"Authorization": f"Bearer {_login(client, 'colaborador@tangerino.com.br', 'colab123')['access_token']}"}
+    admin_hdrs = {"Authorization": f"Bearer {_login(client, 'admin@kairos.com.br', 'admin123')['access_token']}"}
+    colab1_hdrs = {"Authorization": f"Bearer {_login(client, 'colaborador@kairos.com.br', 'colab123')['access_token']}"}
 
     # Força período aquisitivo próximo do limite (20 dias para dobra CLT Art. 137)
     hoje = date.today()

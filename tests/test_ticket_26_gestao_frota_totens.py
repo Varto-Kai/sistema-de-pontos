@@ -23,10 +23,10 @@ def test_gestao_frota_totens_lifecycle():
     client = TestClient(app)
 
     # 1. Autenticação Admin
-    admin_auth = _login(client, "admin@tangerino.com.br", "admin123")
+    admin_auth = _login(client, "admin@kairos.com.br", "admin123")
     admin_hdrs = {"Authorization": f"Bearer {admin_auth['access_token']}"}
 
-    colab_auth = _login(client, "colaborador@tangerino.com.br", "colab123")
+    colab_auth = _login(client, "colaborador@kairos.com.br", "colab123")
     colab_hdrs = {"Authorization": f"Bearer {colab_auth['access_token']}"}
 
     # 2. Colaborador comum não pode parear ou gerenciar totens (RBAC 403)

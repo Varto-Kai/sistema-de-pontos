@@ -29,7 +29,7 @@ def run_tests():
     print("=== TESTES DE LIMITE DE 4 BATIDAS & TOLERÂNCIA DE 5 MINUTOS (FEATURE 004) ===")
 
     # 1. Login como Colaborador 1 para registrar sua própria jornada
-    status, res = do_request("/api/auth/login", method="POST", data={"email": "colaborador@tangerino.com.br", "senha": "colab123"})
+    status, res = do_request("/api/auth/login", method="POST", data={"email": "colaborador@kairos.com.br", "senha": "colab123"})
     assert status == 200, f"Falha login colaborador: {res}"
     colab_token = res["access_token"]
 

@@ -17,9 +17,9 @@ def test_crud_colaboradores_rbac_salario_e_desligamento():
     init_db()
     client = TestClient(app)
 
-    admin_token = _login(client, "admin@tangerino.com.br", "admin123")["access_token"]
-    gestor_token = _login(client, "gestor@tangerino.com.br", "gestor123")["access_token"]
-    colab_token = _login(client, "colaborador@tangerino.com.br", "colab123")["access_token"]
+    admin_token = _login(client, "admin@kairos.com.br", "admin123")["access_token"]
+    gestor_token = _login(client, "gestor@kairos.com.br", "gestor123")["access_token"]
+    colab_token = _login(client, "colaborador@kairos.com.br", "colab123")["access_token"]
 
     admin_hdrs = {"Authorization": f"Bearer {admin_token}"}
     gestor_hdrs = {"Authorization": f"Bearer {gestor_token}"}
@@ -48,7 +48,7 @@ def test_crud_colaboradores_rbac_salario_e_desligamento():
         json={
             "nome": "Fernanda Nogueira",
             "cpf": "52998224725",
-            "email": "fernanda.nogueira@tangerino.com.br",
+            "email": "fernanda.nogueira@kairos.com.br",
             "cargo": "Analista Contábil",
             "departamento": "Financeiro",
             "gestor_id": 2,

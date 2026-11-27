@@ -28,7 +28,7 @@ def _login(client: TestClient, email: str, senha: str) -> dict:
 def test_ged_envelope_event_sourcing_persistencia(tmp_path, monkeypatch):
     monkeypatch.setenv("STORAGE_PATH", str(tmp_path))
     client = TestClient(app)
-    admin_token = _login(client, "admin@tangerino.com.br", "admin123")["access_token"]
+    admin_token = _login(client, "admin@kairos.com.br", "admin123")["access_token"]
     admin_headers = {"Authorization": f"Bearer {admin_token}"}
 
     # 1. Upload de documento base
@@ -56,7 +56,7 @@ def test_ged_envelope_event_sourcing_persistencia(tmp_path, monkeypatch):
                 "ordem": 1,
                 "papel": "ASSINANTE_PRINCIPAL",
                 "nome": "Lucas Silva",
-                "email": "colaborador@tangerino.com.br",
+                "email": "colaborador@kairos.com.br",
                 "cpf": "123.456.789-01",
                 "colaborador_id": 1,
             },
@@ -64,7 +64,7 @@ def test_ged_envelope_event_sourcing_persistencia(tmp_path, monkeypatch):
                 "ordem": 2,
                 "papel": "EMITENTE",
                 "nome": "Mariana Gestora",
-                "email": "gestor@tangerino.com.br",
+                "email": "gestor@kairos.com.br",
                 "cpf": "234.567.890-12",
                 "colaborador_id": 2,
             },
@@ -96,7 +96,7 @@ def test_ged_envelope_event_sourcing_persistencia(tmp_path, monkeypatch):
 def test_bloqueio_exclusao_atestado_medico_lgpd(tmp_path, monkeypatch):
     monkeypatch.setenv("STORAGE_PATH", str(tmp_path))
     client = TestClient(app)
-    admin_token = _login(client, "admin@tangerino.com.br", "admin123")["access_token"]
+    admin_token = _login(client, "admin@kairos.com.br", "admin123")["access_token"]
     admin_headers = {"Authorization": f"Bearer {admin_token}"}
 
     # 1. Upload de documento com categoria ATESTADO
@@ -123,7 +123,7 @@ def test_bloqueio_exclusao_atestado_medico_lgpd(tmp_path, monkeypatch):
 
 def test_escalas_gestor_validacao_subordinacao(client_fixture=None):
     client = TestClient(app)
-    gestor_token = _login(client, "gestor@tangerino.com.br", "gestor123")["access_token"]
+    gestor_token = _login(client, "gestor@kairos.com.br", "gestor123")["access_token"]
     gestor_headers = {"Authorization": f"Bearer {gestor_token}"}
 
     # 1. Gestor tenta planejar escala para colaborador de outra equipe ou inexistente

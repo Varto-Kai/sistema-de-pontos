@@ -7,14 +7,25 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any
 import jwt
 
-INSECURE_DEFAULT_SECRET = "tangerino-core-super-secret-key-mtp-671-2026"
-SECRET_KEY = os.getenv("TANGERINO_SECRET_KEY", INSECURE_DEFAULT_SECRET)
 ENVIRONMENT = os.getenv("ENVIRONMENT", "development").lower()
+_DEV_DEFAULT_SECRET = "kairos-dev-only-secret-key-not-for-production"
+_KNOWN_WEAK_SECRETS = {
+    _DEV_DEFAULT_SECRET,
+    "kairos-core-super-secret-key-mtp-671-2026",
+    "kairos_jwt_super_secret_key_2026_change_in_prod",
+    "troque-por-uma-chave-segura-gerada-com-secrets-token-hex-32",
+}
 
-if ENVIRONMENT == "production" and (not SECRET_KEY or SECRET_KEY == INSECURE_DEFAULT_SECRET):
-    raise RuntimeError(
-        "Configuracao Critica de Seguranca: TANGERINO_SECRET_KEY deve ser definida com valor seguro e secreto em ambiente de producao."
-    )
+_raw_secret = (os.getenv("KAIROS_SECRET_KEY") or "").strip()
+
+if ENVIRONMENT not in ("development", "test"):
+    if not _raw_secret or _raw_secret in _KNOWN_WEAK_SECRETS or len(_raw_secret) < 32:
+        raise RuntimeError(
+            "Configuracao Critica de Seguranca: KAIROS_SECRET_KEY deve ser definida com valor seguro (>= 32 caracteres) e nao padrao em ambiente de producao."
+        )
+    SECRET_KEY = _raw_secret
+else:
+    SECRET_KEY = _raw_secret or _DEV_DEFAULT_SECRET
 
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 15

@@ -1,6 +1,6 @@
 # Tarefas de Implementação e Rastreabilidade (SDD)
 
-**Branch**: `001-tangerino-core-rep-p`  
+**Branch**: `001-kairos-core-rep-p`  
 **Referência de Especificação**: `.specify/spec.md`  
 **Referência de Plano**: `.specify/plan.md`
 

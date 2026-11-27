@@ -1,6 +1,6 @@
-# Engenharia Reversa de Regra de Negócio e Arquitetura do Sistema de Ponto (Tangerino / Sólides Ponto / Portaria 671)
+# Arquitetura e Regras de Negócio do Sistema de Ponto (Kairós / Portaria 671)
 
-Este documento detalha as regras de negócio, a arquitetura de backend e as normas regulamentares (CLT e Portaria MTP nº 671/2021) que regem o funcionamento de plataformas de controle de ponto eletrônico corporativo como o **Tangerino (Sólides DP)**.
+Este documento detalha as regras de negócio, a arquitetura de backend e as normas regulamentares (CLT e Portaria MTP nº 671/2021) que regem o funcionamento de plataformas de controle de ponto eletrônico corporativo como o **Kairós**.
 
 ---
 
@@ -12,8 +12,8 @@ A partir da **Portaria MTP nº 671/2021**, os sistemas de registro eletrônico d
 | :--- | :--- | :--- |
 | **REP-C** | Registrador Convencional físico homologado pelo Inmetro com bobina de papel e certificado físico. | Relógios de ponto de parede com biometria/crachá. |
 | **REP-A** | Registrador Alternativo autorizado por Acordo ou Convenção Coletiva de Trabalho (ACT/CCT). | Soluções customizadas acordadas com sindicato. |
-| **REP-P** | Registrador por Programa (software executado em nuvem, apps mobile, web e totens) com certificado de registro no INPI. | **Tangerino**, Sólides, Pontomais. |
-| **PTRP** | Programa de Tratamento de Registro de Ponto: software responsável pelos cálculos, ocorrências e espelho. | Motor de regras e apuração em nuvem do Tangerino. |
+| **REP-P** | Registrador por Programa (software executado em nuvem, apps mobile, web e totens) com certificado de registro no INPI. | **Kairós**. |
+| **PTRP** | Programa de Tratamento de Registro de Ponto: software responsável pelos cálculos, ocorrências e espelho. | Motor de regras e apuração em nuvem do Kairós. |
 
 ---
 

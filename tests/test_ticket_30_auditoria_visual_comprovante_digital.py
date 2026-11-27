@@ -24,13 +24,13 @@ def test_auditoria_visual_comprovante_digital_lgpd():
     client = TestClient(app)
 
     # 1. Autenticações
-    admin_auth = _login(client, "admin@tangerino.com.br", "admin123")
+    admin_auth = _login(client, "admin@kairos.com.br", "admin123")
     admin_hdrs = {"Authorization": f"Bearer {admin_auth['access_token']}"}
 
-    colab1_auth = _login(client, "colaborador@tangerino.com.br", "colab123")
+    colab1_auth = _login(client, "colaborador@kairos.com.br", "colab123")
     colab1_hdrs = {"Authorization": f"Bearer {colab1_auth['access_token']}"}
 
-    colab2_auth = _login(client, "carlos@tangerino.com.br", "carlos123")
+    colab2_auth = _login(client, "carlos@kairos.com.br", "carlos123")
     colab2_hdrs = {"Authorization": f"Bearer {colab2_auth['access_token']}"}
 
     # 2. Cadastra biometria para Colaborador 1 e pareia Totem

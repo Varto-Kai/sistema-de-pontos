@@ -1,4 +1,4 @@
-# Constituição do Sistema de Ponto Eletrônico (Tangerino Core)
+# Constituição do Sistema de Ponto Eletrônico (Kairós Core)
 <!-- Diretriz Canônica de Governança do Ciclo SDD & Engenharia de Software -->
 
 ---
