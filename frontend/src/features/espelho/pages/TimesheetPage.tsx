@@ -430,7 +430,7 @@ export const TimesheetPage: React.FC = () => {
               type="button"
               id="btn-abrir-atestado"
               onClick={() => setIsAtestadoModalOpen(true)}
-              className="px-3.5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition"
+              className="px-3.5 py-2 rounded-xl bg-[var(--p-accent)] hover:bg-opacity-90 text-[var(--p-action-ink)] text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition disabled:opacity-50"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Enviar Atestado</span>
@@ -450,8 +450,8 @@ export const TimesheetPage: React.FC = () => {
                 onClick={() => setTipoFiltro('mes')}
                 className={`px-3 py-1 rounded-lg font-bold transition cursor-pointer inline-flex items-center gap-1.5 ${
                   tipoFiltro === 'mes'
-                    ? 'bg-white dark:bg-slate-800 text-[#0284C7] dark:text-[#38BDF8] shadow-xs'
-                    : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                    ? 'bg-white dark:bg-slate-800 text-[var(--p-accent)] dark:text-[var(--p-accent)] shadow-xs'
+                    : 'text-[var(--p-muted)] hover:text-[var(--p-ink)] dark:hover:text-[var(--p-muted)]'
                 }`}
               >
                 <Calendar className="w-3.5 h-3.5" />
@@ -463,8 +463,8 @@ export const TimesheetPage: React.FC = () => {
                 onClick={() => setTipoFiltro('periodo')}
                 className={`px-3 py-1 rounded-lg font-bold transition cursor-pointer inline-flex items-center gap-1.5 ${
                   tipoFiltro === 'periodo'
-                    ? 'bg-white dark:bg-slate-800 text-[#0284C7] dark:text-[#38BDF8] shadow-xs'
-                    : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                    ? 'bg-white dark:bg-slate-800 text-[var(--p-accent)] dark:text-[var(--p-accent)] shadow-xs'
+                    : 'text-[var(--p-muted)] hover:text-[var(--p-ink)] dark:hover:text-[var(--p-muted)]'
                 }`}
               >
                 <CalendarDays className="w-3.5 h-3.5" />
