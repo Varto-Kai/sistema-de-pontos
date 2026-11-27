@@ -40,7 +40,7 @@ services:
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-production}
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-kairos_ponto}
-      JWT_SECRET: ${JWT_SECRET:-kairos_jwt_super_secret_key_2026_change_in_prod}
+      TANGERINO_SECRET_KEY: ${TANGERINO_SECRET_KEY:?Defina TANGERINO_SECRET_KEY no ambiente ou no .env}
       INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:-admin@tangerino.com.br}
       INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-admin123}
       STORAGE_PATH: /app/storage

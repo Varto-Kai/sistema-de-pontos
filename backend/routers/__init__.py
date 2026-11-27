@@ -4,7 +4,6 @@ from . import (
     rep_p,
     ptrp,
     fiscal,
-    demo,
     escalas,
     colaboradores,
     pendencias,
@@ -43,7 +42,6 @@ __all__ = [
     "documentos",
     "admissoes",
     "fiscal",
-    "demo",
     "escalas",
     "ALL_ROUTERS",
 ]

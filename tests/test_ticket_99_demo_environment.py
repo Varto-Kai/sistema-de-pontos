@@ -153,6 +153,8 @@ def test_demo_endpoints_blocked_in_non_development_runtime(dev_client, monkeypat
 
 
 def test_docker_compose_defines_production_default_environment():
-    """Garante que o docker-compose.yml defina ENVIRONMENT com padrão seguro de produção."""
+    """Garante que o docker-compose.yml defina ENVIRONMENT com padrão seguro de produção e repasse TANGERINO_SECRET_KEY."""
     compose_text = Path("docker-compose.yml").read_text(encoding="utf-8")
     assert "ENVIRONMENT: ${ENVIRONMENT:-production}" in compose_text
+    assert "TANGERINO_SECRET_KEY: ${TANGERINO_SECRET_KEY:?" in compose_text
+    assert "JWT_SECRET" not in compose_text

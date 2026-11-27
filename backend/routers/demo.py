@@ -67,7 +67,7 @@ async def get_health_manifest():
 
 
 @router.post("/reset", response_model=ResetDemoResponse)
-async def reset_demo_scenario(user: dict = Depends(require_role(["admin"]))):
+def reset_demo_scenario(user: dict = Depends(require_role(["admin"]))):
     """Restaura instantaneamente o cenário corporativo limpo da Vanguarda Logística."""
     _garantir_ambiente_desenvolvimento()
     inicio = time.perf_counter()
