@@ -44,7 +44,7 @@ def test_etapa1_dashboard_segregacao_colaborador():
     assert colab_view_path.exists(), "ColaboradorDashboardView.tsx deve existir"
     colab_content = colab_view_path.read_text(encoding="utf-8")
     assert "Meu Banco de Horas" in colab_content
-    assert "Escala da Semana do Meu Time" in colab_content
+    assert "Jornada de Hoje" in colab_content
     assert "Minhas Marcações Recentes (Ledger REP-P)" in colab_content
 
 

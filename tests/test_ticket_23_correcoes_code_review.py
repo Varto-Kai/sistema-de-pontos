@@ -166,7 +166,7 @@ def test_dashboard_colaborador_sem_mock_punches():
     assert "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a" not in content
 
     # Verifica que o empty state está implementado
-    assert "Nenhum registro de ponto encontrado para este período." in content
+    assert "EmptyState" in content and "Sem registros ainda" in content
 
 
 def test_email_sender_chamada_direta_sem_hasattr():

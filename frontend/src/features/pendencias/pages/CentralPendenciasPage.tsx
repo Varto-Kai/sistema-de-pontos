@@ -9,13 +9,25 @@ import {
   Clock,
   Stethoscope,
   Calendar,
+  Palmtree,
+  RefreshCw,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { apiClient, ApiError } from '@/core/api/client';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { PageMasthead } from '@/components/cockpit/PageMasthead';
+import { StatusChip } from '@/components/cockpit/StatusChip';
+import { EmptyState } from '@/components/cockpit/EmptyState';
+import { Skeleton } from '@/components/cockpit/Skeleton';
+
+type PendenciaTipo = 'AJUSTE' | 'ATESTADO' | 'INCONSISTENCIA' | 'ESCALA' | 'FERIAS';
 
 interface PendenciaItem {
-  tipo: 'AJUSTE' | 'ATESTADO' | 'INCONSISTENCIA' | 'ESCALA' | 'FERIAS';
+  tipo: PendenciaTipo;
   id: number;
   colaborador_id: number;
   colaborador_nome: string;
@@ -28,6 +40,8 @@ interface PendenciaItem {
   status: string;
   sigilo_medico?: boolean;
   cid?: string | null;
+  criado_em?: string;
+  horario_novo?: string | null;
 }
 
 interface PendenciasResponse {
@@ -39,40 +53,102 @@ interface PendenciasResponse {
     ESCALA: number;
     FERIAS?: number;
   };
+  total_filtrado?: number;
+  limit?: number;
+  offset?: number;
   itens: PendenciaItem[];
 }
 
-const TIPO_BADGES: Record<string, string> = {
-  AJUSTE: 'bg-sky-500/10 text-sky-600 dark:text-sky-300 border-sky-500/20',
-  ATESTADO: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20',
-  INCONSISTENCIA: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20',
-  ESCALA: 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20',
-  FERIAS: 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border-cyan-500/20',
+interface BatchMutationResponse {
+  sucesso: boolean;
+  total_solicitados: number;
+  total_sucesso: number;
+  total_erros: number;
+  erros: Array<{ erro: string }>;
+}
+
+const PAGE_SIZE = 20;
+
+const TIPO_CONFIG: Record<PendenciaTipo, { label: string; badgeClass: string }> = {
+  AJUSTE: {
+    label: 'Ajuste',
+    badgeClass: 'border-[var(--info)]/35 bg-[var(--info)]/10 text-[var(--info)]',
+  },
+  ATESTADO: {
+    label: 'Atestado',
+    badgeClass: 'border-[var(--ok)]/35 bg-[var(--ok)]/10 text-[var(--ok)]',
+  },
+  INCONSISTENCIA: {
+    label: 'Inconsistência',
+    badgeClass: 'border-[var(--warn)]/35 bg-[var(--warn)]/10 text-[var(--warn)]',
+  },
+  ESCALA: {
+    label: 'Escala',
+    badgeClass: 'border-[var(--p-line-strong)] bg-[var(--p-surface)] text-[var(--p-ink)]',
+  },
+  FERIAS: {
+    label: 'Férias',
+    badgeClass: 'border-[var(--p-accent)]/35 bg-[var(--p-accent)]/10 text-[var(--p-accent)]',
+  },
 };
+
+const FILTRO_OPCOES: Array<{ id: 'TODOS' | PendenciaTipo; label: string }> = [
+  { id: 'TODOS', label: 'Todas' },
+  { id: 'AJUSTE', label: 'Ajustes' },
+  { id: 'ATESTADO', label: 'Atestados' },
+  { id: 'FERIAS', label: 'Férias' },
+  { id: 'INCONSISTENCIA', label: 'Inconsistências' },
+  { id: 'ESCALA', label: 'Escalas' },
+];
+
+function statusChipVariant(
+  item: PendenciaItem
+): 'ok' | 'warn' | 'danger' | 'info' | 'neutral' {
+  const statusUpper = (item.status || '').toUpperCase();
+  if (item.tipo === 'INCONSISTENCIA' || statusUpper === 'ABERTA') return 'warn';
+  if (statusUpper === 'PENDENTE' || statusUpper === 'PENDENTE_GESTOR') return 'info';
+  if (statusUpper === 'APROVADO' || statusUpper === 'RESOLVIDA') return 'ok';
+  if (statusUpper === 'RECUSADO' || statusUpper === 'REJEITADO') return 'danger';
+  return 'neutral';
+}
 
 export const CentralPendenciasPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const [tipoFiltro, setTipoFiltro] = useState<string>('TODOS');
+  const [tipoFiltro, setTipoFiltro] = useState<'TODOS' | PendenciaTipo>('TODOS');
+  const [page, setPage] = useState(0);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [justificativaLote, setJustificativaLote] = useState('Aprovado via Central de Pendências');
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [processingKey, setProcessingKey] = useState<string | null>(null);
 
+  const handleFilterChange = (nextTipo: 'TODOS' | PendenciaTipo) => {
+    setTipoFiltro(nextTipo);
+    setPage(0);
+    setSelectedKeys([]);
+  };
+
   const { data, isLoading } = useQuery<PendenciasResponse>({
-    queryKey: ['pendencias', tipoFiltro],
+    queryKey: ['pendencias', tipoFiltro, page],
     queryFn: () => {
-      const qs = tipoFiltro !== 'TODOS' ? `?tipo=${tipoFiltro}` : '';
-      return apiClient<PendenciasResponse>(`/api/pendencias${qs}`);
+      const params = new URLSearchParams({
+        limit: String(PAGE_SIZE),
+        offset: String(page * PAGE_SIZE),
+      });
+      if (tipoFiltro !== 'TODOS') {
+        params.set('tipo', tipoFiltro);
+      }
+      return apiClient<PendenciasResponse>(`/api/pendencias?${params.toString()}`);
     },
   });
 
   const batchMutation = useMutation({
     mutationFn: (payload: { acao: 'APROVAR' | 'RECUSAR'; itens: { tipo: string; id: number }[] }) =>
-      apiClient('/api/pendencias/aprovar-lote', {
+      apiClient<BatchMutationResponse>('/api/pendencias/aprovar-lote', {
         method: 'POST',
         body: JSON.stringify({
           acao: payload.acao,
-          justificativa_decisao: justificativaLote || (payload.acao === 'APROVAR' ? 'Aprovado' : 'Recusado'),
+          justificativa_decisao:
+            justificativaLote || (payload.acao === 'APROVAR' ? 'Aprovado' : 'Recusado'),
           itens: payload.itens,
         }),
       }),
@@ -83,7 +159,7 @@ export const CentralPendenciasPage: React.FC = () => {
       if (res.total_erros > 0) {
         setFeedback({
           type: 'error',
-          text: `${res.total_sucesso} processado(s), ${res.total_erros} com alerta: ${res.erros.map((e: any) => e.erro).join(' | ')}`,
+          text: `${res.total_sucesso} processado(s), ${res.total_erros} com alerta: ${res.erros.map((e) => e.erro).join(' | ')}`,
         });
       } else {
         setFeedback({
@@ -97,7 +173,7 @@ export const CentralPendenciasPage: React.FC = () => {
 
   const singleMutation = useMutation({
     mutationFn: (payload: { acao: 'APROVAR' | 'RECUSAR'; item: { tipo: string; id: number } }) =>
-      apiClient('/api/pendencias/aprovar-lote', {
+      apiClient<BatchMutationResponse>('/api/pendencias/aprovar-lote', {
         method: 'POST',
         body: JSON.stringify({
           acao: payload.acao,
@@ -117,7 +193,7 @@ export const CentralPendenciasPage: React.FC = () => {
       if (res.total_erros > 0) {
         setFeedback({
           type: 'error',
-          text: `Falha ao processar ${variables.item.tipo} #${variables.item.id}: ${res.erros.map((e: any) => e.erro).join(' | ')}`,
+          text: `Falha ao processar ${variables.item.tipo} #${variables.item.id}: ${res.erros.map((e) => e.erro).join(' | ')}`,
         });
       } else {
         setFeedback({
@@ -132,6 +208,11 @@ export const CentralPendenciasPage: React.FC = () => {
 
   const itemKey = (item: PendenciaItem) => `${item.tipo}:${item.id}`;
   const itens = data?.itens || [];
+  const totalAberto = data?.totais.total ?? 0;
+  const totalFiltrado = data?.total_filtrado ?? itens.length;
+  const totalPages = Math.max(1, Math.ceil(totalFiltrado / PAGE_SIZE));
+  const rangeStart = totalFiltrado === 0 ? 0 : page * PAGE_SIZE + 1;
+  const rangeEnd = Math.min(totalFiltrado, page * PAGE_SIZE + itens.length);
 
   const toggleSelect = (item: PendenciaItem) => {
     const k = itemKey(item);
@@ -139,6 +220,7 @@ export const CentralPendenciasPage: React.FC = () => {
   };
 
   const toggleAll = () => {
+    if (itens.length === 0) return;
     if (selectedKeys.length === itens.length) {
       setSelectedKeys([]);
     } else {
@@ -154,158 +236,267 @@ export const CentralPendenciasPage: React.FC = () => {
     batchMutation.mutate({ acao, itens: chosen });
   };
 
+  const categoryCards: Array<{
+    tipo: PendenciaTipo;
+    label: string;
+    count: number;
+    icon: React.ReactNode;
+  }> = [
+    {
+      tipo: 'AJUSTE',
+      label: 'Ajustes de Ponto',
+      count: data?.totais.AJUSTE ?? 0,
+      icon: <Clock className="w-4 h-4 text-[var(--info)]" aria-hidden="true" />,
+    },
+    {
+      tipo: 'ATESTADO',
+      label: 'Atestados Médicos',
+      count: data?.totais.ATESTADO ?? 0,
+      icon: <Stethoscope className="w-4 h-4 text-[var(--ok)]" aria-hidden="true" />,
+    },
+    {
+      tipo: 'FERIAS',
+      label: 'Férias CLT',
+      count: data?.totais.FERIAS ?? 0,
+      icon: <Palmtree className="w-4 h-4 text-[var(--p-accent)]" aria-hidden="true" />,
+    },
+    {
+      tipo: 'INCONSISTENCIA',
+      label: 'Inconsistências',
+      count: data?.totais.INCONSISTENCIA ?? 0,
+      icon: <AlertTriangle className="w-4 h-4 text-[var(--warn)]" aria-hidden="true" />,
+    },
+    {
+      tipo: 'ESCALA',
+      label: 'Escalas & Permutas',
+      count: data?.totais.ESCALA ?? 0,
+      icon: <Calendar className="w-4 h-4 text-[var(--p-muted)]" aria-hidden="true" />,
+    },
+  ];
+
+  const countByFiltro = (id: 'TODOS' | PendenciaTipo) => {
+    if (id === 'TODOS') return totalAberto;
+    return data?.totais[id] ?? 0;
+  };
+
   return (
     <div id="view-central-pendencias" className="space-y-6">
-      <div>
-        <div className="flex items-center gap-2.5">
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-            Central de Pendências
-          </h1>
-          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-[#0EA5E9]/10 text-[#0284C7] dark:text-[#38BDF8] border border-[#0EA5E9]/20">
-            {data?.totais.total ?? 0} em aberto
-          </span>
-        </div>
-        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-          Fila unificada de ajustes de ponto, atestados médicos (com sigilo LGPD Art. 11), inconsistências e escalas
-        </p>
-      </div>
-
-      {/* KPIs de Categorias */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card
-          onClick={() => setTipoFiltro(tipoFiltro === 'AJUSTE' ? 'TODOS' : 'AJUSTE')}
-          className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] cursor-pointer hover:border-[#0EA5E9] transition-colors"
-        >
-          <div className="flex items-center justify-between text-[11px] font-mono uppercase text-slate-400">
-            <span>Ajustes de Ponto</span>
-            <Clock className="w-4 h-4 text-[#0EA5E9]" />
+      <PageMasthead
+        eyebrow="Gestão & Pessoas · Fila Unificada PTRP"
+        title="Central de Pendências"
+        lead="Fila unificada de ajustes de ponto, atestados médicos (com sigilo LGPD Art. 11), férias, inconsistências e escalas."
+        factLabel="em aberto no escopo"
+        factValue={isLoading ? '—' : String(totalAberto)}
+        action={
+          selectedKeys.length > 0 ? (
+            <Button
+              type="button"
+              disabled={batchMutation.isPending}
+              onClick={() => handleBatch('APROVAR')}
+            >
+              <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+              Aprovar selecionadas ({selectedKeys.length})
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => queryClient.invalidateQueries({ queryKey: ['pendencias'] })}
+            >
+              <RefreshCw className="w-4 h-4" aria-hidden="true" />
+              Atualizar fila
+            </Button>
+          )
+        }
+        visual={
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 lg:p-0">
+            {categoryCards.map((cat) => {
+              const active = tipoFiltro === cat.tipo;
+              return (
+                <button
+                  key={cat.tipo}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => handleFilterChange(active ? 'TODOS' : cat.tipo)}
+                  className={`text-left p-3.5 rounded-[var(--r-md)] border transition-colors cursor-pointer ${
+                    active
+                      ? 'border-[var(--p-accent)] bg-[var(--p-surface)]'
+                      : 'border-[var(--p-line)] bg-[var(--p-card)] hover:border-[var(--p-line-strong)]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="t-micro uppercase text-[var(--p-muted)]">{cat.label}</span>
+                    {cat.icon}
+                  </div>
+                  <div className="t-stat-sm text-[var(--p-ink)] mt-2">
+                    {isLoading ? '—' : cat.count}
+                  </div>
+                </button>
+              );
+            })}
           </div>
-          <div className="text-2xl font-extrabold font-mono mt-1">{data?.totais.AJUSTE ?? 0}</div>
-        </Card>
-
-        <Card
-          onClick={() => setTipoFiltro(tipoFiltro === 'ATESTADO' ? 'TODOS' : 'ATESTADO')}
-          className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] cursor-pointer hover:border-[#0EA5E9] transition-colors"
-        >
-          <div className="flex items-center justify-between text-[11px] font-mono uppercase text-slate-400">
-            <span>Atestados Médicos</span>
-            <Stethoscope className="w-4 h-4 text-emerald-500" />
-          </div>
-          <div className="text-2xl font-extrabold font-mono mt-1">{data?.totais.ATESTADO ?? 0}</div>
-        </Card>
-
-        <Card
-          onClick={() => setTipoFiltro(tipoFiltro === 'INCONSISTENCIA' ? 'TODOS' : 'INCONSISTENCIA')}
-          className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] cursor-pointer hover:border-[#0EA5E9] transition-colors"
-        >
-          <div className="flex items-center justify-between text-[11px] font-mono uppercase text-slate-400">
-            <span>Inconsistências</span>
-            <AlertTriangle className="w-4 h-4 text-amber-500" />
-          </div>
-          <div className="text-2xl font-extrabold font-mono mt-1">{data?.totais.INCONSISTENCIA ?? 0}</div>
-        </Card>
-
-        <Card
-          onClick={() => setTipoFiltro(tipoFiltro === 'ESCALA' ? 'TODOS' : 'ESCALA')}
-          className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] cursor-pointer hover:border-[#0EA5E9] transition-colors"
-        >
-          <div className="flex items-center justify-between text-[11px] font-mono uppercase text-slate-400">
-            <span>Escalas & Permutas</span>
-            <Calendar className="w-4 h-4 text-indigo-500" />
-          </div>
-          <div className="text-2xl font-extrabold font-mono mt-1">{data?.totais.ESCALA ?? 0}</div>
-        </Card>
-      </div>
+        }
+      />
 
       {feedback && (
         <div
-          className={`p-4 rounded-2xl border text-xs font-semibold flex items-center justify-between ${
+          role="status"
+          aria-live="polite"
+          className={`p-4 rounded-[var(--r-lg)] border text-xs font-medium flex items-center justify-between gap-4 ${
             feedback.type === 'success'
-              ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
-              : 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+              ? 'bg-[var(--ok)]/10 border-[var(--ok)]/30 text-[var(--ok)]'
+              : 'bg-[var(--danger)]/10 border-[var(--danger)]/30 text-[var(--danger)]'
           }`}
         >
           <span>{feedback.text}</span>
-          <button onClick={() => setFeedback(null)} className="hover:underline cursor-pointer">
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="t-micro uppercase hover:underline cursor-pointer shrink-0"
+          >
             Fechar
           </button>
         </div>
       )}
 
       {/* Barra de Filtro & Ação em Lote */}
-      <Card className="p-4 rounded-2xl border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5">
-          {['TODOS', 'AJUSTE', 'ATESTADO', 'FERIAS', 'INCONSISTENCIA', 'ESCALA'].map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTipoFiltro(t)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                tipoFiltro === t
-                  ? 'bg-[#0284C7] text-white'
-                  : 'bg-slate-100 dark:bg-[#131E33] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#1E2D44]'
-              }`}
-            >
-              {t}
-            </button>
-          ))}
+      <Card className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por categoria">
+          {FILTRO_OPCOES.map((opt) => {
+            const active = tipoFiltro === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handleFilterChange(opt.id)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                  active
+                    ? 'bg-[var(--p-action)] text-[var(--p-action-ink)]'
+                    : 'border border-[var(--p-line)] bg-[var(--p-surface)] text-[var(--p-muted)] hover:text-[var(--p-ink)] hover:border-[var(--p-line-strong)]'
+                }`}
+              >
+                <span>{opt.label}</span>
+                <span className="t-mono text-[11px] opacity-80">{countByFiltro(opt.id)}</span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <input
+          <Input
             value={justificativaLote}
             onChange={(e) => setJustificativaLote(e.target.value)}
             placeholder="Despacho para decisão em lote..."
-            className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-[#1E2D44] bg-slate-50 dark:bg-[#131E33] min-w-[220px]"
+            aria-label="Despacho para decisão em lote"
+            className="h-9 min-w-[220px] flex-1 lg:w-[260px]"
           />
-          <button
+          <Button
             type="button"
+            size="sm"
+            variant="default"
             disabled={selectedKeys.length === 0 || batchMutation.isPending}
             onClick={() => handleBatch('APROVAR')}
-            className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <CheckCircle2 className="w-3.5 h-3.5" /> Aprovar ({selectedKeys.length})
-          </button>
-          <button
+            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+            Aprovar ({selectedKeys.length})
+          </Button>
+          <Button
             type="button"
+            size="sm"
+            variant="destructive"
             disabled={selectedKeys.length === 0 || batchMutation.isPending}
             onClick={() => handleBatch('RECUSAR')}
-            className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <XCircle className="w-3.5 h-3.5" /> Recusar
-          </button>
+            <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+            Recusar
+          </Button>
         </div>
       </Card>
 
       {/* Lista de Pendências */}
-      <Card className="rounded-3xl overflow-hidden border-slate-200 dark:border-[#1E2D44] bg-white dark:bg-[#0D1524]">
+      <Card className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-[#1E2D44] text-[11px] font-mono uppercase text-slate-400 bg-slate-50/70 dark:bg-[#131E33]/60">
+              <tr className="border-b border-[var(--p-line)] t-micro uppercase text-[var(--p-muted)] bg-[var(--p-surface)]">
                 <th className="py-3.5 px-4 w-10">
-                  <button type="button" onClick={toggleAll} className="cursor-pointer" title="Selecionar todos">
-                    <CheckSquare className="w-4 h-4" />
+                  <button
+                    type="button"
+                    onClick={toggleAll}
+                    className="cursor-pointer text-[var(--p-muted)] hover:text-[var(--p-ink)] transition-colors"
+                    title="Selecionar todos"
+                    aria-label="Selecionar todos os itens visíveis"
+                  >
+                    <CheckSquare className="w-4 h-4" aria-hidden="true" />
                   </button>
                 </th>
                 <th className="py-3.5 px-4">Tipo</th>
                 <th className="py-3.5 px-4">Colaborador</th>
-                <th className="py-3.5 px-4">Ocorrência & Descrição</th>
+                <th className="py-3.5 px-4">Ocorrência &amp; Trilha</th>
+                <th className="py-3.5 px-4">Status</th>
                 <th className="py-3.5 px-4">Data Ref.</th>
                 <th className="py-3.5 px-4 text-right">Decisão Rápida</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-[#1E2D44] text-xs">
+            <tbody className="divide-y divide-[var(--p-line)] text-xs">
               {isLoading ? (
-                <tr>
-                  <td colSpan={6} className="py-10 text-center font-mono text-slate-400">
-                    Consolidando pendências da equipe...
-                  </td>
-                </tr>
+                <>
+                  <tr>
+                    <td colSpan={7} className="sr-only">
+                      Consolidando pendências da equipe...
+                    </td>
+                  </tr>
+                  {[0, 1, 2].map((row) => (
+                    <tr key={row}>
+                      <td className="py-4 px-4">
+                        <Skeleton className="h-4 w-4" />
+                      </td>
+                      <td className="py-4 px-4">
+                        <Skeleton className="h-5 w-20" />
+                      </td>
+                      <td className="py-4 px-4 space-y-1.5">
+                        <Skeleton className="h-4 w-36" />
+                        <Skeleton className="h-3 w-24" />
+                      </td>
+                      <td className="py-4 px-4 space-y-1.5">
+                        <Skeleton className="h-4 w-56" />
+                        <Skeleton className="h-3 w-40" />
+                      </td>
+                      <td className="py-4 px-4">
+                        <Skeleton className="h-5 w-20" />
+                      </td>
+                      <td className="py-4 px-4">
+                        <Skeleton className="h-4 w-20" />
+                      </td>
+                      <td className="py-4 px-4 text-right">
+                        <div className="inline-flex gap-1.5">
+                          <Skeleton className="h-8 w-16 rounded-full" />
+                          <Skeleton className="h-8 w-16 rounded-full" />
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </>
               ) : itens.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-slate-400">
-                    Nenhuma pendência aguardando tratamento nesta fila.
+                  <td colSpan={7} className="px-4 py-6">
+                    <EmptyState
+                      title="Fila em dia"
+                      description="Nenhuma pendência aguardando tratamento nesta fila."
+                      action={
+                        tipoFiltro !== 'TODOS' ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleFilterChange('TODOS')}
+                          >
+                            Ver todas as categorias
+                          </Button>
+                        ) : undefined
+                      }
+                    />
                   </td>
                 </tr>
               ) : (
@@ -314,44 +505,79 @@ export const CentralPendenciasPage: React.FC = () => {
                   const checked = selectedKeys.includes(k);
                   const isThisProcessing = processingKey === k;
                   const isAnyBatchPending = batchMutation.isPending;
+                  const tipoCfg = TIPO_CONFIG[item.tipo];
                   return (
-                    <tr key={k} className="hover:bg-slate-50/70 dark:hover:bg-[#131E33]/50 transition-colors">
+                    <tr
+                      key={k}
+                      className="hover:bg-[var(--p-surface)]/70 transition-colors"
+                    >
                       <td className="py-3.5 px-4">
                         <input
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleSelect(item)}
-                          className="cursor-pointer"
+                          aria-label={`Selecionar ${item.titulo} de ${item.colaborador_nome}`}
+                          className="cursor-pointer accent-[var(--p-accent)]"
                         />
                       </td>
                       <td className="py-3.5 px-4">
-                        <Badge variant="outline" className={`font-mono text-[10px] ${TIPO_BADGES[item.tipo] || ''}`}>
-                          {item.tipo}
-                        </Badge>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <div className="font-bold text-slate-900 dark:text-white">{item.colaborador_nome}</div>
-                        <div className="text-[11px] font-mono text-slate-400">
-                          {item.colaborador_matricula} • {item.departamento}
+                        <div className="flex flex-col items-start gap-1">
+                          <Badge
+                            variant="outline"
+                            className={`text-[10px] ${tipoCfg?.badgeClass || ''}`}
+                          >
+                            {tipoCfg?.label || item.tipo}
+                          </Badge>
+                          <span className="t-micro text-[var(--p-muted)]">#{item.id}</span>
                         </div>
                       </td>
                       <td className="py-3.5 px-4">
-                        <div className="font-semibold text-slate-800 dark:text-slate-200">{item.titulo}</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">{item.descricao}</div>
+                        <div className="font-medium text-[var(--p-ink)]">
+                          {item.colaborador_nome}
+                        </div>
+                        <div className="t-micro text-[var(--p-muted)]">
+                          {item.colaborador_matricula} • {item.departamento}
+                          {item.cargo ? ` • ${item.cargo}` : ''}
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-medium text-[var(--p-ink)]">{item.titulo}</div>
+                        <div className="text-xs text-[var(--p-muted)] mt-0.5">
+                          {item.descricao}
+                        </div>
+                        {item.horario_novo && (
+                          <div className="t-micro text-[var(--p-muted)] mt-1">
+                            Horário solicitado: <span className="t-mono text-[var(--p-ink)]">{item.horario_novo}</span>
+                          </div>
+                        )}
                         {item.tipo === 'ATESTADO' && item.sigilo_medico && (
-                          <div className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 flex items-center gap-1 mt-1">
-                            <ShieldCheck className="w-3 h-3" /> CID e anexo sob sigilo médico (LGPD Art. 11)
+                          <div className="t-micro text-[var(--ok)] flex items-center gap-1 mt-1">
+                            <ShieldCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            <span>CID e anexo sob sigilo médico (LGPD Art. 11)</span>
                           </div>
                         )}
                         {item.tipo === 'ATESTADO' && !item.sigilo_medico && item.cid && (
-                          <div className="text-[10px] font-mono text-slate-500 mt-1">CID: {item.cid}</div>
+                          <div className="t-micro text-[var(--p-muted)] mt-1">
+                            CID: {item.cid}
+                          </div>
                         )}
                       </td>
-                      <td className="py-3.5 px-4 font-mono">{item.data_referencia}</td>
+                      <td className="py-3.5 px-4">
+                        <StatusChip
+                          variant={statusChipVariant(item)}
+                          label={(item.status || 'PENDENTE').replace(/_/g, ' ')}
+                        />
+                      </td>
+                      <td className="py-3.5 px-4 t-mono text-xs text-[var(--p-ink)]">
+                        {item.data_referencia || '—'}
+                      </td>
                       <td className="py-3.5 px-4 text-right">
                         <div className="inline-flex items-center gap-1.5">
-                          <button
+                          <Button
                             type="button"
+                            size="sm"
+                            variant="default"
+                            className="h-8 px-3 text-xs"
                             disabled={isThisProcessing || isAnyBatchPending}
                             onClick={() => {
                               setProcessingKey(k);
@@ -360,12 +586,16 @@ export const CentralPendenciasPage: React.FC = () => {
                                 item: { tipo: item.tipo, id: item.id },
                               });
                             }}
-                            className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-[11px] font-bold cursor-pointer transition-colors"
                           >
-                            {isThisProcessing && singleMutation.variables?.acao === 'APROVAR' ? 'Aprovando...' : 'Aprovar'}
-                          </button>
-                          <button
+                            {isThisProcessing && singleMutation.variables?.acao === 'APROVAR'
+                              ? 'Aprovando...'
+                              : 'Aprovar'}
+                          </Button>
+                          <Button
                             type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-8 px-3 text-xs border-[var(--danger)]/40 text-[var(--danger)] hover:bg-[var(--danger)] hover:text-white dark:hover:text-[#0E100D]"
                             disabled={isThisProcessing || isAnyBatchPending}
                             onClick={() => {
                               setProcessingKey(k);
@@ -374,10 +604,11 @@ export const CentralPendenciasPage: React.FC = () => {
                                 item: { tipo: item.tipo, id: item.id },
                               });
                             }}
-                            className="px-2.5 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300 hover:bg-rose-600 hover:text-white disabled:opacity-40 text-[11px] font-bold cursor-pointer transition-colors"
                           >
-                            {isThisProcessing && singleMutation.variables?.acao === 'RECUSAR' ? 'Recusando...' : 'Recusar'}
-                          </button>
+                            {isThisProcessing && singleMutation.variables?.acao === 'RECUSAR'
+                              ? 'Recusando...'
+                              : 'Recusar'}
+                          </Button>
                         </div>
                       </td>
                     </tr>
@@ -387,6 +618,47 @@ export const CentralPendenciasPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+
+        {totalFiltrado > PAGE_SIZE && (
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-[var(--p-line)] bg-[var(--p-surface)]">
+            <span className="t-micro text-[var(--p-muted)]">
+              Mostrando {rangeStart}–{rangeEnd} de {totalFiltrado}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8 px-3 text-xs"
+                disabled={page === 0 || isLoading}
+                onClick={() => {
+                  setPage((p) => Math.max(0, p - 1));
+                  setSelectedKeys([]);
+                }}
+              >
+                <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                Anterior
+              </Button>
+              <span className="t-micro text-[var(--p-ink)] px-1">
+                {page + 1} / {totalPages}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8 px-3 text-xs"
+                disabled={page + 1 >= totalPages || isLoading}
+                onClick={() => {
+                  setPage((p) => p + 1);
+                  setSelectedKeys([]);
+                }}
+              >
+                Próxima
+                <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+        )}
       </Card>
     </div>
   );
