@@ -66,7 +66,7 @@ def test_e2e_registro_primeiro_ponto_atualiza_interface(server_url):
         page.goto(server_url)
 
         # 1. Login como Colaborador
-        page.fill("#login-email", "colaborador@tangerino.com.br")
+        page.fill("#login-email", "colaborador@kairos.com.br")
         page.fill("#login-senha", "colab123")
         page.click("#login-btn-submit")
 
@@ -75,7 +75,7 @@ def test_e2e_registro_primeiro_ponto_atualiza_interface(server_url):
 
         # 2. Verificar Estado Inicial da Interface Minimalista (Spec 005 - RF-001)
         login_input = page.locator("#ponto-login")
-        assert "colaborador@tangerino.com.br" in (login_input.input_value() or "")
+        assert "colaborador@kairos.com.br" in (login_input.input_value() or "")
 
         # 3. Executar o Registro do Ponto
         page.fill("#registro-senha-usuario", "colab123")

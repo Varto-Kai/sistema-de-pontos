@@ -18,8 +18,8 @@ def test_admissao_digital_token_single_use_upload_e_efetivacao_acid(tmp_path, mo
     init_db()
     client = TestClient(app)
 
-    admin_hdrs = {"Authorization": f"Bearer {_login(client, 'admin@tangerino.com.br', 'admin123')['access_token']}"}
-    colab_hdrs = {"Authorization": f"Bearer {_login(client, 'colaborador@tangerino.com.br', 'colab123')['access_token']}"}
+    admin_hdrs = {"Authorization": f"Bearer {_login(client, 'admin@kairos.com.br', 'admin123')['access_token']}"}
+    colab_hdrs = {"Authorization": f"Bearer {_login(client, 'colaborador@kairos.com.br', 'colab123')['access_token']}"}
 
     # Colaborador não cria admissão -> 403
     assert (

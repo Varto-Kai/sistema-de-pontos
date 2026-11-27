@@ -22,8 +22,8 @@ def test_cadastramento_biometrico_e_pin_lifecycle():
     client = TestClient(app)
 
     # Autenticações
-    admin_auth = _login(client, "admin@tangerino.com.br", "admin123")
-    colab_auth = _login(client, "colaborador@tangerino.com.br", "colab123")
+    admin_auth = _login(client, "admin@kairos.com.br", "admin123")
+    colab_auth = _login(client, "colaborador@kairos.com.br", "colab123")
     admin_hdrs = {"Authorization": f"Bearer {admin_auth['access_token']}"}
     colab_hdrs = {"Authorization": f"Bearer {colab_auth['access_token']}"}
 
@@ -130,7 +130,7 @@ def test_cadastramento_biometrico_e_pin_lifecycle():
 
     # 7. Outro colaborador comum não pode alterar dados de terceiro (Bloqueio de acesso cruzado)
     # Criamos ou usamos outro colaborador para testar
-    outro_token = _login(client, "admin@tangerino.com.br", "admin123")["access_token"]
+    outro_token = _login(client, "admin@kairos.com.br", "admin123")["access_token"]
     # Cria novo colaborador
     novo_c = client.post(
         "/api/colaboradores",

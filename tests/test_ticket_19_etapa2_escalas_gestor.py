@@ -16,8 +16,8 @@ def client():
 
 @pytest.fixture
 def tokens(client):
-    login_gestor = client.post("/api/auth/login", json={"email": "gestor@tangerino.com.br", "senha": "gestor123"})
-    login_colab = client.post("/api/auth/login", json={"email": "colaborador@tangerino.com.br", "senha": "colab123"})
+    login_gestor = client.post("/api/auth/login", json={"email": "gestor@kairos.com.br", "senha": "gestor123"})
+    login_colab = client.post("/api/auth/login", json={"email": "colaborador@kairos.com.br", "senha": "colab123"})
     assert login_gestor.status_code == 200
     assert login_colab.status_code == 200
     return {

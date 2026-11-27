@@ -26,7 +26,7 @@ def test_reconhecimento_facial_touchless_lifecycle():
     client = TestClient(app)
 
     # 1. Login Admin
-    admin_auth = _login(client, "admin@tangerino.com.br", "admin123")
+    admin_auth = _login(client, "admin@kairos.com.br", "admin123")
     admin_hdrs = {"Authorization": f"Bearer {admin_auth['access_token']}"}
 
     # 2. Cadastra biometria facial de referência para Colaborador 1 (Victor Lacerda)

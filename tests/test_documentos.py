@@ -22,10 +22,10 @@ def test_ged_upload_rbac_lgpd_e_download_seguro(tmp_path, monkeypatch):
     init_db()
     client = TestClient(app)
 
-    admin_hdrs = {"Authorization": f"Bearer {_login(client, 'admin@tangerino.com.br', 'admin123')['access_token']}"}
-    gestor_hdrs = {"Authorization": f"Bearer {_login(client, 'gestor@tangerino.com.br', 'gestor123')['access_token']}"}
-    colab1_hdrs = {"Authorization": f"Bearer {_login(client, 'colaborador@tangerino.com.br', 'colab123')['access_token']}"}
-    carlos_hdrs = {"Authorization": f"Bearer {_login(client, 'carlos@tangerino.com.br', 'carlos123')['access_token']}"}
+    admin_hdrs = {"Authorization": f"Bearer {_login(client, 'admin@kairos.com.br', 'admin123')['access_token']}"}
+    gestor_hdrs = {"Authorization": f"Bearer {_login(client, 'gestor@kairos.com.br', 'gestor123')['access_token']}"}
+    colab1_hdrs = {"Authorization": f"Bearer {_login(client, 'colaborador@kairos.com.br', 'colab123')['access_token']}"}
+    carlos_hdrs = {"Authorization": f"Bearer {_login(client, 'carlos@kairos.com.br', 'carlos123')['access_token']}"}
 
     pdf_contrato = b"%PDF-1.4\nContrato CLT Joao Silva\n%%EOF"
     pdf_advertencia = b"%PDF-1.4\nRegistro Disciplinar Interno\n%%EOF"

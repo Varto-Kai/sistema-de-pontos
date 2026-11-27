@@ -24,7 +24,7 @@ O **Kairós** é uma plataforma corporativa completa para **registro eletrônico
 - **Gestão de Férias CLT (`/ferias`):** controle de períodos aquisitivos, solicitações e aprovações.
 - **Admissão Digital (`/admissoes` e `/admissao/:token`):** envio de link público para o candidato preencher dados e enviar documentos antes do primeiro dia.
 - **Prontuário Digital GED (`/gestao/documentos`) e Meus Documentos (`/meus-documentos`):** envio, organização e assinatura eletrônica de documentos trabalhistas.
-- **Convites & Acessos (`/admin/convites` e `/onboarding`):** provisionamento de usuários por convite temporário e importação de dados de sistemas legados (Sólides/Tangerino).
+- **Convites & Acessos (`/admin/convites` e `/onboarding`):** provisionamento de usuários por convite temporário e importação de dados de sistemas legados (ex: Sólides Ponto).
 
 ### Compliance Fiscal & Auditoria
 - **Cadeia Criptográfica Inviolável (`/admin`):** encadeamento **SHA-256** e Número Sequencial de Registro (**NSR**) contínuo, com auditoria de integridade em tempo real.
@@ -101,22 +101,22 @@ O ambiente local já vem pré-carregado com perfis prontos para testar todas as 
 
 | Perfil | E-mail | Senha | O que este perfil acessa |
 | :--- | :--- | :--- | :--- |
-| **Colaborador (Horário Comercial)** | `colaborador@tangerino.com.br` | `colab123` | Bater ponto, consultar/assinar espelho de ponto, ver documentos e pedir ajustes. |
-| **Colaborador (Plantonista Noturno)** | `carlos@tangerino.com.br` | `carlos123` | Primeiro acesso com termo LGPD pendente e jornada 12x36 noturna (adicional noturno e hora ficta). |
+| **Colaborador (Horário Comercial)** | `colaborador@kairos.com.br` | `colab123` | Bater ponto, consultar/assinar espelho de ponto, ver documentos e pedir ajustes. |
+| **Colaborador (Plantonista Noturno)** | `carlos@kairos.com.br` | `carlos123` | Primeiro acesso com termo LGPD pendente e jornada 12x36 noturna (adicional noturno e hora ficta). |
 | **Colaborador (Frota / 12x36)** | `lucas.silva@vanguardalog.com.br` | `demo123` | Jornada operacional 12x36 diurna para testes de escala e espelho. |
-| **Gestora de RH / DP** | `gestor@tangerino.com.br` | `gestor123` | Dashboard, Central de Pendências, Painel Gestor (PTRP), Escalas, Férias, Colaboradores, GED e Totens. |
-| **Administrador / Auditor** | `admin@tangerino.com.br` | `admin123` | Acesso total, incluindo Auditoria Fiscal (SHA-256, AFD/AEJ), Admissão Digital e Convites/Acessos. |
+| **Gestora de RH / DP** | `gestor@kairos.com.br` | `gestor123` | Dashboard, Central de Pendências, Painel Gestor (PTRP), Escalas, Férias, Colaboradores, GED e Totens. |
+| **Administrador / Auditor** | `admin@kairos.com.br` | `admin123` | Acesso total, incluindo Auditoria Fiscal (SHA-256, AFD/AEJ), Admissão Digital e Convites/Acessos. |
 
 ---
 
 ## 5. Roteiro Rápido de Exploração (5 minutos)
 
 1. **Alterne o Tema Visual:** clique no ícone de **Sol / Lua** no topo da tela para testar o Modo Claro e o Modo Escuro.
-2. **Registre um Ponto (Colaborador):** acesse `/` (`colaborador@tangerino.com.br`), informe sua senha e clique em **Registrar**.
+2. **Registre um Ponto (Colaborador):** acesse `/` (`colaborador@kairos.com.br`), informe sua senha e clique em **Registrar**.
 3. **Teste o Espelho de Ponto:** abra `/espelho` para conferir as batidas do mês, o saldo de horas e a assinatura eletrônica.
-4. **Aprove Pendências (Gestor):** entre com `gestor@tangerino.com.br`, abra `/pendencias` e `/ptrp` para analisar solicitações, atestados e escalas.
+4. **Aprove Pendências (Gestor):** entre com `gestor@kairos.com.br`, abra `/pendencias` e `/ptrp` para analisar solicitações, atestados e escalas.
 5. **Explore o Totem:** acesse `/totem` (ou configure um totem em `/admin/totens`) para ver a coleta em modo quiosque (facial ou PIN).
-6. **Auditoria Fiscal (Admin):** entre com `admin@tangerino.com.br` e acesse `/admin` para validar a integridade da cadeia SHA-256 e baixar os arquivos **AFD** e **AEJ**.
+6. **Auditoria Fiscal (Admin):** entre com `admin@kairos.com.br` e acesse `/admin` para validar a integridade da cadeia SHA-256 e baixar os arquivos **AFD** e **AEJ**.
 
 ---
 

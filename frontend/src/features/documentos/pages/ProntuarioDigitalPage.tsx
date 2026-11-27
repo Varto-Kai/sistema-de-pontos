@@ -244,7 +244,7 @@ export const ProntuarioDigitalPage: React.FC = () => {
           papel: 'ASSINANTE_PRINCIPAL',
           colaborador_id: colabAlvo.id,
           nome: colabAlvo.nome,
-          email: `${colabAlvo.nome.toLowerCase().replace(/\s+/g, '.')}@tangerino.com.br`,
+          email: `${colabAlvo.nome.toLowerCase().replace(/\s+/g, '.')}@kairos.com.br`,
           cpf: '12345678901',
         },
       ];

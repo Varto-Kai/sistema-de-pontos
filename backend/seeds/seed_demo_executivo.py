@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 Seeder Executivo para Demonstração de Alto Impacto
-Kairós / Tangerino Core — Conformidade Portaria MTP nº 671/2021 & LGPD
+Kairós Core — Conformidade Portaria MTP nº 671/2021 & LGPD
 
 Gera o cenário corporativo realista da 'Vanguarda Operações & Soluções Logísticas S/A'
 com 15 colaboradores em 3 escalas reais (5x2, 6x1, 12x36), marcações relativas (T - N),
@@ -67,9 +67,9 @@ def _executar_seed_demo_na_conexao(conn):
     # 3. Cadastro dos 15 Colaboradores em 3 Departamentos / Escalas
     colaboradores_data = [
         # Gestão & Diretoria
-        (1, 1, 2, "Roberto Mendes", "12345678901", "12345678901", "MAT-1001", "colaborador@tangerino.com.br", "Diretor de Operações", "Diretoria de Operações", "5x2", 480, "08:00", "12:00", "13:00", "17:00", 1, 480),
-        (2, 1, None, "Mariana Costa", "23456789012", "23456789012", "MAT-1002", "gestor@tangerino.com.br", "Gerente de RH & DP", "Recursos Humanos", "5x2", 480, "09:00", "12:30", "13:30", "18:00", 1, 120),
-        (3, 1, 2, "Carlos Eduardo Rocha", "34567890123", "34567890123", "MAT-1003", "carlos@tangerino.com.br", "Coordenador de Tráfego", "Operações de Frota", "5x2", 480, "08:00", "12:00", "13:00", "17:00", 1, 360),
+        (1, 1, 2, "Roberto Mendes", "12345678901", "12345678901", "MAT-1001", "colaborador@kairos.com.br", "Diretor de Operações", "Diretoria de Operações", "5x2", 480, "08:00", "12:00", "13:00", "17:00", 1, 480),
+        (2, 1, None, "Mariana Costa", "23456789012", "23456789012", "MAT-1002", "gestor@kairos.com.br", "Gerente de RH & DP", "Recursos Humanos", "5x2", 480, "09:00", "12:30", "13:30", "18:00", 1, 120),
+        (3, 1, 2, "Carlos Eduardo Rocha", "34567890123", "34567890123", "MAT-1003", "carlos@kairos.com.br", "Coordenador de Tráfego", "Operações de Frota", "5x2", 480, "08:00", "12:00", "13:00", "17:00", 1, 360),
         
         # Frota & Transporte (Escala 12x36)
         (4, 1, 3, "Lucas Silva", "45678901234", "45678901234", "MAT-2001", "lucas.silva@vanguardalog.com.br", "Motorista Rodoviário Sênior", "Operações de Frota", "12x36", 720, "07:00", "12:00", "13:00", "19:00", 1, 720),
@@ -116,9 +116,9 @@ def _executar_seed_demo_na_conexao(conn):
 
     # 4. Assegurar Usuários para os Perfis Principais
     usuarios_demo = [
-        (1, "colaborador@tangerino.com.br", "colab123", "colaborador"),
-        (2, "gestor@tangerino.com.br", "gestor123", "gestor"),
-        (3, "carlos@tangerino.com.br", "carlos123", "colaborador"),
+        (1, "colaborador@kairos.com.br", "colab123", "colaborador"),
+        (2, "gestor@kairos.com.br", "gestor123", "gestor"),
+        (3, "carlos@kairos.com.br", "carlos123", "colaborador"),
         (4, "lucas.silva@vanguardalog.com.br", "demo123", "colaborador"),
         (8, "felipe.oliveira@vanguardalog.com.br", "demo123", "colaborador"),
         (13, "rafael.barbosa@vanguardalog.com.br", "demo123", "colaborador"),

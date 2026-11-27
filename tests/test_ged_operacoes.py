@@ -17,8 +17,8 @@ def test_gerenciamento_pastas_e_documentos_ged(tmp_path, monkeypatch):
     monkeypatch.setenv("STORAGE_PATH", str(tmp_path))
     client = TestClient(app)
 
-    admin_token = _login(client, 'admin@tangerino.com.br', 'admin123')['access_token']
-    colab_token = _login(client, 'colaborador@tangerino.com.br', 'colab123')['access_token']
+    admin_token = _login(client, 'admin@kairos.com.br', 'admin123')['access_token']
+    colab_token = _login(client, 'colaborador@kairos.com.br', 'colab123')['access_token']
     admin_headers = {"Authorization": f"Bearer {admin_token}"}
     colab_headers = {"Authorization": f"Bearer {colab_token}"}
 

@@ -57,6 +57,10 @@ def test_etapa3_arquivos_docker_existem_e_configurados():
     assert env_example.exists(), ".env.example não encontrado"
     assert deploy_doc.exists(), "DEPLOY_DOCKER.md não encontrado"
 
+    dockerfile_text = root_dockerfile.read_text(encoding="utf-8")
+    assert "COPY storage/" not in dockerfile_text
+    assert "mkdir -p /app/storage" in dockerfile_text
+
     compose_text = docker_compose.read_text(encoding="utf-8")
     assert "image: postgres:16-alpine" in compose_text
     assert "kairos-backend" in compose_text

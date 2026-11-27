@@ -11,7 +11,7 @@ import { Card } from '@/components/ui/card';
 /**
  * Tela de Login — Cockpit Editorial (Papel & Selo).
  * O bloco de demonstração só aparece atrás do flag VITE_DEMO_MODE e nunca
- * exibe credenciais de marca concorrente (tangerino foi removido).
+ * exibe credenciais de marca concorrente.
  */
 const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true';
 

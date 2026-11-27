@@ -10,28 +10,28 @@ def client():
 
 @pytest.fixture
 def admin_headers(client):
-    res = client.post("/api/auth/login", json={"email": "admin@tangerino.com.br", "senha": "admin123"})
+    res = client.post("/api/auth/login", json={"email": "admin@kairos.com.br", "senha": "admin123"})
     assert res.status_code == 200, f"Falha no login admin: {res.text}"
     token = res.json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
 
 @pytest.fixture
 def gestor_headers(client):
-    res = client.post("/api/auth/login", json={"email": "gestor@tangerino.com.br", "senha": "gestor123"})
+    res = client.post("/api/auth/login", json={"email": "gestor@kairos.com.br", "senha": "gestor123"})
     assert res.status_code == 200, f"Falha no login gestor: {res.text}"
     token = res.json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
 
 @pytest.fixture
 def colab_headers(client):
-    res = client.post("/api/auth/login", json={"email": "colaborador@tangerino.com.br", "senha": "colab123"})
+    res = client.post("/api/auth/login", json={"email": "colaborador@kairos.com.br", "senha": "colab123"})
     assert res.status_code == 200, f"Falha no login colab: {res.text}"
     token = res.json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
 
 @pytest.fixture
 def colab2_headers(client):
-    res = client.post("/api/auth/login", json={"email": "carlos@tangerino.com.br", "senha": "carlos123"})
+    res = client.post("/api/auth/login", json={"email": "carlos@kairos.com.br", "senha": "carlos123"})
     assert res.status_code == 200, f"Falha no login colab 2: {res.text}"
     token = res.json()["access_token"]
     return {"Authorization": f"Bearer {token}"}

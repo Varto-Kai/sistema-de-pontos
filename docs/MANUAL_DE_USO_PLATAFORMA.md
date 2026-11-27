@@ -197,7 +197,7 @@ Quem tem acesso de **Administrador / RH** gerencia as configurações da empresa
 - **Convites & Acessos** *(Administração & Controle)*:
   - Envie convites para novos usuários definindo se a pessoa será *Colaborador*, *Gestor* ou *Administrador*.
   - Copie o link do convite para mandar por WhatsApp/e-mail, reenvie convites vencidos ou cancele convites que não são mais necessários.
-  - Importe dados de sistemas antigos (como Sólides / Tangerino) sem duplicar cadastros.
+  - Importe dados de sistemas antigos (como Sólides) sem duplicar cadastros.
 - **Admissão Digital** *(Gestão & Pessoas)*:
   - Crie um processo de admissão para novos contratados e gere um link seguro para o próprio candidato enviar seus documentos e dados pessoais de casa antes do primeiro dia.
 - **Frota de Totens** *(Administração & Controle)*:

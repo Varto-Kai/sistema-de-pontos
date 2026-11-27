@@ -30,7 +30,7 @@ def test_tc_atraso_001_status_dia_retorna_exige_justificativa():
     """
     client = TestClient(app)
     # Login como Colaborador 1 (Victor Lacerda - horário de entrada previsto 08:00)
-    login_res = client.post("/api/auth/login", json={"email": "colaborador@tangerino.com.br", "senha": "colab123"})
+    login_res = client.post("/api/auth/login", json={"email": "colaborador@kairos.com.br", "senha": "colab123"})
     assert login_res.status_code == 200
     token = login_res.json()["access_token"]
 
@@ -54,7 +54,7 @@ def test_tc_atraso_002_aceita_ponto_em_atraso_sem_justificativa_coleta_livre_por
     Art. 74 e 80 da Portaria MTP nº 671/2021, e registrando o alerta passivo em auditoria.
     """
     client = TestClient(app)
-    login_res = client.post("/api/auth/login", json={"email": "colaborador@tangerino.com.br", "senha": "colab123"})
+    login_res = client.post("/api/auth/login", json={"email": "colaborador@kairos.com.br", "senha": "colab123"})
     token = login_res.json()["access_token"]
 
     # Registro de batida às 09:30 (atraso de 90 min em relação às 08:00) sem justificativa
@@ -82,7 +82,7 @@ def test_tc_atraso_003_aceita_ponto_em_atraso_com_justificativa_e_cria_ajuste_pe
     e uma pendência é criada na tabela de ajustes com status 'PENDENTE' para avaliação do gestor.
     """
     client = TestClient(app)
-    login_res = client.post("/api/auth/login", json={"email": "colaborador@tangerino.com.br", "senha": "colab123"})
+    login_res = client.post("/api/auth/login", json={"email": "colaborador@kairos.com.br", "senha": "colab123"})
     token = login_res.json()["access_token"]
 
     payload = {
@@ -120,7 +120,7 @@ def test_tc_atraso_004_ponto_dentro_da_tolerancia_aceito_sem_justificativa():
     deve ser aceita com sucesso sem exigir justificativa.
     """
     client = TestClient(app)
-    login_res = client.post("/api/auth/login", json={"email": "colaborador@tangerino.com.br", "senha": "colab123"})
+    login_res = client.post("/api/auth/login", json={"email": "colaborador@kairos.com.br", "senha": "colab123"})
     token = login_res.json()["access_token"]
 
     payload = {
@@ -181,7 +181,7 @@ def test_tc_atraso_005_e2e_coleta_livre_irrestrita_sem_bloqueio():
             page.goto(url)
 
             # 1. Login como Colaborador (credenciais reais do backend, digitadas manualmente)
-            page.fill("#login-email", "colaborador@tangerino.com.br")
+            page.fill("#login-email", "colaborador@kairos.com.br")
             page.fill("#login-senha", "colab123")
             page.click("#login-btn-submit")
 

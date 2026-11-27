@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Router de Demonstração Executiva & Telemetria de Integridade
-Kairós / Tangerino Core — Conformidade Portaria MTP nº 671/2021 & LGPD
+Kairós Core — Conformidade Portaria MTP nº 671/2021 & LGPD
 """
 
 import json

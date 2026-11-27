@@ -81,7 +81,7 @@ class RateLimiter:
 
 ### 3.1. Estrutura Visual em `frontend/index.html`
 - `#view-login`:
-  - Card centralizado full-screen responsivo com logo do Tangerino, tipografia `Plus Jakarta Sans`.
+  - Card centralizado full-screen responsivo com logo do Kairós, tipografia `Plus Jakarta Sans`.
   - Formulário com campo de E-mail (`autofocus`, `type="email"`).
   - Campo de Senha (`type="password"`) com botão de alternância de visibilidade (ícone de olho).
   - Banner de erro dinâmico `#login-error-alert` com contador regressivo em caso de rate limit.

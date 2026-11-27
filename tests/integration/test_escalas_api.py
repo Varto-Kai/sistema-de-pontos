@@ -22,9 +22,9 @@ def clean_db():
 
 def _obter_tokens(client: TestClient) -> dict[str, str]:
     """Helper para obter tokens JWT dos diferentes perfis de usuário."""
-    login_admin = client.post("/api/auth/login", json={"email": "admin@tangerino.com.br", "senha": "admin123"})
-    login_gestor = client.post("/api/auth/login", json={"email": "gestor@tangerino.com.br", "senha": "gestor123"})
-    login_colab = client.post("/api/auth/login", json={"email": "colaborador@tangerino.com.br", "senha": "colab123"})
+    login_admin = client.post("/api/auth/login", json={"email": "admin@kairos.com.br", "senha": "admin123"})
+    login_gestor = client.post("/api/auth/login", json={"email": "gestor@kairos.com.br", "senha": "gestor123"})
+    login_colab = client.post("/api/auth/login", json={"email": "colaborador@kairos.com.br", "senha": "colab123"})
     
     assert login_admin.status_code == 200
     assert login_gestor.status_code == 200

@@ -30,10 +30,10 @@ def test_fluxo_completo_assinatura_bilateral_contestacao_e_retificacao():
     init_db()
     client = TestClient(app)
 
-    admin_hdrs = {"Authorization": f"Bearer {_login(client, 'admin@tangerino.com.br', 'admin123')['access_token']}"}
-    gestor_hdrs = {"Authorization": f"Bearer {_login(client, 'gestor@tangerino.com.br', 'gestor123')['access_token']}"}
-    colab1_hdrs = {"Authorization": f"Bearer {_login(client, 'colaborador@tangerino.com.br', 'colab123')['access_token']}"}
-    carlos_hdrs = {"Authorization": f"Bearer {_login(client, 'carlos@tangerino.com.br', 'carlos123')['access_token']}"}
+    admin_hdrs = {"Authorization": f"Bearer {_login(client, 'admin@kairos.com.br', 'admin123')['access_token']}"}
+    gestor_hdrs = {"Authorization": f"Bearer {_login(client, 'gestor@kairos.com.br', 'gestor123')['access_token']}"}
+    colab1_hdrs = {"Authorization": f"Bearer {_login(client, 'colaborador@kairos.com.br', 'colab123')['access_token']}"}
+    carlos_hdrs = {"Authorization": f"Bearer {_login(client, 'carlos@kairos.com.br', 'carlos123')['access_token']}"}
 
     # 1. Fecha competência 2026-11 gerando versões iniciais v1
     r_close = client.post("/api/competencias/2026-11/fechar", headers=admin_hdrs)

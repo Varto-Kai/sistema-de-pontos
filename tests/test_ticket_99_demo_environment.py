@@ -71,8 +71,8 @@ def test_demo_destructive_endpoints_require_login(dev_client):
 @pytest.mark.parametrize(
     "email,senha",
     [
-        ("colaborador@tangerino.com.br", "colab123"),
-        ("gestor@tangerino.com.br", "gestor123"),
+        ("colaborador@kairos.com.br", "colab123"),
+        ("gestor@kairos.com.br", "gestor123"),
     ],
 )
 def test_demo_destructive_endpoints_require_admin_role(dev_client, email, senha):
@@ -84,7 +84,7 @@ def test_demo_destructive_endpoints_require_admin_role(dev_client, email, senha)
 
 def test_demo_reset_endpoint_as_admin(dev_client):
     """Garante que apenas admin em development possa restaurar a Vanguarda Logística."""
-    headers = _login_headers(dev_client, "admin@tangerino.com.br", "admin123")
+    headers = _login_headers(dev_client, "admin@kairos.com.br", "admin123")
     res = dev_client.post("/api/demo/reset", headers=headers)
     assert res.status_code == 200
     data = res.json()
@@ -114,7 +114,7 @@ def test_demo_run_tests_endpoint_as_admin(dev_client, monkeypatch):
         chamadas.append(True)
 
     monkeypatch.setattr(demo_module, "_executar_suite_testes_background", fake_bg)
-    headers = _login_headers(dev_client, "admin@tangerino.com.br", "admin123")
+    headers = _login_headers(dev_client, "admin@kairos.com.br", "admin123")
     res = dev_client.post("/api/demo/run-tests", headers=headers)
     assert res.status_code == 200
     data = res.json()
@@ -137,7 +137,7 @@ def test_lucas_silva_demo_credentials_auth(dev_client):
 @pytest.mark.parametrize("runtime_env", ["production", None])
 def test_demo_endpoints_blocked_in_non_development_runtime(dev_client, monkeypatch, runtime_env):
     """Defesa em profundidade: mesmo com roteador montado e admin autenticado, bloqueia fora de development."""
-    headers = _login_headers(dev_client, "admin@tangerino.com.br", "admin123")
+    headers = _login_headers(dev_client, "admin@kairos.com.br", "admin123")
     if runtime_env is None:
         monkeypatch.delenv("ENVIRONMENT", raising=False)
     else:
@@ -153,8 +153,8 @@ def test_demo_endpoints_blocked_in_non_development_runtime(dev_client, monkeypat
 
 
 def test_docker_compose_defines_production_default_environment():
-    """Garante que o docker-compose.yml defina ENVIRONMENT com padrão seguro de produção e repasse TANGERINO_SECRET_KEY."""
+    """Garante que o docker-compose.yml defina ENVIRONMENT com padrão seguro de produção e repasse KAIROS_SECRET_KEY."""
     compose_text = Path("docker-compose.yml").read_text(encoding="utf-8")
-    assert "ENVIRONMENT: ${ENVIRONMENT:-production}" in compose_text
-    assert "TANGERINO_SECRET_KEY: ${TANGERINO_SECRET_KEY:?" in compose_text
+    assert "ENVIRONMENT: production" in compose_text
+    assert "KAIROS_SECRET_KEY: ${KAIROS_SECRET_KEY:?" in compose_text
     assert "JWT_SECRET" not in compose_text

@@ -48,6 +48,10 @@ Copy-Item .env.example .env
 # No Linux/macOS:
 cp .env.example .env
 ```
+Em seguida, gere uma chave secreta forte e preencha `KAIROS_SECRET_KEY=` no `.env` (sem ela, o container não sobe em produção):
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"
+```
 
 ### Passo 2: Subir o Ambiente Completo
 Execute o comando de inicialização com orquestração automática e healthchecks:

@@ -3,7 +3,7 @@
 **Status:** APROVADO  
 **Data:** 2026-11-03  
 **Decisores:** Time de Engenharia de Software & Arquitetura  
-**Contexto do Projeto:** Tangerino Core - Sistema de Registro e Gestão de Ponto (Portaria MTP 671/2021 & LGPD)
+**Contexto do Projeto:** Kairós Core - Sistema de Registro e Gestão de Ponto (Portaria MTP 671/2021 & LGPD)
 
 ---
 

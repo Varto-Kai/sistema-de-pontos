@@ -21,7 +21,7 @@ def _setup_db():
 def _login_colab(client: TestClient) -> str:
     res = client.post(
         "/api/auth/login",
-        json={"email": "colaborador@tangerino.com.br", "senha": "colab123"},
+        json={"email": "colaborador@kairos.com.br", "senha": "colab123"},
     )
     assert res.status_code == 200, res.text
     return res.json()["access_token"]

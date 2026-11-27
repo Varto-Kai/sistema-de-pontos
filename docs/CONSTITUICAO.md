@@ -1,4 +1,4 @@
-# Constituição do Sistema de Ponto Eletrônico (Tangerino Core)
+# Constituição do Sistema de Ponto Eletrônico (Kairós Core)
 <!-- Espelho canônico de .specify/memory/constitution.md -->
 
 > Consulte a versão oficial e ativa em [.specify/memory/constitution.md](file:///c:/Users/victor.lacerda/Documents/DEV/Sistema%20de%20Pontos/.specify/memory/constitution.md)
