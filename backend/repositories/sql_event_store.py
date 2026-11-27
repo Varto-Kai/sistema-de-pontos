@@ -1,12 +1,14 @@
 """
-Adaptador Concreto de Persistência SQL para Event Sourcing & Snapshots (ADR-006).
+Adaptador Concreto de Persistência SQL para Event Sourcing & Snapshots (ADR-006 & ADR-008).
 
-Implementa `EventStorePort` e `SnapshotStorePort` sobre PostgreSQL 16 e SQLite
-utilizando o cursor unificado `SQLAlchemyCompatCursor` do `backend.database`.
+Implementa `EventStorePort` e `SnapshotStorePort` sobre PostgreSQL
+utilizando SQLAlchemy Core (`text()`, parâmetros nomeados e `mappings()`).
 """
 import json
 from datetime import datetime, timezone
 from typing import Any, List, Optional, Sequence
+
+from sqlalchemy import text
 
 from ..core.events import (
     AggregateSnapshot,
@@ -46,7 +48,6 @@ class SqlEventStoreRepository(SqlRepositoryBase, EventStorePort, SnapshotStorePo
             return value
         if isinstance(value, str):
             try:
-                # Trata formatos ISO comuns ('2026-11-13T09:00:00' ou '2026-11-13 09:00:00')
                 clean_str = value.replace("Z", "+00:00")
                 dt = datetime.fromisoformat(clean_str)
                 if dt.tzinfo is None:
@@ -62,76 +63,63 @@ class SqlEventStoreRepository(SqlRepositoryBase, EventStorePort, SnapshotStorePo
         events: Sequence[DomainEvent],
         expected_version: int
     ) -> None:
-        """
-        Persiste eventos na stream com verificação estrita de OCC.
-        """
+        """Persiste eventos na stream com verificação estrita de OCC."""
         if not events:
             return
 
-        conn, should_close = self._acquire_conn()
-        try:
-            cursor = conn.cursor()
+        with self._session(write=True) as (conn, _):
+            current_version = conn.execute(
+                text("SELECT COALESCE(MAX(version), 0) AS current_version FROM event_store WHERE stream_id = :stream_id"),
+                {"stream_id": stream_id},
+            ).scalar_one()
 
-            # 1. Determina a versão atual da stream
-            cursor.execute(
-                "SELECT COALESCE(MAX(version), 0) as current_version FROM event_store WHERE stream_id = ?",
-                (stream_id,)
-            )
-            row = cursor.fetchone()
-            current_version = row["current_version"] if row else 0
-
-            # 2. Valida concorrência otimista (OCC)
             if current_version != expected_version:
                 raise OptimisticConcurrencyError(
                     stream_id=stream_id,
                     expected_version=expected_version,
-                    actual_version=current_version
+                    actual_version=current_version,
                 )
 
-            # 3. Insere sequencialmente os eventos
             for event in events:
                 payload_data = json.dumps(event.payload, ensure_ascii=False)
                 metadata_data = json.dumps(event.metadata, ensure_ascii=False)
-                ocorrido_str = event.ocorrido_em.isoformat()
-                registrado_str = event.registrado_em.isoformat()
+                ocorrido_dt = event.ocorrido_em
+                registrado_dt = event.registrado_em
 
                 try:
-                    cursor.execute(
-                        """
-                        INSERT INTO event_store (
-                            stream_id, aggregate_type, aggregate_id, version,
-                            event_type, payload, metadata, ocorrido_em, registrado_em
-                        )
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            event.stream_id,
-                            event.aggregate_type,
-                            event.aggregate_id,
-                            event.version,
-                            event.event_type,
-                            payload_data,
-                            metadata_data,
-                            ocorrido_str,
-                            registrado_str
-                        )
+                    conn.execute(
+                        text("""
+                            INSERT INTO event_store (
+                                stream_id, aggregate_type, aggregate_id, version,
+                                event_type, payload, metadata, ocorrido_em, registrado_em
+                            )
+                            VALUES (
+                                :stream_id, :aggregate_type, :aggregate_id, :version,
+                                :event_type, CAST(:payload AS JSONB), CAST(:metadata AS JSONB),
+                                :ocorrido_em, :registrado_em
+                            )
+                        """),
+                        {
+                            "stream_id": event.stream_id,
+                            "aggregate_type": event.aggregate_type,
+                            "aggregate_id": event.aggregate_id,
+                            "version": event.version,
+                            "event_type": event.event_type,
+                            "payload": payload_data,
+                            "metadata": metadata_data,
+                            "ocorrido_em": ocorrido_dt,
+                            "registrado_em": registrado_dt,
+                        },
                     )
                 except Exception as exc:
-                    # Captura violação de unicidade concorrente (IntegrityError / UNIQUE constraint)
                     err_msg = str(exc).lower()
                     if "unique" in err_msg or "duplicate" in err_msg or "uq_event_store_stream_version" in err_msg:
                         raise OptimisticConcurrencyError(
                             stream_id=stream_id,
                             expected_version=expected_version,
-                            actual_version=event.version
+                            actual_version=event.version,
                         ) from exc
                     raise
-
-            if should_close:
-                conn.commit()
-        finally:
-            if should_close:
-                conn.close()
 
     def read_stream(
         self,
@@ -140,52 +128,43 @@ class SqlEventStoreRepository(SqlRepositoryBase, EventStorePort, SnapshotStorePo
         to_version: Optional[int] = None,
         to_timestamp: Optional[datetime] = None
     ) -> List[DomainEvent]:
-        """
-        Lê eventos de uma stream ordenados por versão com suporte a Time Travel.
-        """
-        conn, should_close = self._acquire_conn()
-        try:
-            cursor = conn.cursor()
+        """Lê eventos de uma stream ordenados por versão com suporte a Time Travel."""
+        with self._session(write=False) as (conn, _):
             query = [
                 "SELECT stream_id, aggregate_type, aggregate_id, version, event_type, payload, metadata, ocorrido_em, registrado_em",
                 "FROM event_store",
-                "WHERE stream_id = ? AND version >= ?"
+                "WHERE stream_id = :stream_id AND version >= :from_version",
             ]
-            params = [stream_id, from_version]
+            params: dict[str, Any] = {"stream_id": stream_id, "from_version": from_version}
 
             if to_version is not None:
-                query.append("AND version <= ?")
-                params.append(to_version)
+                query.append("AND version <= :to_version")
+                params["to_version"] = to_version
 
             if to_timestamp is not None:
-                query.append("AND ocorrido_em <= ?")
-                params.append(to_timestamp.isoformat())
+                query.append("AND ocorrido_em <= :to_timestamp")
+                params["to_timestamp"] = to_timestamp
 
             query.append("ORDER BY version ASC")
-            sql = " ".join(query)
-
-            cursor.execute(sql, tuple(params))
-            rows = cursor.fetchall()
+            rows = conn.execute(text(" ".join(query)), params).mappings().all()
 
             domain_events: List[DomainEvent] = []
             for row in rows:
-                event = DomainEvent(
-                    stream_id=row["stream_id"],
-                    aggregate_type=row["aggregate_type"],
-                    aggregate_id=row["aggregate_id"],
-                    version=row["version"],
-                    event_type=row["event_type"],
-                    payload=self._parse_json(row["payload"]),
-                    metadata=self._parse_json(row["metadata"]),
-                    ocorrido_em=self._parse_timestamp(row["ocorrido_em"]),
-                    registrado_em=self._parse_timestamp(row["registrado_em"])
+                r = dict(row)
+                domain_events.append(
+                    DomainEvent(
+                        stream_id=r["stream_id"],
+                        aggregate_type=r["aggregate_type"],
+                        aggregate_id=r["aggregate_id"],
+                        version=r["version"],
+                        event_type=r["event_type"],
+                        payload=self._parse_json(r["payload"]),
+                        metadata=self._parse_json(r["metadata"]),
+                        ocorrido_em=self._parse_timestamp(r["ocorrido_em"]),
+                        registrado_em=self._parse_timestamp(r["registrado_em"]),
+                    )
                 )
-                domain_events.append(event)
-
             return domain_events
-        finally:
-            if should_close:
-                conn.close()
 
     def load_stream(self, stream_id: str) -> tuple[List[DomainEvent], int]:
         """Carrega todos os eventos da stream e determina a versão atual."""
@@ -194,65 +173,47 @@ class SqlEventStoreRepository(SqlRepositoryBase, EventStorePort, SnapshotStorePo
         return events, current_version
 
     def save_snapshot(self, snapshot: AggregateSnapshot) -> None:
-        """
-        Persiste um snapshot de agregado.
-        """
-        conn, should_close = self._acquire_conn()
-        try:
-            cursor = conn.cursor()
+        """Persiste um snapshot de agregado."""
+        with self._session(write=True) as (conn, _):
             state_data = json.dumps(snapshot.state_payload, ensure_ascii=False)
-            criado_str = snapshot.criado_em.isoformat()
-
-            cursor.execute(
-                """
-                INSERT INTO aggregate_snapshots (stream_id, version, aggregate_type, state_payload, criado_em)
-                VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(stream_id, version) DO UPDATE SET
-                    state_payload = EXCLUDED.state_payload,
-                    criado_em = EXCLUDED.criado_em
-                """,
-                (
-                    snapshot.stream_id,
-                    snapshot.version,
-                    snapshot.aggregate_type,
-                    state_data,
-                    criado_str
-                )
+            conn.execute(
+                text("""
+                    INSERT INTO aggregate_snapshots (stream_id, version, aggregate_type, state_payload, criado_em)
+                    VALUES (:stream_id, :version, :aggregate_type, CAST(:state_payload AS JSONB), :criado_em)
+                    ON CONFLICT (stream_id, version) DO UPDATE SET
+                        state_payload = EXCLUDED.state_payload,
+                        criado_em = EXCLUDED.criado_em
+                """),
+                {
+                    "stream_id": snapshot.stream_id,
+                    "version": snapshot.version,
+                    "aggregate_type": snapshot.aggregate_type,
+                    "state_payload": state_data,
+                    "criado_em": snapshot.criado_em,
+                },
             )
-            if should_close:
-                conn.commit()
-        finally:
-            if should_close:
-                conn.close()
 
     def get_latest_snapshot(self, stream_id: str) -> Optional[AggregateSnapshot]:
-        """
-        Retorna o snapshot mais recente de uma stream.
-        """
-        conn, should_close = self._acquire_conn()
-        try:
-            cursor = conn.cursor()
-            cursor.execute(
-                """
-                SELECT stream_id, version, aggregate_type, state_payload, criado_em
-                FROM aggregate_snapshots
-                WHERE stream_id = ?
-                ORDER BY version DESC
-                LIMIT 1
-                """,
-                (stream_id,)
-            )
-            row = cursor.fetchone()
+        """Retorna o snapshot mais recente de uma stream."""
+        with self._session(write=False) as (conn, _):
+            row = conn.execute(
+                text("""
+                    SELECT stream_id, version, aggregate_type, state_payload, criado_em
+                    FROM aggregate_snapshots
+                    WHERE stream_id = :stream_id
+                    ORDER BY version DESC
+                    LIMIT 1
+                """),
+                {"stream_id": stream_id},
+            ).mappings().first()
             if not row:
                 return None
 
+            r = dict(row)
             return AggregateSnapshot(
-                stream_id=row["stream_id"],
-                version=row["version"],
-                aggregate_type=row["aggregate_type"],
-                state_payload=self._parse_json(row["state_payload"]),
-                criado_em=self._parse_timestamp(row["criado_em"])
+                stream_id=r["stream_id"],
+                version=r["version"],
+                aggregate_type=r["aggregate_type"],
+                state_payload=self._parse_json(r["state_payload"]),
+                criado_em=self._parse_timestamp(r["criado_em"]),
             )
-        finally:
-            if should_close:
-                conn.close()

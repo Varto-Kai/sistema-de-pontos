@@ -102,12 +102,12 @@ def test_e2e_registro_primeiro_ponto_atualiza_interface(server_url):
         browser.close()
 
     # 6. Validação no Banco de Dados
+    from sqlalchemy import text
     from backend.database import get_connection
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("SELECT nsr, tipo_coletor FROM marcacoes WHERE colaborador_id = 1")
-    row = c.fetchone()
-    conn.close()
+    with get_connection() as conn:
+        row = conn.execute(
+            text("SELECT nsr, tipo_coletor FROM marcacoes WHERE colaborador_id = 1")
+        ).mappings().first()
     assert row is not None, "Marcação não encontrada no banco de dados"
     assert row["nsr"] == 1, f"NSR esperado 1, mas foi {row['nsr']}"
 

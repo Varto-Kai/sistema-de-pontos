@@ -1,6 +1,7 @@
-"""Implementação SQL concreta de `AdmissoesRepositoryPort` (Sprint 3 — TASK-090)."""
-from datetime import datetime
-from typing import List, Optional
+"""Implementação SQL concreta de `AdmissoesRepositoryPort` (Sprint 3 — TASK-090 / ADR-008)."""
+from typing import Any, List, Optional
+
+from sqlalchemy import text
 
 from .base import SqlRepositoryBase
 from .shared_queries import registrar_auditoria_lgpd_sql, buscar_colaborador_por_id_sql
@@ -8,141 +9,107 @@ from .shared_queries import registrar_auditoria_lgpd_sql, buscar_colaborador_por
 
 class SqlAdmissoesRepository(SqlRepositoryBase):
     def __init__(self, conn=None):
-        self._conn = conn
+        super().__init__(conn=conn)
         self._in_tx = False
 
-
     def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
-        conn, should_close = self._acquire_conn()
-        try:
+        with self._session(write=False) as (conn, _):
             return buscar_colaborador_por_id_sql(conn, colaborador_id)
-        finally:
-            if should_close:
-                conn.close()
 
     def buscar_colaborador_por_cpf(self, cpf: str) -> Optional[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute("SELECT * FROM colaboradores WHERE cpf = ?", (cpf,))
-            row = c.fetchone()
+        with self._session(write=False) as (conn, _):
+            row = conn.execute(
+                text("SELECT * FROM colaboradores WHERE cpf = :cpf"),
+                {"cpf": cpf},
+            ).mappings().first()
             return dict(row) if row else None
-        finally:
-            if _own:
-                conn.close()
 
     def buscar_colaborador_por_matricula(self, matricula: str) -> Optional[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute("SELECT * FROM colaboradores WHERE matricula = ?", (matricula,))
-            row = c.fetchone()
+        with self._session(write=False) as (conn, _):
+            row = conn.execute(
+                text("SELECT * FROM colaboradores WHERE matricula = :matricula"),
+                {"matricula": matricula},
+            ).mappings().first()
             return dict(row) if row else None
-        finally:
-            if _own:
-                conn.close()
 
     def obter_empresa_padrao(self) -> dict:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute("SELECT * FROM empresas LIMIT 1")
-            row = c.fetchone()
+        with self._session(write=False) as (conn, _):
+            row = conn.execute(
+                text("SELECT * FROM empresas ORDER BY id ASC LIMIT 1")
+            ).mappings().first()
             return dict(row) if row else {"id": 1}
-        finally:
-            if _own:
-                conn.close()
 
     def criar_processo_admissao(self, dados: dict) -> dict:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute(
-                """
-                INSERT INTO processos_admissao (
-                    empresa_id, token_hash, nome_candidato, email_candidato,
-                    cargo, departamento, gestor_id, salario_proposto,
-                    tipo_contrato, escala_tipo, data_inicio_prevista,
-                    status, criado_por_usuario_id, expira_em, criado_em
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    dados.get("empresa_id", 1),
-                    dados["token_hash"],
-                    dados["nome_candidato"],
-                    dados["email_candidato"],
-                    dados["cargo"],
-                    dados.get("departamento", "Geral"),
-                    dados.get("gestor_id"),
-                    dados.get("salario_proposto"),
-                    dados.get("tipo_contrato", "CLT"),
-                    dados.get("escala_tipo", "5x2"),
-                    dados["data_inicio_prevista"],
-                    "AGUARDANDO_CANDIDATO",
-                    dados.get("criado_por_usuario_id"),
-                    dados["expira_em"],
-                    dados["criado_em"],
-                ),
+        with self._session(write=True) as (conn, _):
+            new_id = int(
+                conn.execute(
+                    text("""
+                        INSERT INTO processos_admissao (
+                            empresa_id, token_hash, nome_candidato, email_candidato,
+                            cargo, departamento, gestor_id, salario_proposto,
+                            tipo_contrato, escala_tipo, data_inicio_prevista,
+                            status, criado_por_usuario_id, expira_em, criado_em
+                        ) VALUES (
+                            :empresa_id, :token_hash, :nome_candidato, :email_candidato,
+                            :cargo, :departamento, :gestor_id, :salario_proposto,
+                            :tipo_contrato, :escala_tipo, :data_inicio_prevista,
+                            'AGUARDANDO_CANDIDATO', :criado_por_usuario_id, :expira_em, :criado_em
+                        )
+                        RETURNING id
+                    """),
+                    {
+                        "empresa_id": dados.get("empresa_id", 1),
+                        "token_hash": dados["token_hash"],
+                        "nome_candidato": dados["nome_candidato"],
+                        "email_candidato": dados["email_candidato"],
+                        "cargo": dados["cargo"],
+                        "departamento": dados.get("departamento", "Geral"),
+                        "gestor_id": dados.get("gestor_id"),
+                        "salario_proposto": dados.get("salario_proposto"),
+                        "tipo_contrato": dados.get("tipo_contrato", "CLT"),
+                        "escala_tipo": dados.get("escala_tipo", "5x2"),
+                        "data_inicio_prevista": dados["data_inicio_prevista"],
+                        "criado_por_usuario_id": dados.get("criado_por_usuario_id"),
+                        "expira_em": dados["expira_em"],
+                        "criado_em": dados["criado_em"],
+                    },
+                ).scalar_one()
             )
-            new_id = int(c.lastrowid or 0)
-            if _own:
-                conn.commit()
-        except Exception:
-            if _own:
-                conn.rollback()
-            raise
-        finally:
-            if _own:
-                conn.close()
         return self.buscar_processo_por_id(new_id) or {}
 
     def listar_processos_admissao(self, status: Optional[str] = None) -> List[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
+        with self._session(write=False) as (conn, _):
             clauses = ["1=1"]
-            params: List[object] = []
+            params: dict[str, Any] = {}
             if status and status.upper() != "TODOS":
-                clauses.append("status = ?")
-                params.append(status.upper())
+                clauses.append("status = :status")
+                params["status"] = status.upper()
 
-            c.execute(
-                f"""
-                SELECT * FROM processos_admissao
-                WHERE {' AND '.join(clauses)}
-                ORDER BY id DESC
-                """,
-                tuple(params),
-            )
-            return [dict(r) for r in c.fetchall()]
-        finally:
-            if _own:
-                conn.close()
+            rows = conn.execute(
+                text(f"""
+                    SELECT * FROM processos_admissao
+                    WHERE {' AND '.join(clauses)}
+                    ORDER BY id DESC
+                """),
+                params,
+            ).mappings().all()
+            return [dict(r) for r in rows]
 
     def buscar_processo_por_id(self, processo_id: int) -> Optional[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute("SELECT * FROM processos_admissao WHERE id = ?", (processo_id,))
-            row = c.fetchone()
+        with self._session(write=False) as (conn, _):
+            row = conn.execute(
+                text("SELECT * FROM processos_admissao WHERE id = :processo_id"),
+                {"processo_id": processo_id},
+            ).mappings().first()
             return dict(row) if row else None
-        finally:
-            if _own:
-                conn.close()
 
     def buscar_processo_por_token_hash(self, token_hash: str) -> Optional[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute(
-                "SELECT * FROM processos_admissao WHERE token_hash = ?",
-                (token_hash,),
-            )
-            row = c.fetchone()
+        with self._session(write=False) as (conn, _):
+            row = conn.execute(
+                text("SELECT * FROM processos_admissao WHERE token_hash = :token_hash"),
+                {"token_hash": token_hash},
+            ).mappings().first()
             return dict(row) if row else None
-        finally:
-            if _own:
-                conn.close()
 
     def submeter_dados_candidato(
         self,
@@ -151,29 +118,23 @@ class SqlAdmissoesRepository(SqlRepositoryBase):
         docs_json: str,
         submetido_em: str,
     ) -> Optional[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute(
-                """
-                UPDATE processos_admissao
-                SET dados_preenchidos_json = ?,
-                    documentos_enviados_json = ?,
-                    status = 'SUBMETIDO',
-                    submetido_em = ?
-                WHERE id = ?
-                """,
-                (dados_json, docs_json, submetido_em, processo_id),
+        with self._session(write=True) as (conn, _):
+            conn.execute(
+                text("""
+                    UPDATE processos_admissao
+                    SET dados_preenchidos_json = :dados_json,
+                        documentos_enviados_json = :docs_json,
+                        status = 'SUBMETIDO',
+                        submetido_em = :submetido_em
+                    WHERE id = :processo_id
+                """),
+                {
+                    "dados_json": dados_json,
+                    "docs_json": docs_json,
+                    "submetido_em": submetido_em,
+                    "processo_id": processo_id,
+                },
             )
-            if _own:
-                conn.commit()
-        except Exception:
-            if _own:
-                conn.rollback()
-            raise
-        finally:
-            if _own:
-                conn.close()
         return self.buscar_processo_por_id(processo_id)
 
     def efetivar_admissao_acid(
@@ -184,109 +145,120 @@ class SqlAdmissoesRepository(SqlRepositoryBase):
         periodo_aquisitivo_dados: dict,
         efetivado_em: str,
     ) -> dict:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute(
-                """
-                INSERT INTO colaboradores (
-                    empresa_id, gestor_id, nome, cpf, pis, matricula, email,
-                    cargo, departamento, escala_tipo, jornada_diaria_minutos,
-                    horario_entrada, horario_saida_intervalo, horario_retorno_intervalo,
-                    horario_saida, tolerancia_diaria_minutos, banco_horas_ativo,
-                    saldo_banco_minutos, isento_ponto, regra_escala_dominical,
-                    data_admissao, data_nascimento, telefone, status_contratual,
-                    salario_base, tipo_contrato
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 0, 'AUTO', ?, ?, ?, 'ATIVO', ?, ?)
-                """,
-                (
-                    colab_dados["empresa_id"],
-                    colab_dados.get("gestor_id"),
-                    colab_dados["nome"],
-                    colab_dados["cpf"],
-                    colab_dados.get("pis"),
-                    colab_dados["matricula"],
-                    colab_dados.get("email"),
-                    colab_dados["cargo"],
-                    colab_dados["departamento"],
-                    colab_dados.get("escala_tipo", "5x2"),
-                    colab_dados.get("jornada_diaria_minutos", 480),
-                    colab_dados.get("horario_entrada", "08:00"),
-                    colab_dados.get("horario_saida_intervalo", "12:00"),
-                    colab_dados.get("horario_retorno_intervalo", "13:00"),
-                    colab_dados.get("horario_saida", "17:00"),
-                    colab_dados.get("tolerancia_diaria_minutos", 10),
-                    colab_dados.get("data_admissao"),
-                    colab_dados.get("data_nascimento"),
-                    colab_dados.get("telefone"),
-                    colab_dados.get("salario_base"),
-                    colab_dados.get("tipo_contrato", "CLT"),
-                ),
+        with self._session(write=True) as (conn, _):
+            colab_id = int(
+                conn.execute(
+                    text("""
+                        INSERT INTO colaboradores (
+                            empresa_id, gestor_id, nome, cpf, pis, matricula, email,
+                            cargo, departamento, escala_tipo, jornada_diaria_minutos,
+                            horario_entrada, horario_saida_intervalo, horario_retorno_intervalo,
+                            horario_saida, tolerancia_diaria_minutos, banco_horas_ativo,
+                            saldo_banco_minutos, isento_ponto, regra_escala_dominical,
+                            data_admissao, data_nascimento, telefone, status_contratual,
+                            salario_base, tipo_contrato
+                        ) VALUES (
+                            :empresa_id, :gestor_id, :nome, :cpf, :pis, :matricula, :email,
+                            :cargo, :departamento, :escala_tipo, :jornada_diaria_minutos,
+                            :horario_entrada, :horario_saida_intervalo, :horario_retorno_intervalo,
+                            :horario_saida, :tolerancia_diaria_minutos, 1,
+                            0, 0, 'AUTO',
+                            :data_admissao, :data_nascimento, :telefone, 'ATIVO',
+                            :salario_base, :tipo_contrato
+                        )
+                        RETURNING id
+                    """),
+                    {
+                        "empresa_id": colab_dados["empresa_id"],
+                        "gestor_id": colab_dados.get("gestor_id"),
+                        "nome": colab_dados["nome"],
+                        "cpf": colab_dados["cpf"],
+                        "pis": colab_dados.get("pis"),
+                        "matricula": colab_dados["matricula"],
+                        "email": colab_dados.get("email"),
+                        "cargo": colab_dados["cargo"],
+                        "departamento": colab_dados["departamento"],
+                        "escala_tipo": colab_dados.get("escala_tipo", "5x2"),
+                        "jornada_diaria_minutos": colab_dados.get("jornada_diaria_minutos", 480),
+                        "horario_entrada": colab_dados.get("horario_entrada", "08:00"),
+                        "horario_saida_intervalo": colab_dados.get("horario_saida_intervalo", "12:00"),
+                        "horario_retorno_intervalo": colab_dados.get("horario_retorno_intervalo", "13:00"),
+                        "horario_saida": colab_dados.get("horario_saida", "17:00"),
+                        "tolerancia_diaria_minutos": colab_dados.get("tolerancia_diaria_minutos", 10),
+                        "data_admissao": colab_dados.get("data_admissao"),
+                        "data_nascimento": colab_dados.get("data_nascimento"),
+                        "telefone": colab_dados.get("telefone"),
+                        "salario_base": colab_dados.get("salario_base"),
+                        "tipo_contrato": colab_dados.get("tipo_contrato", "CLT"),
+                    },
+                ).scalar_one()
             )
-            colab_id = int(c.lastrowid or 0)
 
             for doc in doc_records:
-                c.execute(
-                    """
-                    INSERT INTO documentos_prontuario (
-                        empresa_id, colaborador_id, categoria, titulo,
-                        arquivo_caminho, arquivo_nome, arquivo_mime, arquivo_bytes,
-                        hash_sha256, visivel_colaborador, criado_por_usuario_id, criado_em
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-                    """,
-                    (
-                        colab_dados["empresa_id"],
-                        colab_id,
-                        doc.get("categoria", "ADMISSAO"),
-                        doc["titulo"],
-                        doc["arquivo_caminho"],
-                        doc["arquivo_nome"],
-                        doc["arquivo_mime"],
-                        doc["arquivo_bytes"],
-                        doc["hash_sha256"],
-                        doc.get("criado_por_usuario_id"),
-                        efetivado_em,
-                    ),
+                conn.execute(
+                    text("""
+                        INSERT INTO documentos_prontuario (
+                            empresa_id, colaborador_id, categoria, titulo,
+                            arquivo_caminho, arquivo_nome, arquivo_mime, arquivo_bytes,
+                            hash_sha256, visivel_colaborador, criado_por_usuario_id, criado_em
+                        ) VALUES (
+                            :empresa_id, :colaborador_id, :categoria, :titulo,
+                            :arquivo_caminho, :arquivo_nome, :arquivo_mime, :arquivo_bytes,
+                            :hash_sha256, 1, :criado_por_usuario_id, :criado_em
+                        )
+                    """),
+                    {
+                        "empresa_id": colab_dados["empresa_id"],
+                        "colaborador_id": colab_id,
+                        "categoria": doc.get("categoria", "ADMISSAO"),
+                        "titulo": doc["titulo"],
+                        "arquivo_caminho": doc["arquivo_caminho"],
+                        "arquivo_nome": doc["arquivo_nome"],
+                        "arquivo_mime": doc["arquivo_mime"],
+                        "arquivo_bytes": doc["arquivo_bytes"],
+                        "hash_sha256": doc["hash_sha256"],
+                        "criado_por_usuario_id": doc.get("criado_por_usuario_id"),
+                        "criado_em": efetivado_em,
+                    },
                 )
 
-            c.execute(
-                """
-                INSERT INTO periodos_aquisitivos (
-                    colaborador_id, inicio_periodo, fim_periodo,
-                    dias_direito, dias_gozados, dias_vendidos,
-                    data_limite_concessao, status
-                ) VALUES (?, ?, ?, ?, 0, 0, ?, ?)
-                """,
-                (
-                    colab_id,
-                    periodo_aquisitivo_dados["inicio_periodo"],
-                    periodo_aquisitivo_dados["fim_periodo"],
-                    periodo_aquisitivo_dados.get("dias_direito", 30),
-                    periodo_aquisitivo_dados["data_limite_concessao"],
-                    periodo_aquisitivo_dados.get("status", "EM_AQUISICAO"),
-                ),
+            conn.execute(
+                text("""
+                    INSERT INTO periodos_aquisitivos (
+                        colaborador_id, inicio_periodo, fim_periodo,
+                        dias_direito, dias_gozados, dias_vendidos,
+                        data_limite_concessao, status
+                    ) VALUES (
+                        :colaborador_id, :inicio_periodo, :fim_periodo,
+                        :dias_direito, 0, 0,
+                        :data_limite_concessao, :status
+                    )
+                """),
+                {
+                    "colaborador_id": colab_id,
+                    "inicio_periodo": periodo_aquisitivo_dados["inicio_periodo"],
+                    "fim_periodo": periodo_aquisitivo_dados["fim_periodo"],
+                    "dias_direito": periodo_aquisitivo_dados.get("dias_direito", 30),
+                    "data_limite_concessao": periodo_aquisitivo_dados["data_limite_concessao"],
+                    "status": periodo_aquisitivo_dados.get("status", "EM_AQUISICAO"),
+                },
             )
 
-            c.execute(
-                """
-                UPDATE processos_admissao
-                SET status = 'EFETIVADO',
-                    colaborador_id = ?,
-                    efetivado_em = ?
-                WHERE id = ?
-                """,
-                (colab_id, efetivado_em, processo_id),
+            conn.execute(
+                text("""
+                    UPDATE processos_admissao
+                    SET status = 'EFETIVADO',
+                        colaborador_id = :colaborador_id,
+                        efetivado_em = :efetivado_em
+                    WHERE id = :processo_id
+                """),
+                {
+                    "colaborador_id": colab_id,
+                    "efetivado_em": efetivado_em,
+                    "processo_id": processo_id,
+                },
             )
-            if _own:
-                conn.commit()
             return {"colaborador_id": colab_id, "processo_id": processo_id}
-        except Exception:
-            if _own:
-                conn.rollback()
-            raise
-        finally:
-            if _own:
-                conn.close()
 
     def registrar_auditoria_lgpd(
         self,

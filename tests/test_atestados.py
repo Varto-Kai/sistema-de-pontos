@@ -1,10 +1,11 @@
 """Testes de Integração — Atestados Médicos no PTRP, Sigilo LGPD Art. 11 & Event Sourcing (Sprint 1)."""
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from backend.core.exceptions import ForbiddenError
 from backend.core.storage import resolve_storage_path
-from backend.database import get_connection, init_db
+from backend.database import get_connection
 from backend.main import app
 from reset_ambiente import reset_ambiente
 
@@ -26,7 +27,6 @@ def test_storage_path_traversal_guard(tmp_path, monkeypatch):
 def test_submissao_atestado_sigilo_lgpd_event_sourcing_e_abono_multidia(tmp_path, monkeypatch):
     monkeypatch.setenv("STORAGE_PATH", str(tmp_path))
     reset_ambiente()
-    init_db()
     client = TestClient(app)
 
     colab_hdrs = {"Authorization": f"Bearer {_login(client, 'colaborador@kairos.com.br', 'colab123')}"}
@@ -54,14 +54,14 @@ def test_submissao_atestado_sigilo_lgpd_event_sourcing_e_abono_multidia(tmp_path
     assert atestado["status"] == "PENDENTE"
 
     # Verifica Event Store stream `atestado-{id}` (Event Sourcing)
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute(
-        "SELECT event_type, version FROM event_store WHERE stream_id = ? ORDER BY version",
-        (f"atestado-{atestado_id}",),
-    )
-    evts = [dict(r) for r in c.fetchall()]
-    conn.close()
+    with get_connection() as conn:
+        evts = [
+            dict(r)
+            for r in conn.execute(
+                text("SELECT event_type, version FROM event_store WHERE stream_id = :sid ORDER BY version"),
+                {"sid": f"atestado-{atestado_id}"},
+            ).mappings().all()
+        ]
     assert len(evts) == 1
     assert evts[0]["event_type"] == "AtestadoSubmetido"
 
@@ -98,18 +98,17 @@ def test_submissao_atestado_sigilo_lgpd_event_sourcing_e_abono_multidia(tmp_path
     assert r_dec.status_code == 200, r_dec.text
     assert r_dec.json()["status"] == "APROVADO"
 
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute(
-        "SELECT event_type, version FROM event_store WHERE stream_id = ? ORDER BY version",
-        (f"atestado-{atestado_id}",),
-    )
-    evts2 = [dict(r) for r in c.fetchall()]
-    c.execute(
-        "SELECT COUNT(*) as total FROM auditoria_lgpd WHERE acao = 'DOWNLOAD_ANEXO_ATESTADO'"
-    )
-    audit_downloads = c.fetchone()["total"]
-    conn.close()
+    with get_connection() as conn:
+        evts2 = [
+            dict(r)
+            for r in conn.execute(
+                text("SELECT event_type, version FROM event_store WHERE stream_id = :sid ORDER BY version"),
+                {"sid": f"atestado-{atestado_id}"},
+            ).mappings().all()
+        ]
+        audit_downloads = conn.execute(
+            text("SELECT COUNT(*) FROM auditoria_lgpd WHERE acao = 'DOWNLOAD_ANEXO_ATESTADO'")
+        ).scalar_one()
     assert [e["event_type"] for e in evts2] == ["AtestadoSubmetido", "AtestadoDecidido"]
     assert audit_downloads >= 1
 

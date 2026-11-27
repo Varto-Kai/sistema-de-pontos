@@ -5,7 +5,7 @@ Coleta por Matrícula/CPF + PIN Numérico no Totem (Fallback Portaria 671).
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.database import get_connection, init_db
+from backend.database import get_connection
 from backend.main import app
 from reset_ambiente import reset_ambiente
 
@@ -18,7 +18,6 @@ def _login(client: TestClient, email: str, senha: str) -> dict:
 
 def test_coleta_totem_fallback_pin_portaria671():
     reset_ambiente()
-    init_db()
     client = TestClient(app)
 
     # 1. Login Admin

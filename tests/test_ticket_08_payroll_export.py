@@ -1,6 +1,6 @@
 import pytest
-import sqlite3
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from backend.main import app
 from backend.database import get_connection
 
@@ -33,29 +33,21 @@ def colab_headers(client):
 def cleanup_folha_test_data():
     """Isolamento de dados para os testes de folha de pagamento."""
     mes_ano = "2026-11"
-    conn = get_connection()
-    try:
-        c = conn.cursor()
-        c.execute("DELETE FROM competencias WHERE mes_ano = ?", (mes_ano,))
-        c.execute("DELETE FROM espelho_mensal WHERE mes_ano = ?", (mes_ano,))
-        c.execute("DELETE FROM marcacoes WHERE nsr >= 999900")
-        c.execute("DELETE FROM auditoria_lgpd WHERE tipo_recurso = 'EXPORTACAO_FOLHA_PAGAMENTO'")
+    with get_connection() as conn:
+        conn.execute(text("DELETE FROM competencias WHERE mes_ano = :mes_ano"), {"mes_ano": mes_ano})
+        conn.execute(text("DELETE FROM espelho_mensal WHERE mes_ano = :mes_ano"), {"mes_ano": mes_ano})
+        conn.execute(text("DELETE FROM marcacoes WHERE nsr >= 999900"))
+        conn.execute(text("DELETE FROM auditoria_lgpd WHERE tipo_recurso = 'EXPORTACAO_FOLHA_PAGAMENTO'"))
         conn.commit()
-    finally:
-        conn.close()
 
     yield
 
-    conn = get_connection()
-    try:
-        c = conn.cursor()
-        c.execute("DELETE FROM competencias WHERE mes_ano = ?", (mes_ano,))
-        c.execute("DELETE FROM espelho_mensal WHERE mes_ano = ?", (mes_ano,))
-        c.execute("DELETE FROM marcacoes WHERE nsr >= 999900")
-        c.execute("DELETE FROM auditoria_lgpd WHERE tipo_recurso = 'EXPORTACAO_FOLHA_PAGAMENTO'")
+    with get_connection() as conn:
+        conn.execute(text("DELETE FROM competencias WHERE mes_ano = :mes_ano"), {"mes_ano": mes_ano})
+        conn.execute(text("DELETE FROM espelho_mensal WHERE mes_ano = :mes_ano"), {"mes_ano": mes_ano})
+        conn.execute(text("DELETE FROM marcacoes WHERE nsr >= 999900"))
+        conn.execute(text("DELETE FROM auditoria_lgpd WHERE tipo_recurso = 'EXPORTACAO_FOLHA_PAGAMENTO'"))
         conn.commit()
-    finally:
-        conn.close()
 
 
 def test_bloqueio_exportacao_oficial_competencia_aberta_retorna_400(client, admin_headers):
@@ -105,22 +97,18 @@ def test_rejeicao_422_quando_houver_evento_sem_rubrica_configurada(client, admin
     a exportação deve ser recusada com HTTP 422 listando os eventos faltantes.
     """
     # 1. Inserir marcação gerando horas normais para o colaborador 1
-    conn = get_connection()
-    try:
-        c = conn.cursor()
-        c.execute("""
-        INSERT INTO marcacoes (colaborador_id, cpf, data_hora_marcacao, data_hora_gravacao, tipo_coletor, indicador_conexao, nsr, hash_sha256, hash_anterior)
-        VALUES 
-        (1, '12345678901', '2026-11-03T08:00:00-03:00', '2026-11-03T08:00:00-03:00', '01', '0', 999901, 'dummyhash1', 'prev1'),
-        (1, '12345678901', '2026-11-03T12:00:00-03:00', '2026-11-03T12:00:00-03:00', '01', '0', 999902, 'dummyhash2', 'prev2'),
-        (1, '12345678901', '2026-11-03T13:00:00-03:00', '2026-11-03T13:00:00-03:00', '01', '0', 999903, 'dummyhash3', 'prev3'),
-        (1, '12345678901', '2026-11-03T17:00:00-03:00', '2026-11-03T17:00:00-03:00', '01', '0', 999904, 'dummyhash4', 'prev4')
-        """)
+    with get_connection() as conn:
+        conn.execute(text("""
+            INSERT INTO marcacoes (colaborador_id, cpf, data_hora_marcacao, data_hora_gravacao, tipo_coletor, indicador_conexao, nsr, hash_sha256, hash_anterior)
+            VALUES
+            (1, '12345678901', '2026-11-03T08:00:00-03:00', '2026-11-03T08:00:00-03:00', '01', '0', 999901, 'dummyhash1', 'prev1'),
+            (1, '12345678901', '2026-11-03T12:00:00-03:00', '2026-11-03T12:00:00-03:00', '01', '0', 999902, 'dummyhash2', 'prev2'),
+            (1, '12345678901', '2026-11-03T13:00:00-03:00', '2026-11-03T13:00:00-03:00', '01', '0', 999903, 'dummyhash3', 'prev3'),
+            (1, '12345678901', '2026-11-03T17:00:00-03:00', '2026-11-03T17:00:00-03:00', '01', '0', 999904, 'dummyhash4', 'prev4')
+        """))
         # 2. Deletar a rubrica HORAS_NORMAIS para a empresa 1
-        c.execute("DELETE FROM rubricas_folha WHERE empresa_id = 1 AND tipo_evento = 'HORAS_NORMAIS'")
+        conn.execute(text("DELETE FROM rubricas_folha WHERE empresa_id = 1 AND tipo_evento = 'HORAS_NORMAIS'"))
         conn.commit()
-    finally:
-        conn.close()
 
     try:
         # Tentar exportar prévia
@@ -137,14 +125,15 @@ def test_rejeicao_422_quando_houver_evento_sem_rubrica_configurada(client, admin
         assert "Cadastre as rubricas antes de exportar" in detail
     finally:
         # Restaurar a rubrica deletada
-        conn = get_connection()
-        c = conn.cursor()
-        c.execute("""
-        INSERT OR IGNORE INTO rubricas_folha (empresa_id, tipo_evento, codigo_rubrica, descricao)
-        VALUES (1, 'HORAS_NORMAIS', '001', 'Horas Normais')
-        """)
-        conn.commit()
-        conn.close()
+        with get_connection() as conn:
+            conn.execute(text("""
+                INSERT INTO rubricas_folha (empresa_id, tipo_evento, codigo_rubrica, descricao)
+                SELECT 1, 'HORAS_NORMAIS', '001', 'Horas Normais'
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM rubricas_folha WHERE empresa_id = 1 AND tipo_evento = 'HORAS_NORMAIS'
+                )
+            """))
+            conn.commit()
 
 
 def test_exportacao_oficial_competencia_fechada_sucesso_200(client, admin_headers):
@@ -157,18 +146,16 @@ def test_exportacao_oficial_competencia_fechada_sucesso_200(client, admin_header
     """
     # 1. Inserir batidas com horas extras para Victor Lacerda (ID 1)
     # Entrada 08:00, Saída Intervalo 12:00, Retorno 13:00, Saída 18:30 (9h30 trabalhadas -> 1h30 extra 50%)
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("""
-    INSERT INTO marcacoes (colaborador_id, cpf, data_hora_marcacao, data_hora_gravacao, tipo_coletor, indicador_conexao, nsr, hash_sha256, hash_anterior)
-    VALUES 
-    (1, '12345678901', '2026-11-04T08:00:00-03:00', '2026-11-04T08:00:00-03:00', '01', '0', 999911, 'hash_extra_1', 'prevext1'),
-    (1, '12345678901', '2026-11-04T12:00:00-03:00', '2026-11-04T12:00:00-03:00', '01', '0', 999912, 'hash_extra_2', 'prevext2'),
-    (1, '12345678901', '2026-11-04T13:00:00-03:00', '2026-11-04T13:00:00-03:00', '01', '0', 999913, 'hash_extra_3', 'prevext3'),
-    (1, '12345678901', '2026-11-04T18:30:00-03:00', '2026-11-04T18:30:00-03:00', '01', '0', 999914, 'hash_extra_4', 'prevext4')
-    """)
-    conn.commit()
-    conn.close()
+    with get_connection() as conn:
+        conn.execute(text("""
+            INSERT INTO marcacoes (colaborador_id, cpf, data_hora_marcacao, data_hora_gravacao, tipo_coletor, indicador_conexao, nsr, hash_sha256, hash_anterior)
+            VALUES
+            (1, '12345678901', '2026-11-04T08:00:00-03:00', '2026-11-04T08:00:00-03:00', '01', '0', 999911, 'hash_extra_1', 'prevext1'),
+            (1, '12345678901', '2026-11-04T12:00:00-03:00', '2026-11-04T12:00:00-03:00', '01', '0', 999912, 'hash_extra_2', 'prevext2'),
+            (1, '12345678901', '2026-11-04T13:00:00-03:00', '2026-11-04T13:00:00-03:00', '01', '0', 999913, 'hash_extra_3', 'prevext3'),
+            (1, '12345678901', '2026-11-04T18:30:00-03:00', '2026-11-04T18:30:00-03:00', '01', '0', 999914, 'hash_extra_4', 'prevext4')
+        """))
+        conn.commit()
 
     # 2. Fechar formalmente a competência
     res_close = client.post("/api/competencias/2026-11/fechar", headers=admin_headers)
@@ -259,15 +246,14 @@ def test_auditoria_lgpd_registra_exportacao_de_folha(client, admin_headers):
     }, headers=admin_headers)
     assert res.status_code == 200
 
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("""
-    SELECT * FROM auditoria_lgpd 
-    WHERE tipo_recurso = 'EXPORTACAO_FOLHA_PAGAMENTO'
-    ORDER BY id DESC LIMIT 1
-    """)
-    audit = c.fetchone()
-    conn.close()
+    with get_connection() as conn:
+        audit = conn.execute(
+            text("""
+                SELECT * FROM auditoria_lgpd
+                WHERE tipo_recurso = 'EXPORTACAO_FOLHA_PAGAMENTO'
+                ORDER BY id DESC LIMIT 1
+            """)
+        ).mappings().first()
 
     assert audit is not None, "Registro de auditoria LGPD não foi encontrado"
     assert audit["tipo_recurso"] == "EXPORTACAO_FOLHA_PAGAMENTO"

@@ -1,6 +1,6 @@
 import pytest
-import sqlite3
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from backend.main import app
 from backend.database import get_connection
 from backend.calculation_engine import CalculationEngine
@@ -33,21 +33,12 @@ def colab_headers(client):
 @pytest.fixture(autouse=True)
 def cleanup_test_data():
     yield
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("DELETE FROM marcacoes WHERE idempotency_key LIKE '%TESTE_TICKET_07%'")
-    c.execute("DELETE FROM ajustes WHERE justificativa LIKE '%TESTE_TICKET_07%'")
-    # Restaurar isento_ponto do colaborador 1
-    try:
-        c.execute("UPDATE colaboradores SET isento_ponto = 0 WHERE id = 1")
-    except sqlite3.OperationalError:
-        pass
-    try:
-        c.execute("DELETE FROM auditoria_lgpd WHERE detalhes LIKE '%TESTE_TICKET_07%'")
-    except sqlite3.OperationalError:
-        pass
-    conn.commit()
-    conn.close()
+    with get_connection() as conn:
+        conn.execute(text("DELETE FROM marcacoes WHERE idempotency_key LIKE '%TESTE_TICKET_07%'"))
+        conn.execute(text("DELETE FROM ajustes WHERE justificativa LIKE '%TESTE_TICKET_07%'"))
+        conn.execute(text("UPDATE colaboradores SET isento_ponto = 0 WHERE id = 1"))
+        conn.execute(text("DELETE FROM auditoria_lgpd WHERE detalhes LIKE '%TESTE_TICKET_07%'"))
+        conn.commit()
 
 
 def test_mock_location_detected_marca_alerta_sem_bloquear(client, colab_headers):
@@ -72,11 +63,11 @@ def test_mock_location_detected_marca_alerta_sem_bloquear(client, colab_headers)
     assert "LOCALIZACAO_SUSPEITA" in data["alerta_auditoria"]
 
     # Verificar no banco de dados
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("SELECT alerta_auditoria FROM marcacoes WHERE idempotency_key = ?", ("TESTE_TICKET_07_MOCK_LOC_1",))
-    row = c.fetchone()
-    conn.close()
+    with get_connection() as conn:
+        row = conn.execute(
+            text("SELECT alerta_auditoria FROM marcacoes WHERE idempotency_key = :key"),
+            {"key": "TESTE_TICKET_07_MOCK_LOC_1"},
+        ).mappings().first()
     assert row is not None
     assert "LOCALIZACAO_SUSPEITA" in row["alerta_auditoria"]
 
@@ -157,11 +148,9 @@ def test_colaborador_isento_ponto_art62_nao_grava_gps(client, colab_headers):
     - Coordenadas de geolocalização e distância NÃO são coletadas nem gravadas (permanecem None/null).
     - Marcação é gravada normalmente sem falha.
     """
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("UPDATE colaboradores SET isento_ponto = 1 WHERE id = 1")
-    conn.commit()
-    conn.close()
+    with get_connection() as conn:
+        conn.execute(text("UPDATE colaboradores SET isento_ponto = 1 WHERE id = 1"))
+        conn.commit()
 
     res = client.post("/api/ponto/registrar", json={
         "senha": "colab123",
@@ -181,11 +170,11 @@ def test_colaborador_isento_ponto_art62_nao_grava_gps(client, colab_headers):
     assert geo["distancia_sede_metros"] is None
 
     # No banco de dados deve estar nulo
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("SELECT latitude, longitude, distancia_sede_metros FROM marcacoes WHERE idempotency_key = ?", ("TESTE_TICKET_07_ISENTO_GPS",))
-    row = c.fetchone()
-    conn.close()
+    with get_connection() as conn:
+        row = conn.execute(
+            text("SELECT latitude, longitude, distancia_sede_metros FROM marcacoes WHERE idempotency_key = :key"),
+            {"key": "TESTE_TICKET_07_ISENTO_GPS"},
+        ).mappings().first()
     assert row["latitude"] is None
     assert row["longitude"] is None
     assert row["distancia_sede_metros"] is None

@@ -13,14 +13,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.main import app
-from backend.database import init_db
 from backend.routers.dependencies import _default_console_sender
 from backend.security import RateLimiter, SecurityEngine
 
 
 @pytest.fixture(autouse=True)
 def clean_state():
-    init_db()
     RateLimiter._attempts.clear()
     RateLimiter._lockouts.clear()
     _default_console_sender.sent_emails.clear()
@@ -450,10 +448,7 @@ def test_inactive_user_blocked_on_refresh_and_password_reset(client):
         assert res_forgot_inactive.status_code == 200
         assert len(_default_console_sender.sent_emails) == 0
     finally:
-        conn = get_connection()
-        try:
-            c = conn.cursor()
-            c.execute("UPDATE usuarios SET ativo = 1 WHERE id = ?", (user["id"],))
+        from sqlalchemy import text
+        with get_connection() as conn:
+            conn.execute(text("UPDATE usuarios SET ativo = 1 WHERE id = :uid"), {"uid": user["id"]})
             conn.commit()
-        finally:
-            conn.close()

@@ -2,9 +2,9 @@ import logging
 from datetime import datetime, timezone
 
 import pytest
+from sqlalchemy import text
 
 from backend.core.events import AggregateSnapshot, DomainEvent
-from backend.database import init_db
 from backend.repositories.base import SqlRepositoryBase
 from backend.repositories.sql_event_store import SqlEventStoreRepository
 from backend.repositories.unit_of_work import SqlUnitOfWork
@@ -13,20 +13,19 @@ from backend.repositories.unit_of_work import SqlUnitOfWork
 class _DummyRepo(SqlRepositoryBase):
     def count_empresas(self) -> int:
         with self._session(write=False) as (conn, _):
-            row = conn.cursor().execute("SELECT COUNT(*) AS total FROM empresas").fetchone()
-            return int(row["total"])
+            return int(conn.execute(text("SELECT COUNT(*) AS total FROM empresas")).scalar_one())
 
     def insert_empresa(self, nome: str, cnpj: str) -> None:
         with self._session(write=True) as (conn, _):
-            conn.cursor().execute(
-                "INSERT INTO empresas (razao_social, cnpj) VALUES (?, ?)",
-                (nome, cnpj),
+            conn.execute(
+                text("INSERT INTO empresas (razao_social, cnpj) VALUES (:nome, :cnpj)"),
+                {"nome": nome, "cnpj": cnpj},
             )
 
 
 @pytest.fixture(autouse=True)
 def _setup_db():
-    init_db()
+    return
 
 
 def test_repository_base_does_not_commit_or_close_borrowed_uow_connection():
@@ -74,14 +73,8 @@ def test_event_store_does_not_commit_prematurely_inside_uow():
 
 def test_uow_logs_rollback_errors_and_releases_separate_locks(caplog):
     class _BrokenConn:
-        _is_postgres = False
-
-        def cursor(self):
-            class _C:
-                def execute(self, *_args, **_kwargs):
-                    return self
-
-            return _C()
+        def execute(self, *_args, **_kwargs):
+            return self
 
         def commit(self):
             pass
@@ -92,7 +85,7 @@ def test_uow_logs_rollback_errors_and_releases_separate_locks(caplog):
         def close(self):
             pass
 
-    with caplog.at_level(logging.ERROR):
+    with caplog.at_level(logging.ERROR, logger="backend.repositories.unit_of_work"):
         uow = SqlUnitOfWork(conn=_BrokenConn(), lock_mode="nsr")
         with uow:
             uow.rollback()

@@ -38,12 +38,18 @@ def run_tests():
     colab_id = 1 # Victor Lacerda (horários: 08:00, 12:00, 14:00, 18:00)
 
     # Limpar marcações dessa data de teste se houverem
+    from sqlalchemy import text
     from backend.database import get_connection
-    conn = get_connection()
-    conn.execute("DELETE FROM marcacoes WHERE colaborador_id = ? AND data_hora_marcacao LIKE ?", (colab_id, f"{data_teste}%"))
-    conn.execute("DELETE FROM ajustes WHERE colaborador_id = ? AND data_ajuste = ?", (colab_id, data_teste))
-    conn.commit()
-    conn.close()
+    with get_connection() as conn:
+        conn.execute(
+            text("DELETE FROM marcacoes WHERE colaborador_id = :cid AND data_hora_marcacao LIKE :dt_like"),
+            {"cid": colab_id, "dt_like": f"{data_teste}%"},
+        )
+        conn.execute(
+            text("DELETE FROM ajustes WHERE colaborador_id = :cid AND data_ajuste = :dt"),
+            {"cid": colab_id, "dt": data_teste},
+        )
+        conn.commit()
 
     # Teste 1: 1ª Batida (Entrada) pontual às 08:02 (desvio = 2 min <= 5 min) -> Sucesso sem justificativa
     payload_1 = {
@@ -79,11 +85,11 @@ def run_tests():
     assert s2 == 200, f"Falha na 2ª batida com justificativa: {r2}"
 
     # Validar se a pendência foi criada para o gestor
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("SELECT * FROM ajustes WHERE colaborador_id = ? AND data_ajuste = ? AND status = 'PENDENTE'", (colab_id, data_teste))
-    ajuste_pendente = c.fetchone()
-    conn.close()
+    with get_connection() as conn:
+        ajuste_pendente = conn.execute(
+            text("SELECT * FROM ajustes WHERE colaborador_id = :cid AND data_ajuste = :dt AND status = 'PENDENTE'"),
+            {"cid": colab_id, "dt": data_teste},
+        ).mappings().first()
     assert ajuste_pendente is not None, "Ajuste pendente não foi gravado no banco!"
     print(f"[PASS] Teste 3: Batida divergente gravada e pendência criada no Bloco 1 do Gestor (#{ajuste_pendente['id']}: {ajuste_pendente['justificativa']}).")
 

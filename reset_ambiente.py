@@ -2,20 +2,28 @@
 # -*- coding: utf-8 -*-
 """
 Utilitário de Reset para Estado Limpo de Fábrica (Pristine Test State)
-Kairós Core — Conformidade Portaria MTP nº 671/2021 & LGPD (PostgreSQL 16 + SQLAlchemy / SQLite)
+Kairós Core — Conformidade Portaria MTP nº 671/2021 & LGPD (PostgreSQL + SQLAlchemy Core)
 """
 
+import os
 from datetime import datetime
 from dotenv import load_dotenv
+from sqlalchemy import text
+from sqlalchemy.engine.url import make_url
 
 load_dotenv()
 
-from backend.database import init_db, DB_PATH, IS_POSTGRES, DATABASE_URL
+from backend.database import DATABASE_URL, maybe_auto_migrate
 from backend.repositories.unit_of_work import SqlUnitOfWork
+from backend.seeds.seed_base import seed_dados_dev_test
 
 
 def reset_ambiente():
-    init_db()
+    current_env = os.getenv("ENVIRONMENT", "development").strip().lower()
+    if current_env == "production":
+        raise RuntimeError("OPERAÇÃO BLOQUEADA: reset_ambiente() não pode ser executado em ENVIRONMENT=production.")
+
+    maybe_auto_migrate()
 
     tabelas_transacionais = [
         "projection_watermarks",
@@ -49,51 +57,38 @@ def reset_ambiente():
         "escalas_planejadas",
     ]
     tabelas_base = ["rubricas_folha", "usuarios", "colaboradores", "empresas", "turnos_trabalho"]
+    todas_tabelas = tabelas_transacionais + tabelas_base
 
     with SqlUnitOfWork() as uow:
-        cursor = uow.conn.cursor()
-        if IS_POSTGRES:
-            todas = ", ".join(tabelas_transacionais + tabelas_base)
-            cursor.execute(f"TRUNCATE TABLE {todas} RESTART IDENTITY CASCADE;")
-        else:
-            for tabela in tabelas_transacionais + tabelas_base:
-                cursor.execute(f"DELETE FROM {tabela};")
-            try:
-                cursor.execute("DELETE FROM sqlite_sequence;")
-            except Exception:
-                pass
+        todas = ", ".join(todas_tabelas)
+        uow.conn.execute(text(f"TRUNCATE TABLE {todas} RESTART IDENTITY CASCADE;"))
+        seed_dados_dev_test(uow.conn)
 
-    # Re-executa init_db() para recriar os cadastros base limpos com IDs 1..N exatos
-    init_db()
-
-    with SqlUnitOfWork() as uow:
-        cursor = uow.conn.cursor()
         now_iso = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        cursor.execute("UPDATE colaboradores SET saldo_banco_minutos = 0, isento_ponto = 0;")
-        cursor.execute(
-            """
-            UPDATE usuarios
-            SET termo_lgpd_aceito = 1, termo_lgpd_data = ?
-            WHERE email IN ('admin@kairos.com.br', 'gestor@kairos.com.br', 'colaborador@kairos.com.br', 'lucas.silva@vanguardalog.com.br');
-            """,
-            (now_iso,),
+        uow.conn.execute(text("UPDATE colaboradores SET saldo_banco_minutos = 0, isento_ponto = 0;"))
+        uow.conn.execute(
+            text("""
+                UPDATE usuarios
+                SET termo_lgpd_aceito = 1, termo_lgpd_data = :now_iso
+                WHERE email IN ('admin@kairos.com.br', 'gestor@kairos.com.br', 'colaborador@kairos.com.br', 'lucas.silva@vanguardalog.com.br');
+            """),
+            {"now_iso": now_iso},
         )
-        cursor.execute(
-            """
-            UPDATE usuarios
-            SET termo_lgpd_aceito = 0, termo_lgpd_data = NULL
-            WHERE email = 'carlos@kairos.com.br';
-            """
+        uow.conn.execute(
+            text("""
+                UPDATE usuarios
+                SET termo_lgpd_aceito = 0, termo_lgpd_data = NULL
+                WHERE email = 'carlos@kairos.com.br';
+            """)
         )
         uow.commit()
 
-        todas_tabelas = tabelas_transacionais + tabelas_base
         contagens = {}
         for t in todas_tabelas:
-            cursor.execute(f"SELECT COUNT(*) as total FROM {t};")
-            contagens[t] = cursor.fetchone()["total"]
+            contagens[t] = uow.conn.execute(text(f"SELECT COUNT(*) FROM {t};")).scalar_one()
 
-    alvo_str = "PostgreSQL 16 (kairos_ponto via SQLAlchemy)" if IS_POSTGRES else DB_PATH
+    db_name = make_url(DATABASE_URL).database
+    alvo_str = f"PostgreSQL ({db_name} via SQLAlchemy Core)"
 
     print("=" * 68)
     print("  KAIROS - AMBIENTE RESETADO PARA ESTADO LIMPO DE FABRICA (PRISTINE)")

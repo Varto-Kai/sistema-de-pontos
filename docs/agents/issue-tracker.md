@@ -8,7 +8,7 @@ For every implementation, feature, or bugfix executed in this repository:
 1. **Create the GitHub Issue(s) First:** Always create the issue following the sequential `TASK-0XX: <Title>` pattern **before** authoring commits, ensuring the commit message uses the exact number assigned by GitHub.
 2. **Commit & Push** referencing the issue number(s) explicitly (`closes #XX`).
 3. **Close/Resolve the Issue(s)** on GitHub once tests pass and the push succeeds.
-4. **Reset Demo Database:** If `pytest` was executed, always run `python reset_ambiente.py` afterward so `pontos.db` stays clean for external testers.
+4. **Reset Demo Database:** If `pytest` was executed, always run `python reset_ambiente.py` afterward so the local PostgreSQL database (`kairos_ponto`) stays clean for external testers.
 
 ### Official CLI Tool for GitHub Governance (TASK-056)
 

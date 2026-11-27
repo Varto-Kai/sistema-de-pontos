@@ -17,8 +17,9 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
 
+from sqlalchemy import text
 from backend.security import SecurityEngine
-from backend.database import get_db_connection, init_db
+from backend.database import get_db_connection
 from backend.domains.identidade import validar_forca_senha
 
 
@@ -38,33 +39,43 @@ def executar_break_glass(
 
     conn = get_db_connection()
     try:
-        cur = conn.cursor()
-        cur.execute("SELECT id, role, ativo FROM usuarios WHERE LOWER(email) = ?", (email_norm,))
-        existing = cur.fetchone()
+        existing = conn.execute(
+            text("SELECT id, role, ativo FROM usuarios WHERE LOWER(email) = :email"),
+            {"email": email_norm},
+        ).mappings().first()
 
         if existing:
-            user_id = existing["id"]
-            cur.execute(
-                """
-                UPDATE usuarios
-                SET senha_hash = ?, role = 'admin', ativo = 1, termo_lgpd_aceito = 1
-                WHERE id = ?
-                """,
-                (senha_hash, user_id),
+            user_id = int(existing["id"])
+            conn.execute(
+                text("""
+                    UPDATE usuarios
+                    SET senha_hash = :senha_hash, role = 'admin', ativo = 1, termo_lgpd_aceito = 1
+                    WHERE id = :user_id
+                """),
+                {"senha_hash": senha_hash, "user_id": user_id},
             )
             operacao = "REATIVACAO_REDEFINICAO_ADMIN"
         else:
-            cur.execute("SELECT id FROM colaboradores WHERE LOWER(email) = ?", (email_norm,))
-            colab = cur.fetchone()
+            colab = conn.execute(
+                text("SELECT id FROM colaboradores WHERE LOWER(email) = :email"),
+                {"email": email_norm},
+            ).mappings().first()
             colab_id = colab["id"] if colab else None
-            cur.execute(
-                """
-                INSERT INTO usuarios (colaborador_id, email, senha_hash, role, termo_lgpd_aceito, ativo, criado_em)
-                VALUES (?, ?, ?, 'admin', 1, 1, ?)
-                """,
-                (colab_id, email_norm, senha_hash, now_str),
+            user_id = int(
+                conn.execute(
+                    text("""
+                        INSERT INTO usuarios (colaborador_id, email, senha_hash, role, termo_lgpd_aceito, ativo, criado_em)
+                        VALUES (:colab_id, :email, :senha_hash, 'admin', 1, 1, :criado_em)
+                        RETURNING id
+                    """),
+                    {
+                        "colab_id": colab_id,
+                        "email": email_norm,
+                        "senha_hash": senha_hash,
+                        "criado_em": now_str,
+                    },
+                ).scalar_one()
             )
-            user_id = int(cur.lastrowid)
             operacao = "CRIACAO_EMERGENCIAL_ADMIN"
 
         detalhes = json.dumps(
@@ -75,12 +86,17 @@ def executar_break_glass(
                 "origem": "CLI_BREAK_GLASS",
             }
         )
-        cur.execute(
-            """
-            INSERT INTO auditoria_lgpd (usuario_id, acao, tipo_recurso, recurso_id, detalhes, ip_origem, criado_em)
-            VALUES (?, 'BREAK_GLASS_EMERGENCY_ADMIN', 'usuarios', ?, ?, '127.0.0.1', ?)
-            """,
-            (user_id, str(user_id), detalhes, now_str),
+        conn.execute(
+            text("""
+                INSERT INTO auditoria_lgpd (usuario_id, acao, tipo_recurso, recurso_id, detalhes, ip_origem, criado_em)
+                VALUES (:user_id, 'BREAK_GLASS_EMERGENCY_ADMIN', 'usuarios', :recurso_id, :detalhes, '127.0.0.1', :criado_em)
+            """),
+            {
+                "user_id": user_id,
+                "recurso_id": str(user_id),
+                "detalhes": detalhes,
+                "criado_em": now_str,
+            },
         )
         conn.commit()
         return {
@@ -112,7 +128,6 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
-        init_db()
         res = executar_break_glass(email=args.email, senha=args.senha, motivo=args.motivo)
         print("=" * 72)
         print("[KAIRÓS BREAK-GLASS] Credencial Administrativa Restaurada com Sucesso")

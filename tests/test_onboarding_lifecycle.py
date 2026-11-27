@@ -6,9 +6,10 @@ from concurrent.futures import ThreadPoolExecutor
 import os
 from fastapi.testclient import TestClient
 import pytest
+from sqlalchemy import text
 
 from backend.adapters import ConsoleEmailSenderAdapter
-from backend.database import get_db_connection, init_db
+from backend.database import get_db_connection
 from backend.domains.identidade import alterar_role_usuario, provisionar_admin_day_zero
 from backend.main import app
 from backend.repositories import SqlIdentidadeRepository
@@ -24,19 +25,16 @@ def _restaurar_banco_apos_teste():
 
 def _limpar_usuarios_para_zero_state():
     """Remove os usuários demo para simular ambiente limpo de produção (Zero-State)."""
-    conn = get_db_connection()
-    cur = conn.cursor()
-    cur.execute("DELETE FROM convites_usuario")
-    cur.execute("DELETE FROM lotes_convite")
-    cur.execute("DELETE FROM configuracoes_sistema")
-    cur.execute("DELETE FROM usuarios")
-    conn.commit()
-    conn.close()
+    with get_db_connection() as conn:
+        conn.execute(text("DELETE FROM convites_usuario"))
+        conn.execute(text("DELETE FROM lotes_convite"))
+        conn.execute(text("DELETE FROM configuracoes_sistema"))
+        conn.execute(text("DELETE FROM usuarios"))
+        conn.commit()
 
 
 def test_day_zero_bootstrap_idempotencia_sem_usuario_prematuro():
     reset_ambiente()
-    init_db()
     _limpar_usuarios_para_zero_state()
 
     repo = SqlIdentidadeRepository()
@@ -69,7 +67,6 @@ def test_day_zero_bootstrap_idempotencia_sem_usuario_prematuro():
 
 def test_jornada_completa_day0_cadastro_multiadmin_e_descomissionamento():
     reset_ambiente()
-    init_db()
     _limpar_usuarios_para_zero_state()
 
     repo = SqlIdentidadeRepository()
@@ -262,7 +259,6 @@ def test_concorrencia_anti_toctou_rebaixamento_simultaneo_admins():
     preservando o quórum mínimo de 2 admins ativos.
     """
     reset_ambiente()
-    init_db()
     _limpar_usuarios_para_zero_state()
 
     # Cria 3 administradores ativos via break-glass
@@ -299,7 +295,6 @@ def test_concorrencia_anti_toctou_rebaixamento_simultaneo_admins():
 
 def test_break_glass_cli_recuperacao_emergencia():
     reset_ambiente()
-    init_db()
     _limpar_usuarios_para_zero_state()
 
     res = executar_break_glass(

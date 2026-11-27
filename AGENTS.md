@@ -47,7 +47,7 @@
 > **REGRA INVIOLÁVEL PARA TODA IMPLEMENTAÇÃO:**
 > 1. **Criação de Issue no GitHub:** Toda implementação de feature, ticket, redesign ou correção de bug **DEVE** ter uma Issue correspondente criada no repositório GitHub (`Varto-Kai/sistema-de-pontos`, ex: `TASK-0XX: <Título>`).
 > 2. **Commit & Push Vinculado:** Todo commit e push de entrega deve referenciar explicitamente a(s) issue(s) no corpo ou título da mensagem (ex: `closes #XX`).
-> 3. **Resolução no GitHub:** Ao concluir o push e validar os testes automatizados (mantendo o `pontos.db` limpo via `python reset_ambiente.py`), a Issue no GitHub **DEVE** ser marcada como `closed` / resolvida.
+> 3. **Resolução no GitHub:** Ao concluir o push e validar os testes automatizados (mantendo o banco local `kairos_ponto` limpo via `python reset_ambiente.py`), a Issue no GitHub **DEVE** ser marcada como `closed` / resolvida.
 
 ---
 

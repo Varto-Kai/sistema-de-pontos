@@ -6,7 +6,7 @@ import pytest
 from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 
-from backend.database import get_connection, init_db
+from backend.database import get_connection
 from backend.main import app
 from reset_ambiente import reset_ambiente
 
@@ -19,7 +19,6 @@ def _login(client: TestClient, email: str, senha: str) -> dict:
 
 def test_gestao_frota_totens_lifecycle():
     reset_ambiente()
-    init_db()
     client = TestClient(app)
 
     # 1. Autenticação Admin

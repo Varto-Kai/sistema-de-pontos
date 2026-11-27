@@ -1,8 +1,9 @@
 """Testes de Integração e Regras CLT — Gestão de Férias Arts. 129–145 & Event Sourcing (Sprint 3)."""
 from datetime import date, timedelta
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
-from backend.database import get_connection, init_db
+from backend.database import get_connection
 from backend.main import app
 from reset_ambiente import reset_ambiente
 
@@ -14,21 +15,16 @@ def _login(client: TestClient, email: str, senha: str) -> dict:
 
 
 def _stream_events(stream_id: str) -> list:
-    conn = get_connection()
-    try:
-        c = conn.cursor()
-        c.execute(
-            "SELECT event_type, version FROM event_store WHERE stream_id = ? ORDER BY version ASC",
-            (stream_id,),
-        )
-        return [dict(r) for r in c.fetchall()]
-    finally:
-        conn.close()
+    with get_connection() as conn:
+        rows = conn.execute(
+            text("SELECT event_type, version FROM event_store WHERE stream_id = :stream_id ORDER BY version ASC"),
+            {"stream_id": stream_id},
+        ).mappings().all()
+        return [dict(r) for r in rows]
 
 
 def test_fracionamento_valido_e_invalido_trava_dsr_feriado_e_abono():
     reset_ambiente()
-    init_db()
     client = TestClient(app)
 
     admin_hdrs = {"Authorization": f"Bearer {_login(client, 'admin@kairos.com.br', 'admin123')['access_token']}"}
@@ -157,7 +153,6 @@ def test_fracionamento_valido_e_invalido_trava_dsr_feriado_e_abono():
 
 def test_alerta_dobro_clt_e_coleta_livre_durante_ferias_homologadas():
     reset_ambiente()
-    init_db()
     client = TestClient(app)
 
     admin_hdrs = {"Authorization": f"Bearer {_login(client, 'admin@kairos.com.br', 'admin123')['access_token']}"}
@@ -166,22 +161,18 @@ def test_alerta_dobro_clt_e_coleta_livre_durante_ferias_homologadas():
     # Força período aquisitivo próximo do limite (20 dias para dobra CLT Art. 137)
     hoje = date.today()
     limite_20d = (hoje + timedelta(days=20)).isoformat()
-    conn = get_connection()
-    try:
-        c = conn.cursor()
-        c.execute(
-            """
-            INSERT INTO periodos_aquisitivos (
-                colaborador_id, inicio_periodo, fim_periodo,
-                dias_direito, dias_gozados, dias_vendidos,
-                data_limite_concessao, status
-            ) VALUES (1, '2024-12-01', '2025-11-30', 30, 0, 0, ?, 'DISPONIVEL')
-            """,
-            (limite_20d,),
+    with get_connection() as conn:
+        conn.execute(
+            text("""
+                INSERT INTO periodos_aquisitivos (
+                    colaborador_id, inicio_periodo, fim_periodo,
+                    dias_direito, dias_gozados, dias_vendidos,
+                    data_limite_concessao, status
+                ) VALUES (1, '2024-12-01', '2025-11-30', 30, 0, 0, :limite_20d, 'DISPONIVEL')
+            """),
+            {"limite_20d": limite_20d},
         )
         conn.commit()
-    finally:
-        conn.close()
 
     r_saldo = client.get("/api/ferias/saldo", headers=colab1_hdrs)
     assert r_saldo.status_code == 200
@@ -189,26 +180,23 @@ def test_alerta_dobro_clt_e_coleta_livre_durante_ferias_homologadas():
     assert r_saldo.json()["periodos_aquisitivos"][0]["alerta_nivel"] == "CRITICO_30_DIAS"
 
     # Cria férias homologada cobrindo a data de hoje para validar Portaria 671 (coleta livre + alerta passivo)
-    conn = get_connection()
-    try:
-        c = conn.cursor()
-        c.execute("SELECT id FROM periodos_aquisitivos WHERE colaborador_id = 1 LIMIT 1")
-        pa_id = c.fetchone()["id"]
+    with get_connection() as conn:
+        pa_id = conn.execute(
+            text("SELECT id FROM periodos_aquisitivos WHERE colaborador_id = 1 ORDER BY id ASC LIMIT 1")
+        ).scalar_one()
         ontem = (hoje - timedelta(days=1)).isoformat()
         depois = (hoje + timedelta(days=13)).isoformat()
-        c.execute(
-            """
-            INSERT INTO solicitacoes_ferias (
-                colaborador_id, periodo_aquisitivo_id, data_inicio, data_fim,
-                dias_solicitados, abono_pecuniario, dias_abono, adiantamento_13,
-                status, alerta_dobro_clt, criado_em
-            ) VALUES (1, ?, ?, ?, 15, 0, 0, 0, 'APROVADA', 1, ?)
-            """,
-            (pa_id, ontem, depois, hoje.isoformat()),
+        conn.execute(
+            text("""
+                INSERT INTO solicitacoes_ferias (
+                    colaborador_id, periodo_aquisitivo_id, data_inicio, data_fim,
+                    dias_solicitados, abono_pecuniario, dias_abono, adiantamento_13,
+                    status, alerta_dobro_clt, criado_em
+                ) VALUES (1, :pa_id, :ontem, :depois, 15, 0, 0, 0, 'APROVADA', 1, :hoje)
+            """),
+            {"pa_id": pa_id, "ontem": ontem, "depois": depois, "hoje": hoje.isoformat()},
         )
         conn.commit()
-    finally:
-        conn.close()
 
     # Coleta de ponto durante férias DEVE retornar HTTP 200 (Portaria MTP 671 — proibida recusa)
     r_bater = client.post(

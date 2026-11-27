@@ -7,7 +7,8 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from .core.exceptions import DomainError
-from .database import init_db, engine, IS_POSTGRES
+from .database import engine, maybe_auto_migrate
+from .seeds.seed_base import seed_dados_dev_test
 from .routers import ALL_ROUTERS
 from .routers.dependencies import get_identidade_repo, get_email_sender
 from .domains.identidade import provisionar_admin_day_zero
@@ -20,9 +21,8 @@ async def lifespan(app: FastAPI):
     for tentativa in range(1, 6):
         try:
             with engine.connect() as test_conn:
-                if IS_POSTGRES:
-                    test_conn.execute(text("SELECT pg_advisory_xact_lock(19842026);"))
-                    test_conn.commit()
+                test_conn.execute(text("SELECT pg_advisory_xact_lock(19842026);"))
+                test_conn.commit()
                 connected = True
                 break
         except Exception as e:
@@ -33,11 +33,11 @@ async def lifespan(app: FastAPI):
         logger.critical(msg)
         raise RuntimeError(msg)
     with engine.connect() as init_conn:
-        if IS_POSTGRES:
-            init_conn.execute(text("SELECT pg_advisory_xact_lock(19842026);"))
-        init_db()
-        if IS_POSTGRES:
-            init_conn.commit()
+        init_conn.execute(text("SELECT pg_advisory_xact_lock(19842026);"))
+        maybe_auto_migrate()
+        if os.getenv("ENVIRONMENT", "development").strip().lower() in ("development", "test"):
+            seed_dados_dev_test(init_conn)
+        init_conn.commit()
     try:
         provisionar_admin_day_zero(
             initial_email=os.getenv("INITIAL_ADMIN_EMAIL"), repo=get_identidade_repo(), email_sender=get_email_sender()
@@ -57,7 +57,6 @@ def create_app() -> FastAPI:
     default_origins = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000,http://localhost:3000,http://127.0.0.1:3000"
     allowed_origins = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", default_origins).split(",") if o.strip()]
     app.add_middleware(CORSMiddleware, allow_origins=allowed_origins, allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
-
     from .routers.infraestrutura import setup_security_hardening
     setup_security_hardening(app)
     @app.exception_handler(DomainError)

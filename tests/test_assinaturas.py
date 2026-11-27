@@ -1,7 +1,8 @@
 """Testes de Integração e Compliance — Assinatura Eletrônica Bilateral, Contestação & Retificação (Sprint 2)."""
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
-from backend.database import get_connection, init_db
+from backend.database import get_connection
 from backend.main import app
 from reset_ambiente import reset_ambiente
 
@@ -13,21 +14,16 @@ def _login(client: TestClient, email: str, senha: str) -> dict:
 
 
 def _stream_events(stream_id: str) -> list:
-    conn = get_connection()
-    try:
-        c = conn.cursor()
-        c.execute(
-            "SELECT event_type, version, payload FROM event_store WHERE stream_id = ? ORDER BY version ASC",
-            (stream_id,),
-        )
-        return [dict(r) for r in c.fetchall()]
-    finally:
-        conn.close()
+    with get_connection() as conn:
+        rows = conn.execute(
+            text("SELECT event_type, version, payload FROM event_store WHERE stream_id = :stream_id ORDER BY version ASC"),
+            {"stream_id": stream_id},
+        ).mappings().all()
+        return [dict(r) for r in rows]
 
 
 def test_fluxo_completo_assinatura_bilateral_contestacao_e_retificacao():
     reset_ambiente()
-    init_db()
     client = TestClient(app)
 
     admin_hdrs = {"Authorization": f"Bearer {_login(client, 'admin@kairos.com.br', 'admin123')['access_token']}"}

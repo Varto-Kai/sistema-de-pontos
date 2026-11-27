@@ -11,42 +11,34 @@ justificativas pendentes/aprovadas e banco de horas apurado, sem poluição de h
 
 import os
 from datetime import datetime, timedelta
-from backend.database import init_db, IS_POSTGRES
+from sqlalchemy import text
+from backend.database import maybe_auto_migrate
 from backend.portaria671 import Portaria671AFD
 from backend.security import SecurityEngine
 from backend.repositories.unit_of_work import SqlUnitOfWork
+from backend.seeds.seed_base import seed_dados_dev_test
 
 
 def executar_seed_demo():
     """Executa a hidratação idempotente do ambiente de demonstração executiva."""
-    init_db()
+    maybe_auto_migrate()
     with SqlUnitOfWork() as uow:
         conn = uow.conn
+        seed_dados_dev_test(conn)
         return _executar_seed_demo_na_conexao(conn)
 
 
 def _executar_seed_demo_na_conexao(conn):
-    c = conn.cursor()
-
     # 1. Limpeza estrita apenas das tabelas transacionais
     tabelas_transacionais = ["marcacoes", "ajustes", "espelho_mensal"]
     for t in tabelas_transacionais:
-        try:
-            c.execute(f"DELETE FROM {t};")
-        except Exception:
-            pass
-    if not IS_POSTGRES:
-        try:
-            c.execute("DELETE FROM sqlite_sequence WHERE name IN ('marcacoes', 'ajustes', 'espelho_mensal');")
-        except Exception:
-            pass
+        conn.execute(text(f"DELETE FROM {t};"))
     conn.commit()
 
     # 2. Atualizar ou garantir a Empresa Demo
-    c.execute("SELECT id FROM empresas WHERE id = 1;")
-    empresa = c.fetchone()
+    empresa = conn.execute(text("SELECT id FROM empresas WHERE id = 1;")).mappings().first()
     if empresa:
-        c.execute("""
+        conn.execute(text("""
             UPDATE empresas
             SET razao_social = 'VANGUARDA OPERAÇÕES & SOLUÇÕES LOGÍSTICAS S/A',
                 cnpj = '19.842.026/0001-99',
@@ -56,12 +48,12 @@ def _executar_seed_demo_na_conexao(conn):
                 lng_sede = -46.655881,
                 raio_tolerancia_metros = 500.0
             WHERE id = 1;
-        """)
+        """))
     else:
-        c.execute("""
+        conn.execute(text("""
             INSERT INTO empresas (id, razao_social, cnpj, cnae, local_trabalho, lat_sede, lng_sede, raio_tolerancia_metros)
             VALUES (1, 'VANGUARDA OPERAÇÕES & SOLUÇÕES LOGÍSTICAS S/A', '19.842.026/0001-99', '4930-2/02', 'Centro Operacional Anhanguera - São Paulo/SP', -23.561414, -46.655881, 500.0);
-        """)
+        """))
     conn.commit()
 
     # 3. Cadastro dos 15 Colaboradores em 3 Departamentos / Escalas
@@ -92,25 +84,33 @@ def _executar_seed_demo_na_conexao(conn):
 
     for colab in colaboradores_data:
         cid, emp_id, gestor_id, nome, cpf, pis, mat, email, cargo, dep, escala, jornada, he, hsi, hri, hs, banco, saldo = colab
-        c.execute("SELECT id FROM colaboradores WHERE id = ?;", (cid,))
-        if c.fetchone():
-            c.execute("""
+        colab_params = {
+            "cid": cid, "emp_id": emp_id, "gestor_id": gestor_id, "nome": nome, "cpf": cpf,
+            "pis": pis, "mat": mat, "email": email, "cargo": cargo, "dep": dep,
+            "escala": escala, "jornada": jornada, "he": he, "hsi": hsi, "hri": hri,
+            "hs": hs, "banco": banco, "saldo": saldo,
+        }
+        if conn.execute(text("SELECT id FROM colaboradores WHERE id = :cid;"), {"cid": cid}).first():
+            conn.execute(text("""
                 UPDATE colaboradores
-                SET gestor_id = ?, nome = ?, cpf = ?, pis = ?, matricula = ?, email = ?,
-                    cargo = ?, departamento = ?, escala_tipo = ?, jornada_diaria_minutos = ?,
-                    horario_entrada = ?, horario_saida_intervalo = ?, horario_retorno_intervalo = ?,
-                    horario_saida = ?, banco_horas_ativo = ?, saldo_banco_minutos = ?
-                WHERE id = ?;
-            """, (gestor_id, nome, cpf, pis, mat, email, cargo, dep, escala, jornada, he, hsi, hri, hs, banco, saldo, cid))
+                SET gestor_id = :gestor_id, nome = :nome, cpf = :cpf, pis = :pis, matricula = :mat, email = :email,
+                    cargo = :cargo, departamento = :dep, escala_tipo = :escala, jornada_diaria_minutos = :jornada,
+                    horario_entrada = :he, horario_saida_intervalo = :hsi, horario_retorno_intervalo = :hri,
+                    horario_saida = :hs, banco_horas_ativo = :banco, saldo_banco_minutos = :saldo
+                WHERE id = :cid;
+            """), colab_params)
         else:
-            c.execute("""
+            conn.execute(text("""
                 INSERT INTO colaboradores (
                     id, empresa_id, gestor_id, nome, cpf, pis, matricula, email,
                     cargo, departamento, escala_tipo, jornada_diaria_minutos,
                     horario_entrada, horario_saida_intervalo, horario_retorno_intervalo,
                     horario_saida, banco_horas_ativo, saldo_banco_minutos
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-            """, (cid, emp_id, gestor_id, nome, cpf, pis, mat, email, cargo, dep, escala, jornada, he, hsi, hri, hs, banco, saldo))
+                ) VALUES (
+                    :cid, :emp_id, :gestor_id, :nome, :cpf, :pis, :mat, :email,
+                    :cargo, :dep, :escala, :jornada, :he, :hsi, :hri, :hs, :banco, :saldo
+                );
+            """), colab_params)
 
     now_iso = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -124,19 +124,24 @@ def _executar_seed_demo_na_conexao(conn):
         (13, "rafael.barbosa@vanguardalog.com.br", "demo123", "colaborador"),
     ]
     for cid, uemail, upass, urole in usuarios_demo:
-        c.execute("SELECT id FROM usuarios WHERE email = ?;", (uemail,))
-        u = c.fetchone()
+        u = conn.execute(text("SELECT id FROM usuarios WHERE email = :email;"), {"email": uemail}).mappings().first()
         if u:
-            c.execute("""
+            conn.execute(text("""
                 UPDATE usuarios
-                SET colaborador_id = ?, role = ?, ativo = 1, termo_lgpd_aceito = 1, termo_lgpd_data = ?
-                WHERE id = ?;
-            """, (cid, urole, now_iso, u["id"]))
+                SET colaborador_id = :cid, role = :urole, ativo = 1, termo_lgpd_aceito = 1, termo_lgpd_data = :now_iso
+                WHERE id = :uid;
+            """), {"cid": cid, "urole": urole, "now_iso": now_iso, "uid": u["id"]})
         else:
-            c.execute("""
+            conn.execute(text("""
                 INSERT INTO usuarios (colaborador_id, email, senha_hash, role, ativo, termo_lgpd_aceito, termo_lgpd_data, criado_em)
-                VALUES (?, ?, ?, ?, 1, 1, ?, ?);
-            """, (cid, uemail, SecurityEngine.hash_password(upass), urole, now_iso, now_iso))
+                VALUES (:cid, :uemail, :senha_hash, :urole, 1, 1, :now_iso, :now_iso);
+            """), {
+                "cid": cid,
+                "uemail": uemail,
+                "senha_hash": SecurityEngine.hash_password(upass),
+                "urole": urole,
+                "now_iso": now_iso,
+            })
 
     conn.commit()
 
@@ -164,13 +169,19 @@ def _executar_seed_demo_na_conexao(conn):
             indicador_conexao="0",
             hash_anterior=ultimo_hash
         )
-        c.execute("""
+        conn.execute(text("""
             INSERT INTO marcacoes (
                 nsr, colaborador_id, cpf, data_hora_marcacao, data_hora_gravacao,
                 tipo_coletor, indicador_conexao, latitude, longitude, precisao_gps,
                 distancia_sede_metros, hash_sha256, hash_anterior
-            ) VALUES (?, ?, ?, ?, ?, ?, '0', -23.561414, -46.655881, 5.0, 10.0, ?, ?);
-        """, (nsr, cid, cpf, iso_str, iso_str, coletor, h, ultimo_hash))
+            ) VALUES (
+                :nsr, :cid, :cpf, :dh_marcacao, :dh_gravacao,
+                :coletor, '0', -23.561414, -46.655881, 5.0, 10.0, :h, :ultimo_hash
+            );
+        """), {
+            "nsr": nsr, "cid": cid, "cpf": cpf, "dh_marcacao": iso_str, "dh_gravacao": iso_str,
+            "coletor": coletor, "h": h, "ultimo_hash": ultimo_hash,
+        })
         ultimo_hash = h
         nsr += 1
         total_marcacoes += 1
@@ -264,12 +275,17 @@ def _executar_seed_demo_na_conexao(conn):
 
     for aj in ajustes_data:
         cid, dt_aj, hr_aj, tp_aj, just, mot, st, aprov_por, dt_aprov = aj
-        c.execute("""
+        conn.execute(text("""
             INSERT INTO ajustes (
                 colaborador_id, data_ajuste, hora_ajuste, tipo_ajuste,
                 justificativa, motivo_legal, status, aprovado_por, data_aprovacao
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
-        """, (cid, dt_aj, hr_aj, tp_aj, just, mot, st, aprov_por, dt_aprov))
+            ) VALUES (
+                :cid, :dt_aj, :hr_aj, :tp_aj, :just, :mot, :st, :aprov_por, :dt_aprov
+            );
+        """), {
+            "cid": cid, "dt_aj": dt_aj, "hr_aj": hr_aj, "tp_aj": tp_aj,
+            "just": just, "mot": mot, "st": st, "aprov_por": aprov_por, "dt_aprov": dt_aprov,
+        })
 
     conn.commit()
 

@@ -103,11 +103,12 @@ def test_tc_atraso_003_aceita_ponto_em_atraso_com_justificativa_e_cria_ajuste_pe
     nsr = data["comprovante"]["nsr"]
 
     # Verificar se a pendência foi registrada na tabela ajustes para o gestor
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("SELECT * FROM ajustes WHERE colaborador_id = 1 AND marcacao_id = ? AND status = 'PENDENTE'", (nsr,))
-    ajuste = c.fetchone()
-    conn.close()
+    from sqlalchemy import text
+    with get_connection() as conn:
+        ajuste = conn.execute(
+            text("SELECT * FROM ajustes WHERE colaborador_id = 1 AND marcacao_id = :nsr AND status = 'PENDENTE'"),
+            {"nsr": nsr},
+        ).mappings().first()
 
     assert ajuste is not None
     assert "Consulta médica de rotina agendada previamente" in ajuste["justificativa"]

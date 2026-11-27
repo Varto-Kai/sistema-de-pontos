@@ -1,7 +1,8 @@
 """Testes de Integração e Regras de Negócio — Gestão de Colaboradores & Ciclo Contratual (Sprint 1)."""
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
-from backend.database import get_connection, init_db
+from backend.database import get_connection
 from backend.main import app
 from reset_ambiente import reset_ambiente
 
@@ -14,7 +15,6 @@ def _login(client: TestClient, email: str, senha: str) -> dict:
 
 def test_crud_colaboradores_rbac_salario_e_desligamento():
     reset_ambiente()
-    init_db()
     client = TestClient(app)
 
     admin_token = _login(client, "admin@kairos.com.br", "admin123")["access_token"]
@@ -106,17 +106,15 @@ def test_crud_colaboradores_rbac_salario_e_desligamento():
     fernanda_hdrs = {"Authorization": f"Bearer {fernanda_token}"}
 
     # Insere credencial offline simulada para validar revogação no desligamento
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute(
-        """
-        INSERT INTO credenciais_offline (id, colaborador_id, device_id, emitida_em, expira_em, revogada)
-        VALUES ('cred-fernanda-1', ?, 'dev-01', '2026-04-01T10:00:00Z', '2026-05-01T10:00:00Z', 0)
-        """,
-        (new_id,),
-    )
-    conn.commit()
-    conn.close()
+    with get_connection() as conn:
+        conn.execute(
+            text("""
+                INSERT INTO credenciais_offline (id, colaborador_id, device_id, emitida_em, expira_em, revogada)
+                VALUES ('cred-fernanda-1', :cid, 'dev-01', '2026-04-01T10:00:00Z', '2026-05-01T10:00:00Z', 0)
+            """),
+            {"cid": new_id},
+        )
+        conn.commit()
 
     # Token de Fernanda válido antes do desligamento
     assert client.get(f"/api/colaboradores/{new_id}", headers=fernanda_hdrs).status_code == 200

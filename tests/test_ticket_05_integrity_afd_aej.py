@@ -1,6 +1,6 @@
-import sqlite3
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from backend.main import app
 from backend.database import get_connection
 from backend.portaria671 import Portaria671AFD
@@ -37,16 +37,10 @@ def test_verificar_integridade_cadeia_valida_e_endpoint(client, admin_headers, g
     A base atual íntegra deve retornar status INTEGRO, total de marcações e sem inconsistências.
     Tanto Admin quanto Gestor devem conseguir consultar.
     """
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("SELECT COUNT(*) as total FROM marcacoes")
-    if c.fetchone()["total"] == 0:
-        client.post("/api/ponto/registrar", json={"senha": "colab123", "tipo_coletor": "01"}, headers=colab_headers)
-    c.execute("SELECT COUNT(*) as total FROM marcacoes")
-    if c.fetchone()["total"] == 0:
-        client.post("/api/ponto/registrar", json={"senha": "colab123", "tipo_coletor": "01"}, headers=colab_headers)
-    resultado = Portaria671AFD.verificar_integridade_cadeia(conn)
-    conn.close()
+    with get_connection() as conn:
+        if conn.execute(text("SELECT COUNT(*) FROM marcacoes")).scalar_one() == 0:
+            client.post("/api/ponto/registrar", json={"senha": "colab123", "tipo_coletor": "01"}, headers=colab_headers)
+        resultado = Portaria671AFD.verificar_integridade_cadeia(conn)
 
     assert resultado["status"] == "INTEGRO"
     assert resultado["total_marcacoes"] > 0
@@ -79,38 +73,17 @@ def test_verificar_integridade_detecta_lacuna_nsr():
     Cenário 4.4: Se houver lacuna na sequência de NSR, o verificador deve acusar INCONSISTENTE
     e indicar o primeiro NSR afetado sem alterar nenhum registro.
     """
-    # Criar conexão em memória simulando adulteração
-    mem_conn = sqlite3.connect(":memory:")
-    mem_conn.row_factory = sqlite3.Row
-    c = mem_conn.cursor()
-    c.execute("""
-    CREATE TABLE marcacoes (
-        id INTEGER PRIMARY KEY,
-        nsr INTEGER,
-        colaborador_id INTEGER,
-        cpf TEXT,
-        data_hora_marcacao TEXT,
-        data_hora_gravacao TEXT,
-        tipo_coletor TEXT,
-        indicador_conexao TEXT,
-        hash_sha256 TEXT,
-        hash_anterior TEXT
-    )
-    """)
-
-    # NSR 1
     h1 = Portaria671AFD.calcular_hash_registro_tipo_7(1, "2026-11-01T08:00:00-03:00", "12345678901", "2026-11-01T08:00:00-03:00", "02", "0", Portaria671AFD.GENESIS_HASH)
-    c.execute("INSERT INTO marcacoes VALUES (1, 1, 1, '12345678901', '2026-11-01T08:00:00-03:00', '2026-11-01T08:00:00-03:00', '02', '0', ?, ?)", (h1, Portaria671AFD.GENESIS_HASH))
-
-    # NSR 3 (pulou o NSR 2!)
     h3 = Portaria671AFD.calcular_hash_registro_tipo_7(3, "2026-11-01T12:00:00-03:00", "12345678901", "2026-11-01T12:00:00-03:00", "02", "0", h1)
-    c.execute("INSERT INTO marcacoes VALUES (2, 3, 1, '12345678901', '2026-11-01T12:00:00-03:00', '2026-11-01T12:00:00-03:00', '02', '0', ?, ?)", (h3, h1))
+    marcacoes = [
+        {"nsr": 1, "colaborador_id": 1, "cpf": "12345678901", "data_hora_marcacao": "2026-11-01T08:00:00-03:00", "data_hora_gravacao": "2026-11-01T08:00:00-03:00", "tipo_coletor": "02", "indicador_conexao": "0", "hash_sha256": h1, "hash_anterior": Portaria671AFD.GENESIS_HASH},
+        {"nsr": 3, "colaborador_id": 1, "cpf": "12345678901", "data_hora_marcacao": "2026-11-01T12:00:00-03:00", "data_hora_gravacao": "2026-11-01T12:00:00-03:00", "tipo_coletor": "02", "indicador_conexao": "0", "hash_sha256": h3, "hash_anterior": h1},
+    ]
 
-    res = Portaria671AFD.verificar_integridade_cadeia(mem_conn)
+    res = Portaria671AFD.verificar_integridade_cadeia(marcacoes)
     assert res["status"] == "INCONSISTENTE"
     assert res["primeiro_nsr_afetado"] == 3
     assert any("Quebra de sequência" in inc or "Lacuna" in inc for inc in res["inconsistencias"])
-    mem_conn.close()
 
 
 def test_verificar_integridade_detecta_adulteracao_hash():
@@ -118,73 +91,34 @@ def test_verificar_integridade_detecta_adulteracao_hash():
     Cenário 4.4: Se um registro tiver seu conteúdo adulterado (ex: data alterada após cálculo),
     o hash SHA-256 não baterá no recálculo.
     """
-    mem_conn = sqlite3.connect(":memory:")
-    mem_conn.row_factory = sqlite3.Row
-    c = mem_conn.cursor()
-    c.execute("""
-    CREATE TABLE marcacoes (
-        id INTEGER PRIMARY KEY,
-        nsr INTEGER,
-        colaborador_id INTEGER,
-        cpf TEXT,
-        data_hora_marcacao TEXT,
-        data_hora_gravacao TEXT,
-        tipo_coletor TEXT,
-        indicador_conexao TEXT,
-        hash_sha256 TEXT,
-        hash_anterior TEXT
-    )
-    """)
-
-    # NSR 1 com hash válido
     h1 = Portaria671AFD.calcular_hash_registro_tipo_7(1, "2026-11-01T08:00:00-03:00", "12345678901", "2026-11-01T08:00:00-03:00", "02", "0", Portaria671AFD.GENESIS_HASH)
-    c.execute("INSERT INTO marcacoes VALUES (1, 1, 1, '12345678901', '2026-11-01T08:00:00-03:00', '2026-11-01T08:00:00-03:00', '02', '0', ?, ?)", (h1, Portaria671AFD.GENESIS_HASH))
+    marcacoes = [
+        {"nsr": 1, "colaborador_id": 1, "cpf": "12345678901", "data_hora_marcacao": "2026-11-01T08:00:00-03:00", "data_hora_gravacao": "2026-11-01T08:00:00-03:00", "tipo_coletor": "02", "indicador_conexao": "0", "hash_sha256": h1, "hash_anterior": Portaria671AFD.GENESIS_HASH},
+        {"nsr": 2, "colaborador_id": 1, "cpf": "12345678901", "data_hora_marcacao": "2026-11-01T12:00:00-03:00", "data_hora_gravacao": "2026-11-01T12:00:00-03:00", "tipo_coletor": "02", "indicador_conexao": "0", "hash_sha256": "deadbeef" * 8, "hash_anterior": h1},
+    ]
 
-    # NSR 2 com hash falsificado (gravado difere do calculado)
-    c.execute("INSERT INTO marcacoes VALUES (2, 2, 1, '12345678901', '2026-11-01T12:00:00-03:00', '2026-11-01T12:00:00-03:00', '02', '0', 'deadbeef'*8, ?)", (h1,))
-
-    res = Portaria671AFD.verificar_integridade_cadeia(mem_conn)
+    res = Portaria671AFD.verificar_integridade_cadeia(marcacoes)
     assert res["status"] == "INCONSISTENTE"
     assert res["primeiro_nsr_afetado"] == 2
     assert any("Adulteração detectada" in inc or "hash recalculado" in inc for inc in res["inconsistencias"])
-    mem_conn.close()
 
 
 def test_verificar_integridade_detecta_quebra_de_encadeamento():
     """
     Cenário 4.4: Se o hash_anterior do registro N não coincidir com hash_sha256 do registro N-1.
     """
-    mem_conn = sqlite3.connect(":memory:")
-    mem_conn.row_factory = sqlite3.Row
-    c = mem_conn.cursor()
-    c.execute("""
-    CREATE TABLE marcacoes (
-        id INTEGER PRIMARY KEY,
-        nsr INTEGER,
-        colaborador_id INTEGER,
-        cpf TEXT,
-        data_hora_marcacao TEXT,
-        data_hora_gravacao TEXT,
-        tipo_coletor TEXT,
-        indicador_conexao TEXT,
-        hash_sha256 TEXT,
-        hash_anterior TEXT
-    )
-    """)
-
     h1 = Portaria671AFD.calcular_hash_registro_tipo_7(1, "2026-11-01T08:00:00-03:00", "12345678901", "2026-11-01T08:00:00-03:00", "02", "0", Portaria671AFD.GENESIS_HASH)
-    c.execute("INSERT INTO marcacoes VALUES (1, 1, 1, '12345678901', '2026-11-01T08:00:00-03:00', '2026-11-01T08:00:00-03:00', '02', '0', ?, ?)", (h1, Portaria671AFD.GENESIS_HASH))
-
-    # NSR 2 com hash_anterior falso
     hash_falso = "f" * 64
     h2 = Portaria671AFD.calcular_hash_registro_tipo_7(2, "2026-11-01T12:00:00-03:00", "12345678901", "2026-11-01T12:00:00-03:00", "02", "0", hash_falso)
-    c.execute("INSERT INTO marcacoes VALUES (2, 2, 1, '12345678901', '2026-11-01T12:00:00-03:00', '2026-11-01T12:00:00-03:00', '02', '0', ?, ?)", (h2, hash_falso))
+    marcacoes = [
+        {"nsr": 1, "colaborador_id": 1, "cpf": "12345678901", "data_hora_marcacao": "2026-11-01T08:00:00-03:00", "data_hora_gravacao": "2026-11-01T08:00:00-03:00", "tipo_coletor": "02", "indicador_conexao": "0", "hash_sha256": h1, "hash_anterior": Portaria671AFD.GENESIS_HASH},
+        {"nsr": 2, "colaborador_id": 1, "cpf": "12345678901", "data_hora_marcacao": "2026-11-01T12:00:00-03:00", "data_hora_gravacao": "2026-11-01T12:00:00-03:00", "tipo_coletor": "02", "indicador_conexao": "0", "hash_sha256": h2, "hash_anterior": hash_falso},
+    ]
 
-    res = Portaria671AFD.verificar_integridade_cadeia(mem_conn)
+    res = Portaria671AFD.verificar_integridade_cadeia(marcacoes)
     assert res["status"] == "INCONSISTENTE"
     assert res["primeiro_nsr_afetado"] == 2
     assert any("Quebra de encadeamento" in inc for inc in res["inconsistencias"])
-    mem_conn.close()
 
 
 def test_geracao_afd_oficial_com_filtros_e_sem_ajustes_manuais(client, admin_headers, colab_headers):
@@ -196,20 +130,21 @@ def test_geracao_afd_oficial_com_filtros_e_sem_ajustes_manuais(client, admin_hea
     - REGRA CRÍTICA: marcações manuais incluídas em 'ajustes' NUNCA entram no AFD.
     """
     # 1. Inserir um ajuste manual no PTRP para teste
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("SELECT COUNT(*) as total FROM marcacoes")
-    if c.fetchone()["total"] == 0:
-        client.post("/api/ponto/registrar", json={"senha": "colab123", "tipo_coletor": "01"}, headers=colab_headers)
-    c.execute("SELECT colaborador_id FROM marcacoes LIMIT 1")
-    colab_id = c.fetchone()["colaborador_id"]
-    c.execute("""
-    INSERT INTO ajustes (colaborador_id, data_ajuste, hora_ajuste, tipo_ajuste, justificativa, status, aprovado_por)
-    VALUES (?, '2026-11-15', '09:00', 'INCLUSAO_PONTO', 'Esqueceu de bater o ponto na volta do almoço', 'APROVADO', 'Gestor Teste')
-    """, (colab_id,))
-    ajuste_id = c.lastrowid
-    conn.commit()
-    conn.close()
+    with get_connection() as conn:
+        if conn.execute(text("SELECT COUNT(*) FROM marcacoes")).scalar_one() == 0:
+            client.post("/api/ponto/registrar", json={"senha": "colab123", "tipo_coletor": "01"}, headers=colab_headers)
+        colab_id = conn.execute(text("SELECT colaborador_id FROM marcacoes ORDER BY id ASC LIMIT 1")).scalar_one()
+        ajuste_id = int(
+            conn.execute(
+                text("""
+                    INSERT INTO ajustes (colaborador_id, data_ajuste, hora_ajuste, tipo_ajuste, justificativa, status, aprovado_por)
+                    VALUES (:colab_id, '2026-11-15', '09:00', 'INCLUSAO_PONTO', 'Esqueceu de bater o ponto na volta do almoço', 'APROVADO', 'Gestor Teste')
+                    RETURNING id
+                """),
+                {"colab_id": colab_id},
+            ).scalar_one()
+        )
+        conn.commit()
 
     try:
         # 2. Requisitar AFD com filtro de período
@@ -244,14 +179,9 @@ def test_geracao_afd_oficial_com_filtros_e_sem_ajustes_manuais(client, admin_hea
         # O totalizador de tipo 7 do trailer é estritamente igual aos registros REP-P
     finally:
         # Limpar o ajuste de teste
-        conn = get_connection()
-        c = conn.cursor()
-    c.execute("SELECT COUNT(*) as total FROM marcacoes")
-    if c.fetchone()["total"] == 0:
-        client.post("/api/ponto/registrar", json={"senha": "colab123", "tipo_coletor": "01"}, headers=colab_headers)
-        c.execute("DELETE FROM ajustes WHERE id = ?", (ajuste_id,))
-        conn.commit()
-        conn.close()
+        with get_connection() as conn:
+            conn.execute(text("DELETE FROM ajustes WHERE id = :ajuste_id"), {"ajuste_id": ajuste_id})
+            conn.commit()
 
 
 def test_geracao_aej_oficial_com_marcacoes_originais_e_incluidas(client, admin_headers, colab_headers):
@@ -265,27 +195,32 @@ def test_geracao_aej_oficial_com_marcacoes_originais_e_incluidas(client, admin_h
     - Totais apurados da jornada de cada colaborador no período.
     """
     # 1. Inserir marcação incluída pelo gestor e um abono
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("SELECT COUNT(*) as total FROM marcacoes")
-    if c.fetchone()["total"] == 0:
-        client.post("/api/ponto/registrar", json={"senha": "colab123", "tipo_coletor": "01"}, headers=colab_headers)
-    c.execute("SELECT colaborador_id FROM marcacoes LIMIT 1")
-    colab_id = c.fetchone()["colaborador_id"]
+    with get_connection() as conn:
+        if conn.execute(text("SELECT COUNT(*) FROM marcacoes")).scalar_one() == 0:
+            client.post("/api/ponto/registrar", json={"senha": "colab123", "tipo_coletor": "01"}, headers=colab_headers)
+        colab_id = conn.execute(text("SELECT colaborador_id FROM marcacoes ORDER BY id ASC LIMIT 1")).scalar_one()
 
-    c.execute("""
-    INSERT INTO ajustes (colaborador_id, data_ajuste, hora_ajuste, tipo_ajuste, justificativa, status, aprovado_por)
-    VALUES (?, '2026-11-16', '14:00', 'INCLUSAO_PONTO', 'Inclusão manual autorizada por atraso de transporte', 'APROVADO', 'Mariana Gestora')
-    """, (colab_id,))
-    ajuste_inclusao_id = c.lastrowid
-
-    c.execute("""
-    INSERT INTO ajustes (colaborador_id, data_ajuste, hora_ajuste, tipo_ajuste, justificativa, motivo_legal, anexo_nome, status, aprovado_por)
-    VALUES (?, '2026-11-17', '00:00', 'ABONO_ATESTADO', 'Consulta médica comprovada', 'Atestado Médico CID-10', 'atestado_1711.pdf', 'APROVADO', 'Mariana Gestora')
-    """, (colab_id,))
-    ajuste_abono_id = c.lastrowid
-    conn.commit()
-    conn.close()
+        ajuste_inclusao_id = int(
+            conn.execute(
+                text("""
+                    INSERT INTO ajustes (colaborador_id, data_ajuste, hora_ajuste, tipo_ajuste, justificativa, status, aprovado_por)
+                    VALUES (:colab_id, '2026-11-16', '14:00', 'INCLUSAO_PONTO', 'Inclusão manual autorizada por atraso de transporte', 'APROVADO', 'Mariana Gestora')
+                    RETURNING id
+                """),
+                {"colab_id": colab_id},
+            ).scalar_one()
+        )
+        ajuste_abono_id = int(
+            conn.execute(
+                text("""
+                    INSERT INTO ajustes (colaborador_id, data_ajuste, hora_ajuste, tipo_ajuste, justificativa, motivo_legal, anexo_nome, status, aprovado_por)
+                    VALUES (:colab_id, '2026-11-17', '00:00', 'ABONO_ATESTADO', 'Consulta médica comprovada', 'Atestado Médico CID-10', 'atestado_1711.pdf', 'APROVADO', 'Mariana Gestora')
+                    RETURNING id
+                """),
+                {"colab_id": colab_id},
+            ).scalar_one()
+        )
+        conn.commit()
 
     try:
         res = client.get("/api/fiscal/aej?mes_ano=2026-11", headers=admin_headers)
@@ -336,11 +271,9 @@ def test_geracao_aej_oficial_com_marcacoes_originais_e_incluidas(client, admin_h
         assert "he_50_minutos" in tot
         assert "faltas_dias" in tot
     finally:
-        conn = get_connection()
-        c = conn.cursor()
-    c.execute("SELECT COUNT(*) as total FROM marcacoes")
-    if c.fetchone()["total"] == 0:
-        client.post("/api/ponto/registrar", json={"senha": "colab123", "tipo_coletor": "01"}, headers=colab_headers)
-        c.execute("DELETE FROM ajustes WHERE id IN (?, ?)", (ajuste_inclusao_id, ajuste_abono_id))
-        conn.commit()
-        conn.close()
+        with get_connection() as conn:
+            conn.execute(
+                text("DELETE FROM ajustes WHERE id IN (:id1, :id2)"),
+                {"id1": ajuste_inclusao_id, "id2": ajuste_abono_id},
+            )
+            conn.commit()

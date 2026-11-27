@@ -827,7 +827,8 @@ def submeter_solicitacao_escala_dominio(
     if not turno:
         raise ResourceNotFoundError("Turno não encontrado.")
 
-    solic_id = int(datetime.now().strftime("%y%m%d%H%M%S")) + (colaborador_id % 100)
+    # Usa %m%d%H%M%S (máx. 1231235959) para respeitar limite INT4/SERIAL do PostgreSQL
+    solic_id = int(datetime.now().strftime("%m%d%H%M%S")) + (colaborador_id % 100)
 
     agg = SolicitacaoEscalaAggregate(solicitacao_id=solic_id)
     agg.submeter_solicitacao(

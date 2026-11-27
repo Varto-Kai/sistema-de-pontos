@@ -54,11 +54,12 @@ def test_offline_sync_preserves_original_timestamp_and_monotonic_marker(client, 
     nsr = comp["nsr"]
 
     # Verificar no banco de dados se foi persistido corretamente
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("SELECT * FROM marcacoes WHERE nsr = ?", (nsr,))
-    row = c.fetchone()
-    conn.close()
+    from sqlalchemy import text
+    with get_connection() as conn:
+        row = conn.execute(
+            text("SELECT * FROM marcacoes WHERE nsr = :nsr"),
+            {"nsr": nsr},
+        ).mappings().first()
 
     assert row is not None
     assert row["data_hora_marcacao"] == orig_ts
@@ -117,12 +118,12 @@ def test_offline_batch_synchronization_in_order_with_consecutive_nsrs_and_hash_c
     assert comp3["nsr"] == comp2["nsr"] + 1
 
     # Verificar integridade do hash encadeado no banco de dados
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("SELECT nsr, hash_sha256, hash_anterior FROM marcacoes WHERE nsr IN (?, ?, ?) ORDER BY nsr ASC",
-              (comp1["nsr"], comp2["nsr"], comp3["nsr"]))
-    rows = c.fetchall()
-    conn.close()
+    from sqlalchemy import bindparam, text
+    stmt = text("SELECT nsr, hash_sha256, hash_anterior FROM marcacoes WHERE nsr IN :nsrs ORDER BY nsr ASC").bindparams(
+        bindparam("nsrs", expanding=True)
+    )
+    with get_connection() as conn:
+        rows = conn.execute(stmt, {"nsrs": [comp1["nsr"], comp2["nsr"], comp3["nsr"]]}).mappings().all()
 
     assert len(rows) == 3
     # O hash anterior do 2º registro deve ser o hash_sha256 do 1º registro
@@ -167,11 +168,12 @@ def test_clock_drift_detection_flags_audit_alert_when_exceeding_threshold(client
 
     # Verificar persistência no banco
     nsr = resultado["comprovante"]["nsr"]
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("SELECT alerta_auditoria FROM marcacoes WHERE nsr = ?", (nsr,))
-    row = c.fetchone()
-    conn.close()
+    from sqlalchemy import text
+    with get_connection() as conn:
+        row = conn.execute(
+            text("SELECT alerta_auditoria FROM marcacoes WHERE nsr = :nsr"),
+            {"nsr": nsr},
+        ).mappings().first()
 
     assert row["alerta_auditoria"] is not None
     assert "DESVIO_RELOGIO_DETECTADO" in row["alerta_auditoria"]
@@ -238,11 +240,12 @@ def test_offline_sync_idempotency_does_not_duplicate_punch(client, auth_headers)
 
     assert nsr1 == nsr2
 
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("SELECT COUNT(*) as count FROM marcacoes WHERE idempotency_key = ?", (key,))
-    count = c.fetchone()["count"]
-    conn.close()
+    from sqlalchemy import text
+    with get_connection() as conn:
+        count = conn.execute(
+            text("SELECT COUNT(*) FROM marcacoes WHERE idempotency_key = :key"),
+            {"key": key},
+        ).scalar_one()
 
     assert count == 1
 
@@ -275,11 +278,12 @@ def test_single_punch_registration_in_offline_mode(client, auth_headers):
     assert comp["modo"] == "Offline (Sincronizado)"
 
     nsr = comp["nsr"]
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("SELECT data_hora_marcacao, marcador_monotonico, indicador_conexao FROM marcacoes WHERE nsr = ?", (nsr,))
-    row = c.fetchone()
-    conn.close()
+    from sqlalchemy import text
+    with get_connection() as conn:
+        row = conn.execute(
+            text("SELECT data_hora_marcacao, marcador_monotonico, indicador_conexao FROM marcacoes WHERE nsr = :nsr"),
+            {"nsr": nsr},
+        ).mappings().first()
 
     assert row["data_hora_marcacao"] == orig_ts
     assert row["marcador_monotonico"] == monotonico

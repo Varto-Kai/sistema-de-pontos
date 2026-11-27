@@ -1,7 +1,8 @@
 """Testes de Integração — Admissão Digital Tokenizada & Efetivação ACID (Sprint 3)."""
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
-from backend.database import get_connection, init_db
+from backend.database import get_connection
 from backend.main import app
 from reset_ambiente import reset_ambiente
 
@@ -16,7 +17,6 @@ def test_admissao_digital_token_single_use_upload_e_efetivacao_acid(tmp_path, mo
     monkeypatch.setenv("STORAGE_PATH", str(tmp_path))
     monkeypatch.setenv("FRONTEND_BASE_URL", "https://ponto.empresa.com.br")
     reset_ambiente()
-    init_db()
     client = TestClient(app)
 
     admin_hdrs = {"Authorization": f"Bearer {_login(client, 'admin@kairos.com.br', 'admin123')['access_token']}"}
@@ -60,15 +60,13 @@ def test_admissao_digital_token_single_use_upload_e_efetivacao_acid(tmp_path, mo
     assert proc["link_candidato"] == f"https://ponto.empresa.com.br/admissao/{raw_token}"
 
     # Token em texto puro não deve ser salvo no banco
-    conn = get_connection()
-    try:
-        c = conn.cursor()
-        c.execute("SELECT token_hash FROM processos_admissao WHERE id = ?", (proc_id,))
-        row = c.fetchone()
+    with get_connection() as conn:
+        row = conn.execute(
+            text("SELECT token_hash FROM processos_admissao WHERE id = :proc_id"),
+            {"proc_id": proc_id},
+        ).mappings().first()
         assert row["token_hash"] != raw_token
         assert len(row["token_hash"]) == 64
-    finally:
-        conn.close()
 
     # Candidato consulta link público sem JWT
     r_pub = client.get(f"/api/admissoes/publico/{raw_token}")
@@ -149,14 +147,10 @@ def test_admissao_digital_token_single_use_upload_e_efetivacao_acid(tmp_path, mo
     )
     exp_token = r_cria2.json()["token"]
     exp_id = r_cria2.json()["id"]
-    conn = get_connection()
-    try:
-        c = conn.cursor()
-        c.execute(
-            "UPDATE processos_admissao SET expira_em = '2020-01-01 00:00:00' WHERE id = ?",
-            (exp_id,),
+    with get_connection() as conn:
+        conn.execute(
+            text("UPDATE processos_admissao SET expira_em = '2020-01-01 00:00:00' WHERE id = :exp_id"),
+            {"exp_id": exp_id},
         )
         conn.commit()
-    finally:
-        conn.close()
     assert client.get(f"/api/admissoes/publico/{exp_token}").status_code == 400

@@ -75,12 +75,15 @@ def run_tests():
 
     # Teste 4: Colaborador 1 tenta registrar com senha correta -> Deve registrar com sucesso HTTP 200 OK
     # Usando data customizada em dia limpo
+    from sqlalchemy import text
     from backend.database import get_connection
-    conn = get_connection()
     dia_teste = "2026-11-20"
-    conn.execute("DELETE FROM marcacoes WHERE colaborador_id = 1 AND data_hora_marcacao LIKE ?", (f"{dia_teste}%",))
-    conn.commit()
-    conn.close()
+    with get_connection() as conn:
+        conn.execute(
+            text("DELETE FROM marcacoes WHERE colaborador_id = 1 AND data_hora_marcacao LIKE :dt_like"),
+            {"dt_like": f"{dia_teste}%"},
+        )
+        conn.commit()
 
     payload_valido = {
         "colaborador_id": 1,

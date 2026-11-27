@@ -5,7 +5,7 @@ Cadastramento Biométrico Facial, Extração de Embeddings e PIN de Ponto no Per
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.database import get_connection, init_db
+from backend.database import get_connection
 from backend.main import app
 from reset_ambiente import reset_ambiente
 
@@ -18,7 +18,6 @@ def _login(client: TestClient, email: str, senha: str) -> dict:
 
 def test_cadastramento_biometrico_e_pin_lifecycle():
     reset_ambiente()
-    init_db()
     client = TestClient(app)
 
     # Autenticações
@@ -97,24 +96,22 @@ def test_cadastramento_biometrico_e_pin_lifecycle():
     assert dados_pos["tem_pin"] is True
 
     # 5. Verifica isolamento de dados no banco (LGPD Art. 11)
-    conn = get_connection()
-    try:
+    from sqlalchemy import text
+    with get_connection() as conn:
         bio_count = conn.execute(
-            "SELECT COUNT(*) AS total FROM colaboradores_biometria_facial WHERE colaborador_id = ?",
-            (colab_id,)
-        ).fetchone()["total"]
+            text("SELECT COUNT(*) FROM colaboradores_biometria_facial WHERE colaborador_id = :cid"),
+            {"cid": colab_id},
+        ).scalar_one()
         assert bio_count == 0
 
         colab_row = conn.execute(
-            "SELECT pin_ponto_hash FROM colaboradores WHERE id = ?",
-            (colab_id,)
-        ).fetchone()
+            text("SELECT pin_ponto_hash FROM colaboradores WHERE id = :cid"),
+            {"cid": colab_id},
+        ).mappings().first()
         assert colab_row is not None
         assert colab_row["pin_ponto_hash"] is not None
         # O hash não pode ser texto claro "1234"
         assert colab_row["pin_ponto_hash"] != "1234"
-    finally:
-        conn.close()
 
     # 6. Admin também pode atualizar PIN e biometria de qualquer colaborador
     res_admin_pin = client.post(

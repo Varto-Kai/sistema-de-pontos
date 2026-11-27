@@ -5,17 +5,12 @@ import threading
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.database import get_connection, init_db
+from backend.database import get_connection
 from backend.domains.identidade import MultiAdminViolationError, inativar_conta_usuario
 from backend.main import app
 from backend.repositories.sql_event_store import SqlEventStoreRepository
 from backend.repositories.sql_repositories import SqlIdentidadeRepository, SqlRepPRepository
 from backend.services.error_reporter import MENSAGEM_ERRO_OFICIAL_PONTO
-
-
-@pytest.fixture(autouse=True)
-def _setup_db():
-    init_db()
 
 
 def _login_colab(client: TestClient) -> str:
@@ -53,18 +48,15 @@ def test_batida_normal_grava_evento_oficial_projecao_e_watermark():
     assert any(e.event_type == "MarcacaoRegistrada" and e.payload["registro"]["nsr"] == nsr for e in eventos)
 
     # Projeção e watermark atualizados
-    conn = get_connection()
-    try:
-        c = conn.cursor()
-        row = c.execute("SELECT nsr FROM marcacoes WHERE nsr = ?", (nsr,)).fetchone()
+    from sqlalchemy import text
+    with get_connection() as conn:
+        row = conn.execute(text("SELECT nsr FROM marcacoes WHERE nsr = :nsr"), {"nsr": nsr}).mappings().first()
         assert row is not None
-        wm = c.execute(
-            "SELECT last_event_id, last_nsr FROM projection_watermarks WHERE projection_name = 'marcacoes'"
-        ).fetchone()
+        wm = conn.execute(
+            text("SELECT last_event_id, last_nsr FROM projection_watermarks WHERE projection_name = 'marcacoes'")
+        ).mappings().first()
         assert wm is not None
         assert wm["last_nsr"] >= nsr
-    finally:
-        conn.close()
 
 
 def test_falha_na_projecao_nao_cancela_batida_e_retomada_sincroniza(monkeypatch):
@@ -92,24 +84,19 @@ def test_falha_na_projecao_nao_cancela_batida_e_retomada_sincroniza(monkeypatch)
     nsr = res.json()["comprovante"]["nsr"]
     assert nsr >= 1
 
-    conn = get_connection()
-    try:
-        row = conn.cursor().execute("SELECT nsr FROM marcacoes WHERE nsr = ?", (nsr,)).fetchone()
+    from sqlalchemy import text
+    with get_connection() as conn:
+        row = conn.execute(text("SELECT nsr FROM marcacoes WHERE nsr = :nsr"), {"nsr": nsr}).mappings().first()
         assert row is None
-    finally:
-        conn.close()
 
     # Restaura método real e executa sincronização de retomada
     monkeypatch.undo()
     sincronizados = SqlRepPRepository().sincronizar_projecoes_pendentes()
     assert sincronizados >= 1
 
-    conn = get_connection()
-    try:
-        row = conn.cursor().execute("SELECT nsr FROM marcacoes WHERE nsr = ?", (nsr,)).fetchone()
+    with get_connection() as conn:
+        row = conn.execute(text("SELECT nsr FROM marcacoes WHERE nsr = :nsr"), {"nsr": nsr}).mappings().first()
         assert row is not None
-    finally:
-        conn.close()
 
 
 def test_falha_gravacao_oficial_exibe_mensagem_padrao_e_salva_log_lgpd(monkeypatch, tmp_path):

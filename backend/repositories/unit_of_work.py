@@ -1,21 +1,19 @@
 """
-Implementação Concreta de Unit of Work (TASK-092 / TASK-132 / ADR-003 & ADR-006).
+Implementação Concreta de Unit of Work (TASK-092 / TASK-132 / ADR-003, ADR-006 & ADR-008).
 
 Garante que múltiplas operações de leitura e escrita compartilhem a mesma conexão
 com banco e comitem ou revertam em bloco atomicamente (ACID), além de encapsular
-travas exclusivas por domínio (`lock_mode="nsr"` ou `"admin"`) na camada de infraestrutura.
+travas consultivas transacionais nativas do PostgreSQL (`lock_mode="nsr"` ou `"admin"`).
 """
 import logging
-import threading
 from typing import Any, Optional
+
+from sqlalchemy import text
 
 from ..core.ports import UnitOfWorkPort
 from ..database import get_connection
 
 logger = logging.getLogger(__name__)
-
-_sqlite_nsr_lock = threading.RLock()
-_sqlite_admin_lock = threading.RLock()
 
 _PG_ADVISORY_LOCKS = {
     "nsr": 1001,
@@ -31,29 +29,15 @@ class SqlUnitOfWork(UnitOfWorkPort):
         self.conn = conn
         self.lock_mode = lock_mode
         self._in_tx = False
-        self._acquired_lock: Optional[threading.RLock] = None
         self._repo_cache: dict[type, Any] = {}
 
     def __enter__(self) -> "SqlUnitOfWork":
         if self.conn is None:
             self.conn = get_connection()
 
-        is_pg = getattr(self.conn, "_is_postgres", False)
-
-        if self.lock_mode == "nsr":
-            if not is_pg:
-                _sqlite_nsr_lock.acquire()
-                self._acquired_lock = _sqlite_nsr_lock
-                self.conn.cursor().execute("BEGIN IMMEDIATE")
-            else:
-                self.conn.cursor().execute(f"SELECT pg_advisory_xact_lock({_PG_ADVISORY_LOCKS['nsr']});")
-        elif self.lock_mode == "admin":
-            if not is_pg:
-                _sqlite_admin_lock.acquire()
-                self._acquired_lock = _sqlite_admin_lock
-                self.conn.cursor().execute("BEGIN IMMEDIATE")
-            else:
-                self.conn.cursor().execute(f"SELECT pg_advisory_xact_lock({_PG_ADVISORY_LOCKS['admin']});")
+        if self.lock_mode is not None:
+            lock_id = _PG_ADVISORY_LOCKS[self.lock_mode]
+            self.conn.execute(text(f"SELECT pg_advisory_xact_lock({lock_id});"))
 
         self._in_tx = True
         return self
@@ -86,10 +70,6 @@ class SqlUnitOfWork(UnitOfWorkPort):
                     logger.exception("Falha ao fechar conexão no SqlUnitOfWork")
                 finally:
                     self.conn = None
-            if self._acquired_lock is not None:
-                lock = self._acquired_lock
-                self._acquired_lock = None
-                lock.release()
 
     def repo(self, repo_cls):
         """Retorna uma instância de repo_cls amarrada à conexão transacional ativa deste UoW."""

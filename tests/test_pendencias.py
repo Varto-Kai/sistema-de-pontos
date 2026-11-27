@@ -1,7 +1,8 @@
 """Testes de Integração — Central de Pendências BFF & Processamento em Lote (Sprint 1)."""
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
-from backend.database import get_connection, init_db
+from backend.database import get_connection
 from backend.main import app
 from reset_ambiente import reset_ambiente
 
@@ -15,7 +16,6 @@ def _login(client: TestClient, email: str, senha: str) -> str:
 def test_central_pendencias_bff_rbacs_e_lote(tmp_path, monkeypatch):
     monkeypatch.setenv("STORAGE_PATH", str(tmp_path))
     reset_ambiente()
-    init_db()
     client = TestClient(app)
 
     colab_hdrs = {"Authorization": f"Bearer {_login(client, 'colaborador@kairos.com.br', 'colab123')}"}
@@ -54,17 +54,17 @@ def test_central_pendencias_bff_rbacs_e_lote(tmp_path, monkeypatch):
     atestado_id = r_at.json()["id"]
 
     # 3. Insere uma inconsistência aberta para colaborador 1
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute(
-        """
-        INSERT INTO inconsistencias_coleta (colaborador_id, data, tipo_inconsistencia, descricao, status, criado_em)
-        VALUES (1, '2026-05-04', 'MARCACAO_IMPAR', 'Faltou batida de saída', 'ABERTA', '2026-05-04 20:00:00')
-        """
-    )
-    inconsistencia_id = int(c.lastrowid)
-    conn.commit()
-    conn.close()
+    with get_connection() as conn:
+        inconsistencia_id = int(
+            conn.execute(
+                text("""
+                    INSERT INTO inconsistencias_coleta (colaborador_id, data, tipo_inconsistencia, descricao, status, criado_em)
+                    VALUES (1, '2026-05-04', 'MARCACAO_IMPAR', 'Faltou batida de saída', 'ABERTA', '2026-05-04 20:00:00')
+                    RETURNING id
+                """)
+            ).scalar_one()
+        )
+        conn.commit()
 
     # Colaborador comum -> HTTP 403
     assert client.get("/api/pendencias", headers=colab_hdrs).status_code == 403

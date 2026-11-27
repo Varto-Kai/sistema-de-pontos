@@ -1,3 +1,4 @@
 # Hooks Git rodam via sh: precisam de LF mesmo em checkouts Windows (TASK-052)
 .githooks/* text eol=lf
+entrypoint.sh text eol=lf
 

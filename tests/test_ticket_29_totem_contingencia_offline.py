@@ -5,7 +5,7 @@ Modo de Contingência Offline no Totem e Sincronização em Lote (Portaria 671).
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.database import get_connection, init_db
+from backend.database import get_connection
 from backend.main import app
 from reset_ambiente import reset_ambiente
 
@@ -18,7 +18,6 @@ def _login(client: TestClient, email: str, senha: str) -> dict:
 
 def test_totem_contingencia_offline_sincronizacao():
     reset_ambiente()
-    init_db()
     client = TestClient(app)
 
     # 1. Login Admin
@@ -114,10 +113,10 @@ def test_totem_contingencia_offline_sincronizacao():
     assert all("DISPOSITIVO_NOVO" not in (m["alerta_auditoria"] or "") for m in lista)
 
     # 8. Lote misto fora de ordem cronológica + falhas por item (índice original 0-based e codigo_erro fechado)
-    conn = get_connection()
-    conn.execute("UPDATE colaboradores SET status_contratual = 'INATIVO' WHERE id = 3")
-    conn.commit()
-    conn.close()
+    from sqlalchemy import text
+    with get_connection() as conn:
+        conn.execute(text("UPDATE colaboradores SET status_contratual = 'INATIVO' WHERE id = 3"))
+        conn.commit()
 
     lote_misto = {
         "batidas": [

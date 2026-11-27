@@ -48,11 +48,12 @@ def test_idempotency_returns_same_receipt_without_new_nsr(client, auth_headers):
     assert nsr1 == nsr2
 
     # Verificar no banco de dados que só existe 1 registro com esse idempotency_key
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("SELECT COUNT(*) as count FROM marcacoes WHERE idempotency_key = ?", (key,))
-    count = c.fetchone()["count"]
-    conn.close()
+    from sqlalchemy import text
+    with get_connection() as conn:
+        count = conn.execute(
+            text("SELECT COUNT(*) FROM marcacoes WHERE idempotency_key = :key"),
+            {"key": key},
+        ).scalar_one()
     assert count == 1
 
 def test_rep_p_does_not_block_beyond_four_punches_or_deviations(client, auth_headers):
@@ -97,11 +98,13 @@ def test_short_interval_punches_flagged_as_possible_duplicity(client, auth_heade
     nsr2 = res2.json()["comprovante"]["nsr"]
 
     # Verificar no banco que a segunda batida recebeu alerta POSSIVEL_DUPLICIDADE
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("SELECT alerta_auditoria FROM marcacoes WHERE nsr = ?", (nsr2,))
-    alerta = c.fetchone()["alerta_auditoria"]
-    conn.close()
+    from sqlalchemy import text
+    with get_connection() as conn:
+        row = conn.execute(
+            text("SELECT alerta_auditoria FROM marcacoes WHERE nsr = :nsr"),
+            {"nsr": nsr2},
+        ).mappings().first()
+        alerta = row["alerta_auditoria"]
     assert alerta is not None
     assert "POSSIVEL_DUPLICIDADE" in alerta
 
@@ -161,12 +164,12 @@ def test_web_selfie_sem_matching_grava_score_none_e_preserva_no_replay(client, a
     assert d2["reconhecimento_facial_score"] is None
     assert d2["comprovante"]["reconhecimento_facial"] == "Foto de auditoria registrada (sem validação biométrica)"
 
-    conn = get_connection()
-    row = conn.execute(
-        "SELECT reconhecimento_facial_score FROM marcacoes WHERE idempotency_key = ?",
-        ("test-web-selfie-replay-01",)
-    ).fetchone()
-    conn.close()
+    from sqlalchemy import text
+    with get_connection() as conn:
+        row = conn.execute(
+            text("SELECT reconhecimento_facial_score FROM marcacoes WHERE idempotency_key = :key"),
+            {"key": "test-web-selfie-replay-01"},
+        ).mappings().first()
     assert row is not None
     assert row["reconhecimento_facial_score"] is None
 

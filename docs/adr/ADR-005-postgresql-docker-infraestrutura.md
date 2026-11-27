@@ -1,8 +1,10 @@
 # ADR 005: Infraestrutura de Banco de Dados PostgreSQL 16 via Docker Compose, Fail-Fast e Serialização Atômica de NSR
 
-**Status:** accepted  
-**Data:** 2026-11-09  
-**Issue:** #62  
+**Status:** partially superseded by [ADR-008](ADR-008-postgresql-unico-alembic-sqlalchemy-core.md)  
+**Data:** 2026-11-09 (atualizada em 2026-11-27 pela ADR-008)  
+**Issue:** #62
+
+> **Nota (ADR-008):** A partir de 2026-11-27, o tradutor `_translate_sql`, o `init_db()` com DDL no `lifespan` e o uso de SQLite em memória nos testes (itens 5, 6 e 7 abaixo) foram substituídos por **PostgreSQL único (incluindo `kairos_ponto_test`), migrações versionadas com Alembic e SQLAlchemy Core nativo**. Consulte a `ADR-008`.
 
 ---
 

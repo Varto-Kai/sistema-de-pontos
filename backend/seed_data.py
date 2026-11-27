@@ -1,22 +1,23 @@
 import os
 from datetime import datetime, timedelta
-from .database import init_db
+from sqlalchemy import text
+from .database import maybe_auto_migrate
 from .portaria671 import Portaria671AFD
 from .repositories.unit_of_work import SqlUnitOfWork
+from .seeds.seed_base import seed_dados_dev_test
 
 def seed_sample_data():
-    init_db()
+    maybe_auto_migrate()
     with SqlUnitOfWork() as uow:
         conn = uow.conn
+        seed_dados_dev_test(conn)
         _seed_sample_data_na_conexao(conn)
 
 
 def _seed_sample_data_na_conexao(conn):
-    c = conn.cursor()
-
     # Verificar se já existem marcações
-    c.execute("SELECT COUNT(*) as cnt FROM marcacoes")
-    if c.fetchone()["cnt"] > 0:
+    cnt = conn.execute(text("SELECT COUNT(*) FROM marcacoes")).scalar_one()
+    if cnt > 0:
         print("Marcações já existem no banco.")
         return
 
@@ -73,34 +74,54 @@ def _seed_sample_data_na_conexao(conn):
             hash_anterior=ultimo_hash
         )
 
-        c.execute("""
-        INSERT INTO marcacoes (
-            nsr, colaborador_id, cpf, data_hora_marcacao, data_hora_gravacao,
-            tipo_coletor, indicador_conexao, latitude, longitude, precisao_gps,
-            distancia_sede_metros, foto_base64, reconhecimento_facial_score,
-            hash_sha256, hash_anterior
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (
-            nsr, item["colab_id"], item["cpf"], item["dh"], dh_grav,
-            item["coletor"], item["online"], item["lat"], item["lng"],
-            5.0, 12.0, None, 0.99, hash_calc, ultimo_hash
-        ))
+        conn.execute(
+            text("""
+                INSERT INTO marcacoes (
+                    nsr, colaborador_id, cpf, data_hora_marcacao, data_hora_gravacao,
+                    tipo_coletor, indicador_conexao, latitude, longitude, precisao_gps,
+                    distancia_sede_metros, foto_base64, reconhecimento_facial_score,
+                    hash_sha256, hash_anterior
+                ) VALUES (
+                    :nsr, :colab_id, :cpf, :dh_marcacao, :dh_gravacao,
+                    :coletor, :online, :lat, :lng, :precisao,
+                    :dist, NULL, :score, :hash_sha256, :hash_anterior
+                )
+            """),
+            {
+                "nsr": nsr,
+                "colab_id": item["colab_id"],
+                "cpf": item["cpf"],
+                "dh_marcacao": item["dh"],
+                "dh_gravacao": dh_grav,
+                "coletor": item["coletor"],
+                "online": item["online"],
+                "lat": item["lat"],
+                "lng": item["lng"],
+                "precisao": 5.0,
+                "dist": 12.0,
+                "score": 0.99,
+                "hash_sha256": hash_calc,
+                "hash_anterior": ultimo_hash,
+            },
+        )
 
         ultimo_hash = hash_calc
         nsr += 1
 
     # Inserir um ajuste de demonstração
-    c.execute("""
-    INSERT INTO ajustes (
-        colaborador_id, data_ajuste, hora_ajuste, tipo_ajuste,
-        justificativa, motivo_legal, status, aprovado_por, data_aprovacao
-    ) VALUES (
-        2, '2026-11-02', '09:35', 'ABONO_ATESTADO',
-        'Consulta odontológica de emergência (Atestado anexo nº 491)',
-        'Art. 473 CLT - Consulta médica/odontológica',
-        'APROVADO', 'Dra. Luiza - Gestão RH', '2026-11-02 14:00:00'
+    conn.execute(
+        text("""
+            INSERT INTO ajustes (
+                colaborador_id, data_ajuste, hora_ajuste, tipo_ajuste,
+                justificativa, motivo_legal, status, aprovado_por, data_aprovacao
+            ) VALUES (
+                2, '2026-11-02', '09:35', 'ABONO_ATESTADO',
+                'Consulta odontológica de emergência (Atestado anexo nº 491)',
+                'Art. 473 CLT - Consulta médica/odontológica',
+                'APROVADO', 'Dra. Luiza - Gestão RH', '2026-11-02 14:00:00'
+            )
+        """)
     )
-    """)
 
     conn.commit()
     print("Dados de demonstração populados com sucesso!")

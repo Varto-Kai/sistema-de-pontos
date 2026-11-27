@@ -1,6 +1,8 @@
-"""Implementação SQL concreta de `DocumentosRepositoryPort` (Sprint 3 — TASK-090)."""
+"""Implementação SQL concreta de `DocumentosRepositoryPort` (Sprint 3 — TASK-090 / ADR-008)."""
 from datetime import datetime
-from typing import List, Optional
+from typing import Any, List, Optional
+
+from sqlalchemy import bindparam, text
 
 from .base import SqlRepositoryBase
 from .shared_queries import registrar_auditoria_lgpd_sql, buscar_colaborador_por_id_sql
@@ -8,38 +10,30 @@ from .shared_queries import registrar_auditoria_lgpd_sql, buscar_colaborador_por
 
 class SqlDocumentosRepository(SqlRepositoryBase):
     def __init__(self, conn=None):
-        self._conn = conn
+        super().__init__(conn=conn)
         self._in_tx = False
 
-
     def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
-        conn, should_close = self._acquire_conn()
-        try:
+        with self._session(write=False) as (conn, _):
             return buscar_colaborador_por_id_sql(conn, colaborador_id)
-        finally:
-            if should_close:
-                conn.close()
 
     def listar_liderados_gestor(self, role: str, colaborador_id: Optional[int]) -> List[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
+        with self._session(write=False) as (conn, _):
             if role == "admin":
-                c.execute("SELECT id, nome, matricula, departamento FROM colaboradores ORDER BY nome")
+                rows = conn.execute(
+                    text("SELECT id, nome, matricula, departamento FROM colaboradores ORDER BY nome")
+                ).mappings().all()
             elif role == "gestor":
-                c.execute(
-                    "SELECT id, nome, matricula, departamento FROM colaboradores WHERE gestor_id = ? OR id = ? ORDER BY nome",
-                    (colaborador_id, colaborador_id),
-                )
+                rows = conn.execute(
+                    text("SELECT id, nome, matricula, departamento FROM colaboradores WHERE gestor_id = :cid OR id = :cid ORDER BY nome"),
+                    {"cid": colaborador_id},
+                ).mappings().all()
             else:
-                c.execute(
-                    "SELECT id, nome, matricula, departamento FROM colaboradores WHERE id = ?",
-                    (colaborador_id,),
-                )
-            return [dict(r) for r in c.fetchall()]
-        finally:
-            if _own:
-                conn.close()
+                rows = conn.execute(
+                    text("SELECT id, nome, matricula, departamento FROM colaboradores WHERE id = :cid"),
+                    {"cid": colaborador_id},
+                ).mappings().all()
+            return [dict(r) for r in rows]
 
     def listar_documentos(
         self,
@@ -50,409 +44,331 @@ class SqlDocumentosRepository(SqlRepositoryBase):
         visivel_colaborador_only: bool = False,
         excluir_atestados_terceiros_cid: Optional[int] = None,
     ) -> List[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            clauses = ["1=1"]
-            params: List[object] = []
+        if colaborador_ids_escopo is not None and not colaborador_ids_escopo:
+            return []
 
-            if colaborador_id is not None:
-                clauses.append("d.colaborador_id = ?")
-                params.append(colaborador_id)
-            if colaborador_ids_escopo is not None:
-                if not colaborador_ids_escopo:
-                    return []
-                ph = ", ".join(["?"] * len(colaborador_ids_escopo))
-                clauses.append(f"d.colaborador_id IN ({ph})")
-                params.extend(colaborador_ids_escopo)
-            if categoria and categoria.upper() != "TODOS":
-                clauses.append("d.categoria = ?")
-                params.append(categoria.upper())
-            if visivel_colaborador_only:
-                clauses.append("COALESCE(d.visivel_colaborador, 0) = 1")
-            if excluir_atestados_terceiros_cid is not None:
-                clauses.append("(d.categoria != 'ATESTADO' OR d.colaborador_id = ?)")
-                params.append(excluir_atestados_terceiros_cid)
-            if busca and busca.strip():
-                termo = f"%{busca.strip()}%"
-                clauses.append(
-                    "(LOWER(d.titulo) LIKE LOWER(?) OR LOWER(d.arquivo_nome) LIKE LOWER(?) OR LOWER(COALESCE(c.nome, '')) LIKE LOWER(?))"
-                )
-                params.extend([termo, termo, termo])
+        clauses = ["1=1"]
+        params: dict[str, Any] = {}
 
-            c.execute(
-                f"""
-                SELECT
-                    d.*,
-                    c.nome AS colaborador_nome,
-                    c.matricula AS colaborador_matricula,
-                    c.departamento AS colaborador_departamento
-                FROM documentos_prontuario d
-                LEFT JOIN colaboradores c ON d.colaborador_id = c.id
-                WHERE {' AND '.join(clauses)}
-                ORDER BY d.id DESC
-                """,
-                tuple(params),
+        if colaborador_id is not None:
+            clauses.append("d.colaborador_id = :colaborador_id")
+            params["colaborador_id"] = colaborador_id
+        if colaborador_ids_escopo is not None:
+            clauses.append("d.colaborador_id IN :colaborador_ids_escopo")
+            params["colaborador_ids_escopo"] = list(colaborador_ids_escopo)
+        if categoria and categoria.upper() != "TODOS":
+            clauses.append("d.categoria = :categoria")
+            params["categoria"] = categoria.upper()
+        if visivel_colaborador_only:
+            clauses.append("COALESCE(d.visivel_colaborador, 0) = 1")
+        if excluir_atestados_terceiros_cid is not None:
+            clauses.append("(d.categoria != 'ATESTADO' OR d.colaborador_id = :terceiros_cid)")
+            params["terceiros_cid"] = excluir_atestados_terceiros_cid
+        if busca and busca.strip():
+            params["busca_termo"] = f"%{busca.strip()}%"
+            clauses.append(
+                "(LOWER(d.titulo) LIKE LOWER(:busca_termo) OR LOWER(d.arquivo_nome) LIKE LOWER(:busca_termo) OR LOWER(COALESCE(c.nome, '')) LIKE LOWER(:busca_termo))"
             )
-            return [dict(r) for r in c.fetchall()]
-        finally:
-            if _own:
-                conn.close()
+
+        stmt = text(f"""
+            SELECT
+                d.*,
+                c.nome AS colaborador_nome,
+                c.matricula AS colaborador_matricula,
+                c.departamento AS colaborador_departamento
+            FROM documentos_prontuario d
+            LEFT JOIN colaboradores c ON d.colaborador_id = c.id
+            WHERE {' AND '.join(clauses)}
+            ORDER BY d.id DESC
+        """)
+        if colaborador_ids_escopo is not None:
+            stmt = stmt.bindparams(bindparam("colaborador_ids_escopo", expanding=True))
+
+        with self._session(write=False) as (conn, _):
+            return [dict(r) for r in conn.execute(stmt, params).mappings().all()]
 
     def buscar_documento_por_id(self, doc_id: int) -> Optional[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute(
-                """
-                SELECT
-                    d.*,
-                    c.nome AS colaborador_nome,
-                    c.gestor_id AS colaborador_gestor_id
-                FROM documentos_prontuario d
-                LEFT JOIN colaboradores c ON d.colaborador_id = c.id
-                WHERE d.id = ?
-                """,
-                (doc_id,),
-            )
-            row = c.fetchone()
+        with self._session(write=False) as (conn, _):
+            row = conn.execute(
+                text("""
+                    SELECT
+                        d.*,
+                        c.nome AS colaborador_nome,
+                        c.gestor_id AS colaborador_gestor_id
+                    FROM documentos_prontuario d
+                    LEFT JOIN colaboradores c ON d.colaborador_id = c.id
+                    WHERE d.id = :doc_id
+                """),
+                {"doc_id": doc_id},
+            ).mappings().first()
             return dict(row) if row else None
-        finally:
-            if _own:
-                conn.close()
 
     def criar_documento(self, dados: dict) -> dict:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute(
-                """
-                INSERT INTO documentos_prontuario (
-                    empresa_id, colaborador_id, categoria, titulo,
-                    arquivo_caminho, arquivo_nome, arquivo_mime, arquivo_bytes,
-                    hash_sha256, visivel_colaborador, criado_por_usuario_id, criado_em
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    dados.get("empresa_id", 1),
-                    dados.get("colaborador_id"),
-                    dados["categoria"],
-                    dados["titulo"],
-                    dados["arquivo_caminho"],
-                    dados["arquivo_nome"],
-                    dados["arquivo_mime"],
-                    dados["arquivo_bytes"],
-                    dados["hash_sha256"],
-                    1 if dados.get("visivel_colaborador", True) else 0,
-                    dados.get("criado_por_usuario_id"),
-                    dados["criado_em"],
-                ),
+        with self._session(write=True) as (conn, _):
+            doc_id = int(
+                conn.execute(
+                    text("""
+                        INSERT INTO documentos_prontuario (
+                            empresa_id, colaborador_id, categoria, titulo,
+                            arquivo_caminho, arquivo_nome, arquivo_mime, arquivo_bytes,
+                            hash_sha256, visivel_colaborador, criado_por_usuario_id, criado_em
+                        ) VALUES (
+                            :empresa_id, :colaborador_id, :categoria, :titulo,
+                            :arquivo_caminho, :arquivo_nome, :arquivo_mime, :arquivo_bytes,
+                            :hash_sha256, :visivel_colaborador, :criado_por_usuario_id, :criado_em
+                        )
+                        RETURNING id
+                    """),
+                    {
+                        "empresa_id": dados.get("empresa_id", 1),
+                        "colaborador_id": dados.get("colaborador_id"),
+                        "categoria": dados["categoria"],
+                        "titulo": dados["titulo"],
+                        "arquivo_caminho": dados["arquivo_caminho"],
+                        "arquivo_nome": dados["arquivo_nome"],
+                        "arquivo_mime": dados["arquivo_mime"],
+                        "arquivo_bytes": dados["arquivo_bytes"],
+                        "hash_sha256": dados["hash_sha256"],
+                        "visivel_colaborador": 1 if dados.get("visivel_colaborador", True) else 0,
+                        "criado_por_usuario_id": dados.get("criado_por_usuario_id"),
+                        "criado_em": dados["criado_em"],
+                    },
+                ).scalar_one()
             )
-            doc_id = int(c.lastrowid or 0)
-            if _own:
-                conn.commit()
-        except Exception:
-            if _own:
-                conn.rollback()
-            raise
-        finally:
-            if _own:
-                conn.close()
         return self.buscar_documento_por_id(doc_id) or {}
 
     def atualizar_documento(self, doc_id: int, dados: dict) -> Optional[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            set_clauses = []
-            params = []
-            if "categoria" in dados:
-                set_clauses.append("categoria = ?")
-                params.append(dados["categoria"])
-            if "titulo" in dados:
-                set_clauses.append("titulo = ?")
-                params.append(dados["titulo"])
-            if "visivel_colaborador" in dados:
-                set_clauses.append("visivel_colaborador = ?")
-                params.append(1 if dados["visivel_colaborador"] else 0)
-            if "colaborador_id" in dados:
-                set_clauses.append("colaborador_id = ?")
-                params.append(dados["colaborador_id"])
-            if not set_clauses:
-                return self.buscar_documento_por_id(doc_id)
-            params.append(doc_id)
-            c.execute(f"UPDATE documentos_prontuario SET {', '.join(set_clauses)} WHERE id = ?", tuple(params))
-            if _own:
-                conn.commit()
+        set_clauses = []
+        params: dict[str, Any] = {}
+        if "categoria" in dados:
+            set_clauses.append("categoria = :categoria")
+            params["categoria"] = dados["categoria"]
+        if "titulo" in dados:
+            set_clauses.append("titulo = :titulo")
+            params["titulo"] = dados["titulo"]
+        if "visivel_colaborador" in dados:
+            set_clauses.append("visivel_colaborador = :visivel_colaborador")
+            params["visivel_colaborador"] = 1 if dados["visivel_colaborador"] else 0
+        if "colaborador_id" in dados:
+            set_clauses.append("colaborador_id = :colaborador_id")
+            params["colaborador_id"] = dados["colaborador_id"]
+        if not set_clauses:
             return self.buscar_documento_por_id(doc_id)
-        except Exception:
-            if _own:
-                conn.rollback()
-            raise
-        finally:
-            if _own:
-                conn.close()
+
+        params["doc_id"] = doc_id
+        with self._session(write=True) as (conn, _):
+            conn.execute(
+                text(f"UPDATE documentos_prontuario SET {', '.join(set_clauses)} WHERE id = :doc_id"),
+                params,
+            )
+        return self.buscar_documento_por_id(doc_id)
 
     def excluir_documento(self, doc_id: int) -> bool:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute("DELETE FROM documentos_prontuario WHERE id = ?", (doc_id,))
-            deleted = c.rowcount > 0
-            if _own:
-                conn.commit()
-            return deleted
-        except Exception:
-            if _own:
-                conn.rollback()
-            raise
-        finally:
-            if _own:
-                conn.close()
+        with self._session(write=True) as (conn, _):
+            res = conn.execute(
+                text("DELETE FROM documentos_prontuario WHERE id = :doc_id"),
+                {"doc_id": doc_id},
+            )
+            return (res.rowcount or 0) > 0
 
     def listar_pastas(self, empresa_id: int = 1) -> List[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute(
-                """
-                SELECT p.*, COUNT(d.id) AS total_documentos
-                FROM ged_configuracoes_pastas p
-                LEFT JOIN documentos_prontuario d ON UPPER(d.categoria) = UPPER(p.slug) AND d.empresa_id = p.empresa_id
-                WHERE p.empresa_id = ?
-                GROUP BY p.id
-                ORDER BY p.id ASC
-                """,
-                (empresa_id,),
-            )
-            return [dict(r) for r in c.fetchall()]
-        finally:
-            if _own:
-                conn.close()
+        with self._session(write=False) as (conn, _):
+            rows = conn.execute(
+                text("""
+                    SELECT p.*, COUNT(d.id) AS total_documentos
+                    FROM ged_configuracoes_pastas p
+                    LEFT JOIN documentos_prontuario d ON UPPER(d.categoria) = UPPER(p.slug) AND d.empresa_id = p.empresa_id
+                    WHERE p.empresa_id = :empresa_id
+                    GROUP BY p.id
+                    ORDER BY p.id ASC
+                """),
+                {"empresa_id": empresa_id},
+            ).mappings().all()
+            return [dict(r) for r in rows]
 
     def buscar_pasta_por_slug(self, slug: str, empresa_id: int = 1) -> Optional[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute(
-                "SELECT * FROM ged_configuracoes_pastas WHERE empresa_id = ? AND LOWER(slug) = LOWER(?)",
-                (empresa_id, slug.strip()),
-            )
-            row = c.fetchone()
+        with self._session(write=False) as (conn, _):
+            row = conn.execute(
+                text("SELECT * FROM ged_configuracoes_pastas WHERE empresa_id = :empresa_id AND LOWER(slug) = LOWER(:slug)"),
+                {"empresa_id": empresa_id, "slug": slug.strip()},
+            ).mappings().first()
             return dict(row) if row else None
-        finally:
-            if _own:
-                conn.close()
 
     def criar_pasta(self, dados: dict) -> dict:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            now_iso = dados.get("criado_em") or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            c.execute(
-                """
-                INSERT INTO ged_configuracoes_pastas (
-                    empresa_id, slug, nome, descricao, sigilo_nivel, retencao_anos, criptografar_em_repouso, criado_em
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    dados.get("empresa_id", 1),
-                    dados["slug"].strip().lower(),
-                    dados["nome"].strip(),
-                    dados.get("descricao", ""),
-                    dados.get("sigilo_nivel", "GERAL").upper(),
-                    int(dados.get("retencao_anos", 5)),
-                    1 if dados.get("criptografar_em_repouso") else 0,
-                    now_iso,
-                ),
+        now_val = dados.get("criado_em") or datetime.now()
+        with self._session(write=True) as (conn, _):
+            pasta_id = int(
+                conn.execute(
+                    text("""
+                        INSERT INTO ged_configuracoes_pastas (
+                            empresa_id, slug, nome, descricao, sigilo_nivel, retencao_anos, criptografar_em_repouso, criado_em
+                        ) VALUES (
+                            :empresa_id, :slug, :nome, :descricao, :sigilo_nivel, :retencao_anos, :criptografar_em_repouso, :criado_em
+                        )
+                        RETURNING id
+                    """),
+                    {
+                        "empresa_id": dados.get("empresa_id", 1),
+                        "slug": dados["slug"].strip().lower(),
+                        "nome": dados["nome"].strip(),
+                        "descricao": dados.get("descricao", ""),
+                        "sigilo_nivel": dados.get("sigilo_nivel", "GERAL").upper(),
+                        "retencao_anos": int(dados.get("retencao_anos", 5)),
+                        "criptografar_em_repouso": 1 if dados.get("criptografar_em_repouso") else 0,
+                        "criado_em": now_val,
+                    },
+                ).scalar_one()
             )
-            pasta_id = int(c.lastrowid or 0)
-            if _own:
-                conn.commit()
-            c.execute("SELECT * FROM ged_configuracoes_pastas WHERE id = ?", (pasta_id,))
-            return dict(c.fetchone() or {})
-        except Exception:
-            if _own:
-                conn.rollback()
-            raise
-        finally:
-            if _own:
-                conn.close()
+            row = conn.execute(
+                text("SELECT * FROM ged_configuracoes_pastas WHERE id = :pasta_id"),
+                {"pasta_id": pasta_id},
+            ).mappings().first()
+            return dict(row) if row else {}
 
     def atualizar_pasta(self, pasta_id: int, dados: dict) -> Optional[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            set_clauses = []
-            params = []
-            if "nome" in dados:
-                set_clauses.append("nome = ?")
-                params.append(dados["nome"].strip())
-            if "descricao" in dados:
-                set_clauses.append("descricao = ?")
-                params.append(dados["descricao"])
-            if "sigilo_nivel" in dados:
-                set_clauses.append("sigilo_nivel = ?")
-                params.append(dados["sigilo_nivel"].upper())
-            if "retencao_anos" in dados:
-                set_clauses.append("retencao_anos = ?")
-                params.append(int(dados["retencao_anos"]))
-            if "criptografar_em_repouso" in dados:
-                set_clauses.append("criptografar_em_repouso = ?")
-                params.append(1 if dados["criptografar_em_repouso"] else 0)
-            if not set_clauses:
-                c.execute("SELECT * FROM ged_configuracoes_pastas WHERE id = ?", (pasta_id,))
-                row = c.fetchone()
-                return dict(row) if row else None
-            params.append(pasta_id)
-            c.execute(f"UPDATE ged_configuracoes_pastas SET {', '.join(set_clauses)} WHERE id = ?", tuple(params))
-            if _own:
-                conn.commit()
-            c.execute("SELECT * FROM ged_configuracoes_pastas WHERE id = ?", (pasta_id,))
-            row = c.fetchone()
+        set_clauses = []
+        params: dict[str, Any] = {}
+        if "nome" in dados:
+            set_clauses.append("nome = :nome")
+            params["nome"] = dados["nome"].strip()
+        if "descricao" in dados:
+            set_clauses.append("descricao = :descricao")
+            params["descricao"] = dados["descricao"]
+        if "sigilo_nivel" in dados:
+            set_clauses.append("sigilo_nivel = :sigilo_nivel")
+            params["sigilo_nivel"] = dados["sigilo_nivel"].upper()
+        if "retencao_anos" in dados:
+            set_clauses.append("retencao_anos = :retencao_anos")
+            params["retencao_anos"] = int(dados["retencao_anos"])
+        if "criptografar_em_repouso" in dados:
+            set_clauses.append("criptografar_em_repouso = :criptografar_em_repouso")
+            params["criptografar_em_repouso"] = 1 if dados["criptografar_em_repouso"] else 0
+
+        with self._session(write=bool(set_clauses)) as (conn, _):
+            if set_clauses:
+                params["pasta_id"] = pasta_id
+                conn.execute(
+                    text(f"UPDATE ged_configuracoes_pastas SET {', '.join(set_clauses)} WHERE id = :pasta_id"),
+                    params,
+                )
+            row = conn.execute(
+                text("SELECT * FROM ged_configuracoes_pastas WHERE id = :pasta_id"),
+                {"pasta_id": pasta_id},
+            ).mappings().first()
             return dict(row) if row else None
-        except Exception:
-            if _own:
-                conn.rollback()
-            raise
-        finally:
-            if _own:
-                conn.close()
 
     def excluir_pasta(self, pasta_id: int) -> bool:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute("DELETE FROM ged_configuracoes_pastas WHERE id = ?", (pasta_id,))
-            deleted = c.rowcount > 0
-            if _own:
-                conn.commit()
-            return deleted
-        except Exception:
-            if _own:
-                conn.rollback()
-            raise
-        finally:
-            if _own:
-                conn.close()
+        with self._session(write=True) as (conn, _):
+            res = conn.execute(
+                text("DELETE FROM ged_configuracoes_pastas WHERE id = :pasta_id"),
+                {"pasta_id": pasta_id},
+            )
+            return (res.rowcount or 0) > 0
 
     def criar_envelope(self, dados: dict, signatarios: List[dict]) -> dict:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            now_iso = dados.get("criado_em") or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            c.execute(
-                """
-                INSERT INTO ged_envelopes_read_model (
-                    stream_id, empresa_id, titulo, categoria, status,
-                    documento_original_id, criado_por_usuario_id, prazo_limite,
-                    hash_sha256_original, codigo_validacao, versao_event_stream, criado_em
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    dados["stream_id"],
-                    dados.get("empresa_id", 1),
-                    dados["titulo"],
-                    dados.get("categoria", "GERAL"),
-                    dados.get("status", "PENDENTE"),
-                    dados.get("documento_original_id"),
-                    dados["criado_por_usuario_id"],
-                    dados.get("prazo_limite"),
-                    dados.get("hash_sha256_original"),
-                    dados.get("codigo_validacao"),
-                    1,
-                    now_iso,
-                ),
+        now_val = dados.get("criado_em") or datetime.now()
+        with self._session(write=True) as (conn, _):
+            envelope_id = int(
+                conn.execute(
+                    text("""
+                        INSERT INTO ged_envelopes_read_model (
+                            stream_id, empresa_id, titulo, categoria, status,
+                            documento_original_id, criado_por_usuario_id, prazo_limite,
+                            hash_sha256_original, codigo_validacao, versao_event_stream, criado_em
+                        ) VALUES (
+                            :stream_id, :empresa_id, :titulo, :categoria, :status,
+                            :documento_original_id, :criado_por_usuario_id, :prazo_limite,
+                            :hash_sha256_original, :codigo_validacao, 1, :criado_em
+                        )
+                        RETURNING id
+                    """),
+                    {
+                        "stream_id": dados["stream_id"],
+                        "empresa_id": dados.get("empresa_id", 1),
+                        "titulo": dados["titulo"],
+                        "categoria": dados.get("categoria", "GERAL"),
+                        "status": dados.get("status", "PENDENTE"),
+                        "documento_original_id": dados.get("documento_original_id"),
+                        "criado_por_usuario_id": dados["criado_por_usuario_id"],
+                        "prazo_limite": dados.get("prazo_limite"),
+                        "hash_sha256_original": dados.get("hash_sha256_original"),
+                        "codigo_validacao": dados.get("codigo_validacao"),
+                        "criado_em": now_val,
+                    },
+                ).scalar_one()
             )
-            envelope_id = int(c.lastrowid or 0)
 
             for s in signatarios:
-                c.execute(
-                    """
-                    INSERT INTO ged_signatarios_read_model (
-                        envelope_id, ordem, papel, colaborador_id, nome, email, cpf, status
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        envelope_id,
-                        int(s.get("ordem", 1)),
-                        s.get("papel", "ASSINANTE_PRINCIPAL"),
-                        s.get("colaborador_id"),
-                        s["nome"],
-                        s["email"],
-                        s["cpf"],
-                        "PENDENTE",
-                    ),
+                conn.execute(
+                    text("""
+                        INSERT INTO ged_signatarios_read_model (
+                            envelope_id, ordem, papel, colaborador_id, nome, email, cpf, status
+                        ) VALUES (
+                            :envelope_id, :ordem, :papel, :colaborador_id, :nome, :email, :cpf, 'PENDENTE'
+                        )
+                    """),
+                    {
+                        "envelope_id": envelope_id,
+                        "ordem": int(s.get("ordem", 1)),
+                        "papel": s.get("papel", "ASSINANTE_PRINCIPAL"),
+                        "colaborador_id": s.get("colaborador_id"),
+                        "nome": s["nome"],
+                        "email": s["email"],
+                        "cpf": s["cpf"],
+                    },
                 )
-            if _own:
-                conn.commit()
-            return self.buscar_envelope_por_id(envelope_id) or {}
-        except Exception:
-            if _own:
-                conn.rollback()
-            raise
-        finally:
-            if _own:
-                conn.close()
+        return self.buscar_envelope_por_id(envelope_id) or {}
 
     def buscar_envelope_por_id(self, envelope_id: int) -> Optional[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute("SELECT * FROM ged_envelopes_read_model WHERE id = ?", (envelope_id,))
-            row = c.fetchone()
+        with self._session(write=False) as (conn, _):
+            row = conn.execute(
+                text("SELECT * FROM ged_envelopes_read_model WHERE id = :envelope_id"),
+                {"envelope_id": envelope_id},
+            ).mappings().first()
             if not row:
                 return None
             env = dict(row)
-            c.execute(
-                "SELECT * FROM ged_signatarios_read_model WHERE envelope_id = ? ORDER BY ordem ASC",
-                (envelope_id,),
-            )
-            env["signatarios"] = [dict(r) for r in c.fetchall()]
+            sigs = conn.execute(
+                text("SELECT * FROM ged_signatarios_read_model WHERE envelope_id = :envelope_id ORDER BY ordem ASC"),
+                {"envelope_id": envelope_id},
+            ).mappings().all()
+            env["signatarios"] = [dict(r) for r in sigs]
             return env
-        finally:
-            if _own:
-                conn.close()
 
     def listar_envelopes(self, empresa_id: int = 1, status: Optional[str] = None) -> List[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
+        with self._session(write=False) as (conn, _):
             if status:
-                c.execute(
-                    """
-                    SELECT e.*, d.arquivo_nome, u.email as criador_email
-                    FROM ged_envelopes_read_model e
-                    LEFT JOIN documentos_prontuario d ON e.documento_original_id = d.id
-                    LEFT JOIN usuarios u ON e.criado_por_usuario_id = u.id
-                    WHERE e.empresa_id = ? AND UPPER(e.status) = UPPER(?)
-                    ORDER BY e.id DESC
-                    """,
-                    (empresa_id, status.strip()),
-                )
+                rows = conn.execute(
+                    text("""
+                        SELECT e.*, d.arquivo_nome, u.email AS criador_email
+                        FROM ged_envelopes_read_model e
+                        LEFT JOIN documentos_prontuario d ON e.documento_original_id = d.id
+                        LEFT JOIN usuarios u ON e.criado_por_usuario_id = u.id
+                        WHERE e.empresa_id = :empresa_id AND UPPER(e.status) = UPPER(:status)
+                        ORDER BY e.id DESC
+                    """),
+                    {"empresa_id": empresa_id, "status": status.strip()},
+                ).mappings().all()
             else:
-                c.execute(
-                    """
-                    SELECT e.*, d.arquivo_nome, u.email as criador_email
-                    FROM ged_envelopes_read_model e
-                    LEFT JOIN documentos_prontuario d ON e.documento_original_id = d.id
-                    LEFT JOIN usuarios u ON e.criado_por_usuario_id = u.id
-                    WHERE e.empresa_id = ?
-                    ORDER BY e.id DESC
-                    """,
-                    (empresa_id,),
-                )
-            envelopes = [dict(r) for r in c.fetchall()]
+                rows = conn.execute(
+                    text("""
+                        SELECT e.*, d.arquivo_nome, u.email AS criador_email
+                        FROM ged_envelopes_read_model e
+                        LEFT JOIN documentos_prontuario d ON e.documento_original_id = d.id
+                        LEFT JOIN usuarios u ON e.criado_por_usuario_id = u.id
+                        WHERE e.empresa_id = :empresa_id
+                        ORDER BY e.id DESC
+                    """),
+                    {"empresa_id": empresa_id},
+                ).mappings().all()
+            envelopes = [dict(r) for r in rows]
             for env in envelopes:
-                c.execute(
-                    "SELECT id, nome, email, cpf, papel, status, ordem FROM ged_signatarios_read_model WHERE envelope_id = ? ORDER BY ordem ASC",
-                    (env["id"],),
-                )
-                env["signatarios"] = [dict(s) for s in c.fetchall()]
+                sigs = conn.execute(
+                    text("SELECT id, nome, email, cpf, papel, status, ordem FROM ged_signatarios_read_model WHERE envelope_id = :envelope_id ORDER BY ordem ASC"),
+                    {"envelope_id": env["id"]},
+                ).mappings().all()
+                env["signatarios"] = [dict(s) for s in sigs]
             return envelopes
-        finally:
-            if _own:
-                conn.close()
 
     def registrar_auditoria_lgpd(
         self,

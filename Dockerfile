@@ -18,12 +18,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copia código da aplicação
+# Copia código da aplicação e migrações Alembic
+COPY alembic.ini .
+COPY alembic/ ./alembic/
+COPY entrypoint.sh /app/entrypoint.sh
 COPY backend/ ./backend/
 COPY reset_ambiente.py .
 
 # Cria usuário de serviço sem privilégios de root (segurança)
-RUN useradd -m -u 1001 kairosuser && \
+RUN chmod +x /app/entrypoint.sh && \
+    useradd -m -u 1001 kairosuser && \
     mkdir -p /app/storage && \
     chown -R kairosuser:kairosuser /app
 
@@ -34,4 +38,5 @@ EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --retries=3 \
     CMD curl -f http://localhost:8000/api/health || exit 1
 
+ENTRYPOINT ["/app/entrypoint.sh"]
 CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]

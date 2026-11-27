@@ -20,14 +20,13 @@ from backend.core.events import (
     DomainEvent,
     OptimisticConcurrencyError,
 )
-from backend.database import init_db
 from backend.repositories.sql_event_store import SqlEventStoreRepository
 
 
 @pytest.fixture(autouse=True)
 def setup_event_store_db():
-    """Garante que as tabelas de event_store existam para a suite de testes."""
-    init_db()
+    """As tabelas já são garantidas pelo setup_test_db no conftest.py."""
+    return
 
 
 class MockPontoAggregate(AggregateRoot):
@@ -289,31 +288,26 @@ def test_streams_independentes_entre_agregados():
 
 def test_event_store_postgres_serializes_jsonb_params():
     """Garante que append_to_stream e save_snapshot serializam JSON para texto no PostgreSQL (evita erro dict do psycopg2)."""
-    class _SpyPostgresCursor:
+    class _FakeResult:
+        def scalar_one(self):
+            return 0
+
+    class _FakePostgresConn:
         def __init__(self):
             self.executed = []
 
-        def execute(self, sql, params=None):
-            if params is not None:
-                for p in params:
-                    if isinstance(p, dict):
+        def execute(self, stmt, params=None):
+            if isinstance(params, dict):
+                for v in params.values():
+                    if isinstance(v, dict):
                         raise TypeError("can't adapt type 'dict'")
-            self.executed.append((sql, params))
-            return self
-
-        def fetchone(self):
-            return {"current_version": 0}
-
-    class _FakePostgresConn:
-        _is_postgres = True
-
-        def __init__(self):
-            self.cursor_obj = _SpyPostgresCursor()
-
-        def cursor(self):
-            return self.cursor_obj
+            self.executed.append((str(stmt), params))
+            return _FakeResult()
 
         def commit(self):
+            pass
+
+        def rollback(self):
             pass
 
         def close(self):
@@ -346,12 +340,12 @@ def test_event_store_postgres_serializes_jsonb_params():
         )
     )
 
-    insert_event_params = fake_conn.cursor_obj.executed[1][1]
-    assert isinstance(insert_event_params[5], str)
-    assert isinstance(insert_event_params[6], str)
-    assert json.loads(insert_event_params[5]) == payload
-    assert json.loads(insert_event_params[6]) == metadata
+    insert_event_params = fake_conn.executed[1][1]
+    assert isinstance(insert_event_params["payload"], str)
+    assert isinstance(insert_event_params["metadata"], str)
+    assert json.loads(insert_event_params["payload"]) == payload
+    assert json.loads(insert_event_params["metadata"]) == metadata
 
-    insert_snapshot_params = fake_conn.cursor_obj.executed[2][1]
-    assert isinstance(insert_snapshot_params[3], str)
-    assert json.loads(insert_snapshot_params[3]) == state_payload
+    insert_snapshot_params = fake_conn.executed[2][1]
+    assert isinstance(insert_snapshot_params["state_payload"], str)
+    assert json.loads(insert_snapshot_params["state_payload"]) == state_payload

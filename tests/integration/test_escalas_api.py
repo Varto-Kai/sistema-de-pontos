@@ -248,17 +248,19 @@ def test_06_coleta_livre_em_folga_compensatoria_portaria_671():
     tokens = _obter_tokens(client)
 
     # Inserir previamente uma FOLGA_COMPENSATORIA na tabela escalas_planejadas para o Colaborador 1 na data de hoje
+    from sqlalchemy import text
     data_folga = datetime.now().strftime("%Y-%m-%d")
-    conn = get_connection()
-    cur = conn.cursor()
-    cur.execute("""
-        INSERT INTO escalas_planejadas (
-            colaborador_id, turno_id, data, inicio_previsto, fim_previsto,
-            tipo_dia, origem_escala, stream_version, publicada, atualizado_em
-        ) VALUES (1, 1, ?, '08:00:00', '17:00:00', 'FOLGA_COMPENSATORIA', 'SUBSTITUICAO', 1, 1, '2026-11-01 10:00:00')
-    """, (data_folga,))
-    conn.commit()
-    conn.close()
+    with get_connection() as conn:
+        conn.execute(
+            text("""
+                INSERT INTO escalas_planejadas (
+                    colaborador_id, turno_id, data, inicio_previsto, fim_previsto,
+                    tipo_dia, origem_escala, stream_version, publicada, atualizado_em
+                ) VALUES (1, 1, :data_folga, '08:00:00', '17:00:00', 'FOLGA_COMPENSATORIA', 'SUBSTITUICAO', 1, 1, '2026-11-01 10:00:00')
+            """),
+            {"data_folga": data_folga},
+        )
+        conn.commit()
 
     # Colaborador bate ponto no dia da folga compensatória
     payload_ponto = {

@@ -100,10 +100,10 @@ class Portaria671AFD:
         """
         if isinstance(conn_or_marcacoes, list):
             rows = [dict(r) for r in conn_or_marcacoes]
+        elif hasattr(conn_or_marcacoes, "exec_driver_sql"):
+            rows = [dict(r) for r in conn_or_marcacoes.exec_driver_sql("SELECT * FROM marcacoes ORDER BY nsr ASC").mappings().all()]
         else:
-            c = conn_or_marcacoes.cursor()
-            c.execute("SELECT * FROM marcacoes ORDER BY nsr ASC")
-            rows = [dict(r) for r in c.fetchall()]
+            raise TypeError("verificar_integridade_cadeia espera uma lista de marcações ou uma conexão SQLAlchemy.")
 
         if not rows:
             return {

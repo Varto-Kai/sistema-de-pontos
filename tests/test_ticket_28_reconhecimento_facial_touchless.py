@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from backend.adapters import biometria as biometria_module
 from backend.core.exceptions import ServiceUnavailableError
-from backend.database import get_connection, init_db
+from backend.database import get_connection
 from backend.main import app
 from reset_ambiente import reset_ambiente
 
@@ -42,7 +42,6 @@ def test_disabled_biometria_adapter_contrato():
 
 def test_reconhecimento_facial_desativado_retorna_503():
     reset_ambiente()
-    init_db()
     client = TestClient(app)
 
     # 1. Login Admin e pareamento de Totem na Filial 1
@@ -84,9 +83,7 @@ def test_reconhecimento_facial_desativado_retorna_503():
     assert "desativado" in detail
     assert "pin" in detail
 
-    conn = get_connection()
-    try:
-        total_marcacoes = conn.execute("SELECT COUNT(*) AS total FROM marcacoes").fetchone()["total"]
+    from sqlalchemy import text
+    with get_connection() as conn:
+        total_marcacoes = conn.execute(text("SELECT COUNT(*) FROM marcacoes")).scalar_one()
         assert total_marcacoes == 0
-    finally:
-        conn.close()

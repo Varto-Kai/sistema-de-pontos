@@ -1,6 +1,6 @@
 import pytest
-import sqlite3
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from backend.main import app
 from backend.database import get_connection
 
@@ -40,14 +40,11 @@ def colab2_headers(client):
 def cleanup_competencias_e_ajustes():
     """Garante isolamento dos testes de competências e ajustes."""
     yield
-    conn = get_connection()
-    c = conn.cursor()
-    # Limpar competências e ajustes criados em testes de competências
-    c.execute("DELETE FROM competencias WHERE mes_ano IN ('2026-11', '2026-12')")
-    c.execute("DELETE FROM ajustes WHERE justificativa LIKE '%TESTE_TICKET_06%'")
-    c.execute("DELETE FROM espelho_mensal WHERE mes_ano IN ('2026-11', '2026-12')")
-    conn.commit()
-    conn.close()
+    with get_connection() as conn:
+        conn.execute(text("DELETE FROM competencias WHERE mes_ano IN ('2026-11', '2026-12')"))
+        conn.execute(text("DELETE FROM ajustes WHERE justificativa LIKE '%TESTE_TICKET_06%'"))
+        conn.execute(text("DELETE FROM espelho_mensal WHERE mes_ano IN ('2026-11', '2026-12')"))
+        conn.commit()
 
 
 def test_solicitacao_ajuste_sem_justificativa_rejeita_422(client, colab_headers):
@@ -111,21 +108,21 @@ def test_fluxo_solicitacao_ajuste_colaborador_pendente_e_aprovacao_gestor(client
     assert dados_solic["sucesso"] is True
     ajuste_id = dados_solic.get("ajuste_id")
 
-    # Se não retornou ajuste_id diretamente no payload, buscar no banco
-    conn = get_connection()
-    c = conn.cursor()
-    if not ajuste_id:
-        c.execute("SELECT id FROM ajustes WHERE justificativa LIKE '%TESTE_TICKET_06%' ORDER BY id DESC LIMIT 1")
-        row = c.fetchone()
-        assert row is not None, "Registro de ajuste não foi encontrado no banco"
-        ajuste_id = row["id"]
+    with get_connection() as conn:
+        if not ajuste_id:
+            row = conn.execute(
+                text("SELECT id FROM ajustes WHERE justificativa LIKE '%TESTE_TICKET_06%' ORDER BY id DESC LIMIT 1")
+            ).mappings().first()
+            assert row is not None, "Registro de ajuste não foi encontrado no banco"
+            ajuste_id = row["id"]
 
-    # Verificar que o estado inicial para solicitação do colaborador é PENDENTE
-    c.execute("SELECT * FROM ajustes WHERE id = ?", (ajuste_id,))
-    aj_db = dict(c.fetchone())
-    assert aj_db["status"] == "PENDENTE", f"Estado inicial deveria ser PENDENTE, foi: {aj_db['status']}"
-    assert aj_db["colaborador_id"] == 1
-    conn.close()
+        aj_db = conn.execute(
+            text("SELECT * FROM ajustes WHERE id = :ajuste_id"),
+            {"ajuste_id": ajuste_id},
+        ).mappings().first()
+        assert aj_db is not None
+        assert aj_db["status"] == "PENDENTE", f"Estado inicial deveria ser PENDENTE, foi: {aj_db['status']}"
+        assert aj_db["colaborador_id"] == 1
 
     # 2. Gestor aprova a solicitação
     res_aprov = client.post(f"/api/ajustes/{ajuste_id}/aprovar", json={
@@ -136,11 +133,13 @@ def test_fluxo_solicitacao_ajuste_colaborador_pendente_e_aprovacao_gestor(client
     assert dados_aprov["sucesso"] is True
 
     # 3. Verificar no banco os registros de auditoria
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("SELECT * FROM ajustes WHERE id = ?", (ajuste_id,))
-    aj_atualizado = dict(c.fetchone())
-    conn.close()
+    with get_connection() as conn:
+        aj_atualizado = dict(
+            conn.execute(
+                text("SELECT * FROM ajustes WHERE id = :ajuste_id"),
+                {"ajuste_id": ajuste_id},
+            ).mappings().first()
+        )
 
     assert aj_atualizado["status"] == "APROVADO"
     assert aj_atualizado["aprovador_usuario_id"] is not None
@@ -167,11 +166,10 @@ def test_fechamento_competencia_por_gestor_ou_admin(client, colab_headers, gesto
     assert dados["status"] == "FECHADO"
 
     # Verificar no banco
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("SELECT * FROM competencias WHERE mes_ano = '2026-11'")
-    comp = c.fetchone()
-    conn.close()
+    with get_connection() as conn:
+        comp = conn.execute(
+            text("SELECT * FROM competencias WHERE mes_ano = '2026-11'")
+        ).mappings().first()
     assert comp is not None
     assert comp["status"] == "FECHADO"
     assert comp["versao_atual"] == 1
@@ -244,20 +242,19 @@ def test_reabertura_competencia_com_versionamento_imutavel(client, admin_headers
     assert dados_reabertura["nova_versao"] == 2
 
     # 4. Verificar banco: competência está ABERTO com versao_atual = 2
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("SELECT * FROM competencias WHERE mes_ano = '2026-11'")
-    comp = c.fetchone()
-    assert comp["status"] == "ABERTO"
-    assert comp["versao_atual"] == 2
-    assert comp["reaberto_por"] is not None
-    assert "atestado" in comp["motivo_reabertura"].lower()
+    with get_connection() as conn:
+        comp = conn.execute(
+            text("SELECT * FROM competencias WHERE mes_ano = '2026-11'")
+        ).mappings().first()
+        assert comp["status"] == "ABERTO"
+        assert comp["versao_atual"] == 2
+        assert comp["reaberto_por"] is not None
+        assert "atestado" in comp["motivo_reabertura"].lower()
 
-    # Verificar que a versão 1 do espelho continua existindo e preservada
-    c.execute("SELECT * FROM espelho_mensal WHERE mes_ano = '2026-11' AND versao = 1")
-    v1_rows = c.fetchall()
-    assert len(v1_rows) > 0, "A versão 1 histórica do espelho deve ser mantida imutável no banco"
-    conn.close()
+        v1_rows = conn.execute(
+            text("SELECT * FROM espelho_mensal WHERE mes_ano = '2026-11' AND versao = 1")
+        ).mappings().all()
+        assert len(v1_rows) > 0, "A versão 1 histórica do espelho deve ser mantida imutável no banco"
 
     # 5. Agora com competência ABERTA na v2, colaborador consegue solicitar ajuste e gestor aprova!
     res_novo_ajuste = client.post("/api/ajustes", json={
@@ -313,15 +310,16 @@ def test_assinatura_eletronica_espelho_competencia_fechada(client, admin_headers
     assert dados_assina["sucesso"] is True
 
     # 5. Conferir persistência no banco de dados
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute("""
-    SELECT * FROM espelho_mensal 
-    WHERE colaborador_id = 1 AND mes_ano = '2026-12' 
-    ORDER BY versao DESC LIMIT 1
-    """)
-    espelho = dict(c.fetchone())
-    conn.close()
+    with get_connection() as conn:
+        espelho = dict(
+            conn.execute(
+                text("""
+                    SELECT * FROM espelho_mensal
+                    WHERE colaborador_id = 1 AND mes_ano = '2026-12'
+                    ORDER BY versao DESC LIMIT 1
+                """)
+            ).mappings().first()
+        )
 
     assert espelho["assinado_colaborador"] == 1
     assert espelho["data_assinatura"] is not None

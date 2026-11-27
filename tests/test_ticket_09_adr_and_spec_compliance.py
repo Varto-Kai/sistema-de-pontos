@@ -1,10 +1,11 @@
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
 from backend.main import app
-from backend.database import engine, IS_POSTGRES, get_connection
+from backend.database import engine, get_connection
 from backend.calculation_engine import CalculationEngine
 from backend.domains import identidade, rep_p, clt, ptrp, fiscal
 from backend.routers import auth_lgpd, rep_p as router_rep_p, ptrp as router_ptrp, fiscal as router_fiscal
@@ -23,25 +24,20 @@ def colab_headers(client):
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_task_035_postgresql_18_and_sqlalchemy_engine_active():
+def test_task_035_postgresql_and_sqlalchemy_engine_active():
     """
-    TASK-035 (ADR-001):
-    Verifica que a camada de persistência utiliza SQLAlchemy Engine conectada ao PostgreSQL 18.
+    TASK-035 / TASK-154 (ADR-001 / ADR-008):
+    Verifica que a camada de persistência utiliza SQLAlchemy Engine conectada ao PostgreSQL >= 16.
     """
     assert engine is not None
-    if not IS_POSTGRES:
-        import pytest
-        pytest.skip("PostgreSQL 18 não ativo no ambiente local (executando sob fallback SQLite)")
-    assert IS_POSTGRES is True
-    conn = get_connection()
-    try:
-        c = conn.cursor()
-        c.execute("SELECT version() as ver")
-        row = c.fetchone()
+    assert engine.dialect.name == "postgresql"
+    from sqlalchemy import text
+    with get_connection() as conn:
+        row = conn.execute(text("SELECT version() AS ver")).mappings().first()
         assert row is not None
-        assert "PostgreSQL 18" in row["ver"]
-    finally:
-        conn.close()
+        match = re.search(r"PostgreSQL\s+(\d+)", row["ver"])
+        assert match is not None, f"Versão PostgreSQL não identificada: {row['ver']}"
+        assert int(match.group(1)) >= 16
 
 
 def test_task_036_modular_monolith_domains_and_routers_separation():

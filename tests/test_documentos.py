@@ -2,10 +2,11 @@
 import hashlib
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from backend.core.exceptions import ForbiddenError
 from backend.core.storage import resolve_storage_path
-from backend.database import get_connection, init_db
+from backend.database import get_connection
 from backend.main import app
 from reset_ambiente import reset_ambiente
 
@@ -19,7 +20,6 @@ def _login(client: TestClient, email: str, senha: str) -> dict:
 def test_ged_upload_rbac_lgpd_e_download_seguro(tmp_path, monkeypatch):
     monkeypatch.setenv("STORAGE_PATH", str(tmp_path))
     reset_ambiente()
-    init_db()
     client = TestClient(app)
 
     admin_hdrs = {"Authorization": f"Bearer {_login(client, 'admin@kairos.com.br', 'admin123')['access_token']}"}
@@ -111,16 +111,12 @@ def test_ged_upload_rbac_lgpd_e_download_seguro(tmp_path, monkeypatch):
     assert r_dl.status_code == 200
     assert r_dl.content == pdf_contrato
 
-    conn = get_connection()
-    try:
-        c = conn.cursor()
-        c.execute(
-            "SELECT COUNT(*) AS cnt FROM auditoria_lgpd WHERE acao = 'DOWNLOAD_DOCUMENTO_PRONTUARIO' AND recurso_id = ?",
-            (str(doc_contrato["id"]),),
-        )
-        assert c.fetchone()["cnt"] >= 1
-    finally:
-        conn.close()
+    with get_connection() as conn:
+        cnt = conn.execute(
+            text("SELECT COUNT(*) FROM auditoria_lgpd WHERE acao = 'DOWNLOAD_DOCUMENTO_PRONTUARIO' AND recurso_id = :rid"),
+            {"rid": str(doc_contrato["id"])},
+        ).scalar_one()
+        assert cnt >= 1
 
     # Path traversal bloqueado estritamente
     with pytest.raises(ForbiddenError):

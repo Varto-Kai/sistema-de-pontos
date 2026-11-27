@@ -1,6 +1,8 @@
-"""Implementação SQL concreta de `FeriasRepositoryPort` (Sprint 3 — TASK-090)."""
-from datetime import date, datetime, timedelta
-from typing import List, Optional
+"""Implementação SQL concreta de `FeriasRepositoryPort` (Sprint 3 — TASK-090 / ADR-008)."""
+from datetime import date, timedelta
+from typing import Any, List, Optional
+
+from sqlalchemy import bindparam, text
 
 from .base import SqlRepositoryBase
 from .shared_queries import registrar_auditoria_lgpd_sql, buscar_colaborador_por_id_sql
@@ -43,54 +45,42 @@ def calcular_datas_periodo_aquisitivo(
 
 class SqlFeriasRepository(SqlRepositoryBase):
     def __init__(self, conn=None):
-        self._conn = conn
+        super().__init__(conn=conn)
         self._in_tx = False
 
-
     def buscar_colaborador_por_id(self, colaborador_id: int) -> Optional[dict]:
-        conn, should_close = self._acquire_conn()
-        try:
+        with self._session(write=False) as (conn, _):
             return buscar_colaborador_por_id_sql(conn, colaborador_id)
-        finally:
-            if should_close:
-                conn.close()
 
     def listar_liderados_gestor(self, role: str, colaborador_id: Optional[int]) -> List[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
+        with self._session(write=False) as (conn, _):
             if role == "admin":
-                c.execute(
-                    "SELECT * FROM colaboradores WHERE COALESCE(status_contratual, 'ATIVO') != 'DESLIGADO' ORDER BY nome"
-                )
+                rows = conn.execute(
+                    text("SELECT * FROM colaboradores WHERE COALESCE(status_contratual, 'ATIVO') != 'DESLIGADO' ORDER BY nome")
+                ).mappings().all()
             elif role == "gestor":
-                c.execute(
-                    "SELECT * FROM colaboradores WHERE (gestor_id = ? OR id = ?) AND COALESCE(status_contratual, 'ATIVO') != 'DESLIGADO' ORDER BY nome",
-                    (colaborador_id, colaborador_id),
-                )
+                rows = conn.execute(
+                    text("SELECT * FROM colaboradores WHERE (gestor_id = :cid OR id = :cid) AND COALESCE(status_contratual, 'ATIVO') != 'DESLIGADO' ORDER BY nome"),
+                    {"cid": colaborador_id},
+                ).mappings().all()
             else:
-                c.execute("SELECT * FROM colaboradores WHERE id = ?", (colaborador_id,))
-            return [dict(r) for r in c.fetchall()]
-        finally:
-            if _own:
-                conn.close()
+                rows = conn.execute(
+                    text("SELECT * FROM colaboradores WHERE id = :cid"),
+                    {"cid": colaborador_id},
+                ).mappings().all()
+            return [dict(r) for r in rows]
 
     def listar_periodos_aquisitivos(self, colaborador_id: int) -> List[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute(
-                """
-                SELECT * FROM periodos_aquisitivos
-                WHERE colaborador_id = ?
-                ORDER BY inicio_periodo ASC, id ASC
-                """,
-                (colaborador_id,),
-            )
-            return [dict(r) for r in c.fetchall()]
-        finally:
-            if _own:
-                conn.close()
+        with self._session(write=False) as (conn, _):
+            rows = conn.execute(
+                text("""
+                    SELECT * FROM periodos_aquisitivos
+                    WHERE colaborador_id = :colaborador_id
+                    ORDER BY inicio_periodo ASC, id ASC
+                """),
+                {"colaborador_id": colaborador_id},
+            ).mappings().all()
+            return [dict(r) for r in rows]
 
     def garantir_periodo_aquisitivo_atual(
         self, colaborador_id: int, data_admissao: Optional[str] = None
@@ -103,47 +93,37 @@ class SqlFeriasRepository(SqlRepositoryBase):
             data_admissao=data_admissao,
             retroagir_se_ausente=(data_admissao is None),
         )
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute(
-                """
-                INSERT INTO periodos_aquisitivos (
-                    colaborador_id, inicio_periodo, fim_periodo,
-                    dias_direito, dias_gozados, dias_vendidos,
-                    data_limite_concessao, status
-                ) VALUES (?, ?, ?, ?, 0, 0, ?, ?)
-                """,
-                (
-                    colaborador_id,
-                    datas["inicio_periodo"],
-                    datas["fim_periodo"],
-                    datas["dias_direito"],
-                    datas["data_limite_concessao"],
-                    datas["status"],
-                ),
+        with self._session(write=True) as (conn, _):
+            conn.execute(
+                text("""
+                    INSERT INTO periodos_aquisitivos (
+                        colaborador_id, inicio_periodo, fim_periodo,
+                        dias_direito, dias_gozados, dias_vendidos,
+                        data_limite_concessao, status
+                    ) VALUES (
+                        :colaborador_id, :inicio_periodo, :fim_periodo,
+                        :dias_direito, 0, 0,
+                        :data_limite_concessao, :status
+                    )
+                """),
+                {
+                    "colaborador_id": colaborador_id,
+                    "inicio_periodo": datas["inicio_periodo"],
+                    "fim_periodo": datas["fim_periodo"],
+                    "dias_direito": datas["dias_direito"],
+                    "data_limite_concessao": datas["data_limite_concessao"],
+                    "status": datas["status"],
+                },
             )
-            if _own:
-                conn.commit()
-        except Exception:
-            if _own:
-                conn.rollback()
-            raise
-        finally:
-            if _own:
-                conn.close()
         return self.listar_periodos_aquisitivos(colaborador_id)
 
     def buscar_periodo_aquisitivo(self, periodo_id: int) -> Optional[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute("SELECT * FROM periodos_aquisitivos WHERE id = ?", (periodo_id,))
-            row = c.fetchone()
+        with self._session(write=False) as (conn, _):
+            row = conn.execute(
+                text("SELECT * FROM periodos_aquisitivos WHERE id = :periodo_id"),
+                {"periodo_id": periodo_id},
+            ).mappings().first()
             return dict(row) if row else None
-        finally:
-            if _own:
-                conn.close()
 
     def listar_solicitacoes_ferias(
         self,
@@ -151,114 +131,97 @@ class SqlFeriasRepository(SqlRepositoryBase):
         status: Optional[str] = None,
         periodo_aquisitivo_id: Optional[int] = None,
     ) -> List[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            clauses = ["1=1"]
-            params: List[object] = []
-            if colaborador_ids is not None:
-                if not colaborador_ids:
-                    return []
-                ph = ", ".join(["?"] * len(colaborador_ids))
-                clauses.append(f"s.colaborador_id IN ({ph})")
-                params.extend(colaborador_ids)
-            if status and status.upper() != "TODOS":
-                clauses.append("s.status = ?")
-                params.append(status.upper())
-            if periodo_aquisitivo_id is not None:
-                clauses.append("s.periodo_aquisitivo_id = ?")
-                params.append(periodo_aquisitivo_id)
+        if colaborador_ids is not None and not colaborador_ids:
+            return []
 
-            c.execute(
-                f"""
-                SELECT
-                    s.*,
-                    c.nome AS colaborador_nome,
-                    c.matricula AS colaborador_matricula,
-                    c.departamento,
-                    c.cargo,
-                    c.escala_tipo,
-                    p.inicio_periodo,
-                    p.fim_periodo,
-                    p.data_limite_concessao
-                FROM solicitacoes_ferias s
-                JOIN colaboradores c ON s.colaborador_id = c.id
-                JOIN periodos_aquisitivos p ON s.periodo_aquisitivo_id = p.id
-                WHERE {' AND '.join(clauses)}
-                ORDER BY s.data_inicio DESC, s.id DESC
-                """,
-                tuple(params),
-            )
-            return [dict(r) for r in c.fetchall()]
-        finally:
-            if _own:
-                conn.close()
+        clauses = ["1=1"]
+        params: dict[str, Any] = {}
+        if colaborador_ids is not None:
+            clauses.append("s.colaborador_id IN :colaborador_ids")
+            params["colaborador_ids"] = list(colaborador_ids)
+        if status and status.upper() != "TODOS":
+            clauses.append("s.status = :status")
+            params["status"] = status.upper()
+        if periodo_aquisitivo_id is not None:
+            clauses.append("s.periodo_aquisitivo_id = :periodo_aquisitivo_id")
+            params["periodo_aquisitivo_id"] = periodo_aquisitivo_id
+
+        stmt = text(f"""
+            SELECT
+                s.*,
+                c.nome AS colaborador_nome,
+                c.matricula AS colaborador_matricula,
+                c.departamento,
+                c.cargo,
+                c.escala_tipo,
+                p.inicio_periodo,
+                p.fim_periodo,
+                p.data_limite_concessao
+            FROM solicitacoes_ferias s
+            JOIN colaboradores c ON s.colaborador_id = c.id
+            JOIN periodos_aquisitivos p ON s.periodo_aquisitivo_id = p.id
+            WHERE {' AND '.join(clauses)}
+            ORDER BY s.data_inicio DESC, s.id DESC
+        """)
+        if colaborador_ids is not None:
+            stmt = stmt.bindparams(bindparam("colaborador_ids", expanding=True))
+
+        with self._session(write=False) as (conn, _):
+            return [dict(r) for r in conn.execute(stmt, params).mappings().all()]
 
     def buscar_solicitacao_ferias(self, solicitacao_id: int) -> Optional[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute(
-                """
-                SELECT
-                    s.*,
-                    c.nome AS colaborador_nome,
-                    c.matricula AS colaborador_matricula,
-                    c.departamento,
-                    c.gestor_id,
-                    p.inicio_periodo,
-                    p.fim_periodo,
-                    p.data_limite_concessao
-                FROM solicitacoes_ferias s
-                JOIN colaboradores c ON s.colaborador_id = c.id
-                JOIN periodos_aquisitivos p ON s.periodo_aquisitivo_id = p.id
-                WHERE s.id = ?
-                """,
-                (solicitacao_id,),
-            )
-            row = c.fetchone()
+        with self._session(write=False) as (conn, _):
+            row = conn.execute(
+                text("""
+                    SELECT
+                        s.*,
+                        c.nome AS colaborador_nome,
+                        c.matricula AS colaborador_matricula,
+                        c.departamento,
+                        c.gestor_id,
+                        p.inicio_periodo,
+                        p.fim_periodo,
+                        p.data_limite_concessao
+                    FROM solicitacoes_ferias s
+                    JOIN colaboradores c ON s.colaborador_id = c.id
+                    JOIN periodos_aquisitivos p ON s.periodo_aquisitivo_id = p.id
+                    WHERE s.id = :solicitacao_id
+                """),
+                {"solicitacao_id": solicitacao_id},
+            ).mappings().first()
             return dict(row) if row else None
-        finally:
-            if _own:
-                conn.close()
 
     def criar_solicitacao_ferias(self, dados: dict) -> int:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute(
-                """
-                INSERT INTO solicitacoes_ferias (
-                    colaborador_id, periodo_aquisitivo_id, data_inicio, data_fim,
-                    dias_solicitados, abono_pecuniario, dias_abono, adiantamento_13,
-                    status, alerta_dobro_clt, criado_em
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    dados["colaborador_id"],
-                    dados["periodo_aquisitivo_id"],
-                    dados["data_inicio"],
-                    dados["data_fim"],
-                    dados["dias_solicitados"],
-                    dados.get("abono_pecuniario", 0),
-                    dados.get("dias_abono", 0),
-                    dados.get("adiantamento_13", 0),
-                    dados.get("status", "PENDENTE_GESTOR"),
-                    dados.get("alerta_dobro_clt", 0),
-                    dados["criado_em"],
-                ),
+        with self._session(write=True) as (conn, _):
+            return int(
+                conn.execute(
+                    text("""
+                        INSERT INTO solicitacoes_ferias (
+                            colaborador_id, periodo_aquisitivo_id, data_inicio, data_fim,
+                            dias_solicitados, abono_pecuniario, dias_abono, adiantamento_13,
+                            status, alerta_dobro_clt, criado_em
+                        ) VALUES (
+                            :colaborador_id, :periodo_aquisitivo_id, :data_inicio, :data_fim,
+                            :dias_solicitados, :abono_pecuniario, :dias_abono, :adiantamento_13,
+                            :status, :alerta_dobro_clt, :criado_em
+                        )
+                        RETURNING id
+                    """),
+                    {
+                        "colaborador_id": dados["colaborador_id"],
+                        "periodo_aquisitivo_id": dados["periodo_aquisitivo_id"],
+                        "data_inicio": dados["data_inicio"],
+                        "data_fim": dados["data_fim"],
+                        "dias_solicitados": dados["dias_solicitados"],
+                        "abono_pecuniario": dados.get("abono_pecuniario", 0),
+                        "dias_abono": dados.get("dias_abono", 0),
+                        "adiantamento_13": dados.get("adiantamento_13", 0),
+                        "status": dados.get("status", "PENDENTE_GESTOR"),
+                        "alerta_dobro_clt": dados.get("alerta_dobro_clt", 0),
+                        "criado_em": dados["criado_em"],
+                    },
+                ).scalar_one()
             )
-            new_id = int(c.lastrowid or 0)
-            if _own:
-                conn.commit()
-            return new_id
-        except Exception:
-            if _own:
-                conn.rollback()
-            raise
-        finally:
-            if _own:
-                conn.close()
 
     def atualizar_status_solicitacao_ferias(
         self,
@@ -268,45 +231,34 @@ class SqlFeriasRepository(SqlRepositoryBase):
         justificativa_decisao: Optional[str],
         decidido_em: str,
     ) -> Optional[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute(
-                """
-                UPDATE solicitacoes_ferias
-                SET status = ?,
-                    aprovado_por_usuario_id = ?,
-                    justificativa_decisao = ?,
-                    decidido_em = ?
-                WHERE id = ?
-                """,
-                (
-                    status,
-                    aprovado_por_usuario_id,
-                    justificativa_decisao,
-                    decidido_em,
-                    solicitacao_id,
-                ),
+        with self._session(write=True) as (conn, _):
+            conn.execute(
+                text("""
+                    UPDATE solicitacoes_ferias
+                    SET status = :status,
+                        aprovado_por_usuario_id = :aprovado_por_usuario_id,
+                        justificativa_decisao = :justificativa_decisao,
+                        decidido_em = :decidido_em
+                    WHERE id = :solicitacao_id
+                """),
+                {
+                    "status": status,
+                    "aprovado_por_usuario_id": aprovado_por_usuario_id,
+                    "justificativa_decisao": justificativa_decisao,
+                    "decidido_em": decidido_em,
+                    "solicitacao_id": solicitacao_id,
+                },
             )
-            if _own:
-                conn.commit()
-        except Exception:
-            if _own:
-                conn.rollback()
-            raise
-        finally:
-            if _own:
-                conn.close()
         return self.buscar_solicitacao_ferias(solicitacao_id)
 
     def consumir_dias_periodo_aquisitivo(
         self, periodo_id: int, dias_gozados_add: int, dias_vendidos_add: int
     ) -> Optional[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute("SELECT * FROM periodos_aquisitivos WHERE id = ?", (periodo_id,))
-            row = c.fetchone()
+        with self._session(write=True) as (conn, _):
+            row = conn.execute(
+                text("SELECT * FROM periodos_aquisitivos WHERE id = :periodo_id"),
+                {"periodo_id": periodo_id},
+            ).mappings().first()
             if not row:
                 return None
             atual = dict(row)
@@ -315,44 +267,29 @@ class SqlFeriasRepository(SqlRepositoryBase):
             direito = int(atual.get("dias_direito") or 30)
             novo_status = "QUITADO" if (novo_gozado + novo_vendido) >= direito else "PARCIAL"
 
-            c.execute(
-                """
-                UPDATE periodos_aquisitivos
-                SET dias_gozados = ?, dias_vendidos = ?, status = ?
-                WHERE id = ?
-                """,
-                (novo_gozado, novo_vendido, novo_status, periodo_id),
+            conn.execute(
+                text("""
+                    UPDATE periodos_aquisitivos
+                    SET dias_gozados = :novo_gozado, dias_vendidos = :novo_vendido, status = :novo_status
+                    WHERE id = :periodo_id
+                """),
+                {
+                    "novo_gozado": novo_gozado,
+                    "novo_vendido": novo_vendido,
+                    "novo_status": novo_status,
+                    "periodo_id": periodo_id,
+                },
             )
-            if _own:
-                conn.commit()
-        except Exception:
-            if _own:
-                conn.rollback()
-            raise
-        finally:
-            if _own:
-                conn.close()
         return self.buscar_periodo_aquisitivo(periodo_id)
 
     def atualizar_status_contratual_colaborador(
         self, colaborador_id: int, status_contratual: str
     ) -> None:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute(
-                "UPDATE colaboradores SET status_contratual = ? WHERE id = ?",
-                (status_contratual, colaborador_id),
+        with self._session(write=True) as (conn, _):
+            conn.execute(
+                text("UPDATE colaboradores SET status_contratual = :status_contratual WHERE id = :colaborador_id"),
+                {"status_contratual": status_contratual, "colaborador_id": colaborador_id},
             )
-            if _own:
-                conn.commit()
-        except Exception:
-            if _own:
-                conn.rollback()
-            raise
-        finally:
-            if _own:
-                conn.close()
 
     def registrar_auditoria_lgpd(
         self,

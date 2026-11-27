@@ -1,45 +1,50 @@
-"""Implementação SQL concreta de `PendenciasRepositoryPort` (Sprint 1 — TASK-088)."""
-from typing import List, Optional
+"""Implementação SQL concreta de `PendenciasRepositoryPort` (Sprint 1 — TASK-088 / ADR-008)."""
+from typing import Any, List, Optional
+
+from sqlalchemy import bindparam, text
 
 from .base import SqlRepositoryBase
 from .shared_queries import listar_liderados_gestor_sql
 
 
-def _build_in_filter(column: str, ids: Optional[List[int]], params: List[object]) -> str:
-    if ids is None:
-        return ""
-    if not ids:
-        return " AND 1 = 0"
-    placeholders = ", ".join(["?"] * len(ids))
-    params.extend(ids)
-    return f" AND {column} IN ({placeholders})"
-
-
 class SqlPendenciasRepository(SqlRepositoryBase):
     def __init__(self, conn=None):
-        self._conn = conn
+        super().__init__(conn=conn)
         self._in_tx = False
 
-
     def listar_liderados_gestor(self, role: str, colaborador_id: Optional[int]) -> List[dict]:
-        conn, should_close = self._acquire_conn()
-        try:
+        with self._session(write=False) as (conn, _):
             return listar_liderados_gestor_sql(conn, role, colaborador_id)
-        finally:
-            if should_close:
-                conn.close()
+
+    def _executar_listagem_filtrada(
+        self,
+        base_sql: str,
+        column: str,
+        liderados_ids: Optional[List[int]],
+        limit: int,
+        offset: int,
+    ) -> List[dict]:
+        if liderados_ids is not None and not liderados_ids:
+            return []
+
+        params: dict[str, Any] = {"limit": limit, "offset": offset}
+        scope_sql = ""
+        if liderados_ids is not None:
+            scope_sql = f" AND {column} IN :liderados_ids"
+            params["liderados_ids"] = list(liderados_ids)
+
+        stmt = text(base_sql.format(scope_sql=scope_sql))
+        if liderados_ids is not None:
+            stmt = stmt.bindparams(bindparam("liderados_ids", expanding=True))
+
+        with self._session(write=False) as (conn, _):
+            return [dict(r) for r in conn.execute(stmt, params).mappings().all()]
 
     def listar_ajustes_pendentes(
         self, liderados_ids: Optional[List[int]] = None, limit: int = 50, offset: int = 0
     ) -> List[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            params: List[object] = []
-            scope_sql = _build_in_filter("a.colaborador_id", liderados_ids, params)
-            params.extend([limit, offset])
-            c.execute(
-                f"""
+        return self._executar_listagem_filtrada(
+            base_sql="""
                 SELECT
                     a.*,
                     c.nome AS colaborador_nome,
@@ -52,26 +57,19 @@ class SqlPendenciasRepository(SqlRepositoryBase):
                   AND NOT EXISTS (SELECT 1 FROM detalhes_atestado da WHERE da.ajuste_id = a.id)
                   {scope_sql}
                 ORDER BY a.id DESC
-                LIMIT ? OFFSET ?
-                """,
-                tuple(params),
-            )
-            return [dict(r) for r in c.fetchall()]
-        finally:
-            if _own:
-                conn.close()
+                LIMIT :limit OFFSET :offset
+            """,
+            column="a.colaborador_id",
+            liderados_ids=liderados_ids,
+            limit=limit,
+            offset=offset,
+        )
 
     def listar_atestados_pendentes(
         self, liderados_ids: Optional[List[int]] = None, limit: int = 50, offset: int = 0
     ) -> List[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            params: List[object] = []
-            scope_sql = _build_in_filter("a.colaborador_id", liderados_ids, params)
-            params.extend([limit, offset])
-            c.execute(
-                f"""
+        return self._executar_listagem_filtrada(
+            base_sql="""
                 SELECT
                     d.id AS atestado_id,
                     d.ajuste_id,
@@ -95,26 +93,19 @@ class SqlPendenciasRepository(SqlRepositoryBase):
                 WHERE a.status = 'PENDENTE'
                   {scope_sql}
                 ORDER BY d.id DESC
-                LIMIT ? OFFSET ?
-                """,
-                tuple(params),
-            )
-            return [dict(r) for r in c.fetchall()]
-        finally:
-            if _own:
-                conn.close()
+                LIMIT :limit OFFSET :offset
+            """,
+            column="a.colaborador_id",
+            liderados_ids=liderados_ids,
+            limit=limit,
+            offset=offset,
+        )
 
     def listar_inconsistencias_abertas(
         self, liderados_ids: Optional[List[int]] = None, limit: int = 50, offset: int = 0
     ) -> List[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            params: List[object] = []
-            scope_sql = _build_in_filter("i.colaborador_id", liderados_ids, params)
-            params.extend([limit, offset])
-            c.execute(
-                f"""
+        return self._executar_listagem_filtrada(
+            base_sql="""
                 SELECT
                     i.*,
                     c.nome AS colaborador_nome,
@@ -126,26 +117,19 @@ class SqlPendenciasRepository(SqlRepositoryBase):
                 WHERE i.status = 'ABERTA'
                   {scope_sql}
                 ORDER BY i.data DESC, i.id DESC
-                LIMIT ? OFFSET ?
-                """,
-                tuple(params),
-            )
-            return [dict(r) for r in c.fetchall()]
-        finally:
-            if _own:
-                conn.close()
+                LIMIT :limit OFFSET :offset
+            """,
+            column="i.colaborador_id",
+            liderados_ids=liderados_ids,
+            limit=limit,
+            offset=offset,
+        )
 
     def listar_solicitacoes_escala_pendentes(
         self, liderados_ids: Optional[List[int]] = None, limit: int = 50, offset: int = 0
     ) -> List[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            params: List[object] = []
-            scope_sql = _build_in_filter("s.colaborador_id", liderados_ids, params)
-            params.extend([limit, offset])
-            c.execute(
-                f"""
+        return self._executar_listagem_filtrada(
+            base_sql="""
                 SELECT
                     s.*,
                     c.nome AS colaborador_nome,
@@ -157,60 +141,39 @@ class SqlPendenciasRepository(SqlRepositoryBase):
                 WHERE s.status = 'PENDENTE'
                   {scope_sql}
                 ORDER BY s.id DESC
-                LIMIT ? OFFSET ?
-                """,
-                tuple(params),
-            )
-            return [dict(r) for r in c.fetchall()]
-        finally:
-            if _own:
-                conn.close()
+                LIMIT :limit OFFSET :offset
+            """,
+            column="s.colaborador_id",
+            liderados_ids=liderados_ids,
+            limit=limit,
+            offset=offset,
+        )
 
     def buscar_inconsistencia_por_id(self, inconsistencia_id: int) -> Optional[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute("SELECT * FROM inconsistencias_coleta WHERE id = ?", (inconsistencia_id,))
-            row = c.fetchone()
+        with self._session(write=False) as (conn, _):
+            row = conn.execute(
+                text("SELECT * FROM inconsistencias_coleta WHERE id = :inconsistencia_id"),
+                {"inconsistencia_id": inconsistencia_id},
+            ).mappings().first()
             return dict(row) if row else None
-        finally:
-            if _own:
-                conn.close()
 
     def resolver_inconsistencia(self, inconsistencia_id: int, resolvido_em: str) -> Optional[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            c.execute(
-                """
-                UPDATE inconsistencias_coleta
-                SET status = 'RESOLVIDA', resolvido_em = ?
-                WHERE id = ?
-                """,
-                (resolvido_em, inconsistencia_id),
+        with self._session(write=True) as (conn, _):
+            conn.execute(
+                text("""
+                    UPDATE inconsistencias_coleta
+                    SET status = 'RESOLVIDA', resolvido_em = :resolvido_em
+                    WHERE id = :inconsistencia_id
+                """),
+                {"resolvido_em": resolvido_em, "inconsistencia_id": inconsistencia_id},
             )
-            if _own:
-                conn.commit()
-        except Exception:
-            if _own:
-                conn.rollback()
-            raise
-        finally:
-            if _own:
-                conn.close()
         return self.buscar_inconsistencia_por_id(inconsistencia_id)
 
     def listar_ferias_pendentes(
         self, liderados_ids: Optional[List[int]] = None, limit: int = 50, offset: int = 0
     ) -> List[dict]:
-        conn, _own = self._acquire_conn()
-        try:
-            c = conn.cursor()
-            params: List[object] = []
-            scope_sql = _build_in_filter("s.colaborador_id", liderados_ids, params)
-            params.extend([limit, offset])
-            c.execute(
-                f"""
+        return self._executar_listagem_filtrada(
+            base_sql="""
                 SELECT
                     s.*,
                     c.nome AS colaborador_nome,
@@ -222,11 +185,10 @@ class SqlPendenciasRepository(SqlRepositoryBase):
                 WHERE s.status = 'PENDENTE_GESTOR'
                   {scope_sql}
                 ORDER BY s.data_inicio ASC, s.id DESC
-                LIMIT ? OFFSET ?
-                """,
-                tuple(params),
-            )
-            return [dict(r) for r in c.fetchall()]
-        finally:
-            if _own:
-                conn.close()
+                LIMIT :limit OFFSET :offset
+            """,
+            column="s.colaborador_id",
+            liderados_ids=liderados_ids,
+            limit=limit,
+            offset=offset,
+        )
