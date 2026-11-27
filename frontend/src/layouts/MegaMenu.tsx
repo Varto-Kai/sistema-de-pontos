@@ -110,16 +110,21 @@ export function MegaMenu({ groups, role, queueLength, integrity, clock, roleLabe
           role="group"
           aria-label={openGroup.title}
           className={cn(
-            'mega-panel absolute left-0 top-full z-50 rounded-[var(--r-xl)] border border-[var(--p-line)] bg-[var(--p-card)] p-6 shadow-[var(--shadow-float)]',
+            'mega-panel absolute left-0 top-full z-50 rounded-[var(--r-xl)] border border-[var(--p-line)] bg-[var(--p-card)] p-5 shadow-[var(--shadow-float)]',
             openGroup.items.length <= 2
-              ? 'w-[min(600px,calc(100vw-2rem))]'
-              : 'w-[min(860px,calc(100vw-2rem))]'
+              ? 'w-[min(560px,calc(100vw-2rem))]'
+              : 'w-[min(740px,calc(100vw-2rem))]'
           )}
         >
-          <div className="grid grid-cols-12 gap-6">
-            <div className="col-span-8">
+          <div className="grid grid-cols-12 gap-5">
+            <div className="col-span-7">
               <p className="t-label text-[var(--p-muted)]">{openGroup.title}</p>
-              <ul className="mt-3 grid grid-cols-2 gap-x-6 gap-y-0.5">
+              <ul
+                className={cn(
+                  'mt-3 grid gap-x-3 gap-y-1.5',
+                  openGroup.items.length <= 2 ? 'grid-cols-1' : 'grid-cols-2'
+                )}
+              >
                 {openGroup.items.map((item) => {
                   const Icon = item.icon;
                   const badge = item.badge?.(queueLength);
@@ -129,22 +134,17 @@ export function MegaMenu({ groups, role, queueLength, integrity, clock, roleLabe
                         to={item.url}
                         aria-current={location.pathname === item.url ? 'page' : undefined}
                         className={cn(
-                          'group flex items-start gap-3 rounded-[var(--r-md)] px-3 py-2.5 transition-colors duration-[var(--m-in)]',
+                          'group flex items-center gap-3 rounded-[var(--r-md)] px-3 py-2.5 transition-colors duration-[var(--m-in)]',
                           'hover:bg-[var(--p-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-accent)]',
                           location.pathname === item.url && 'bg-[var(--p-bg)]'
                         )}
                       >
                         <Icon
-                          className="mt-0.5 size-4 shrink-0 text-[var(--p-accent)]"
+                          className="size-4 shrink-0 text-[var(--p-accent)]"
                           aria-hidden="true"
                         />
-                        <span className="min-w-0">
-                          <span className="block text-sm font-medium leading-tight text-[var(--p-ink)]">
-                            {resolveTitle(item.title, role)}
-                          </span>
-                          <span className="mt-0.5 block font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--p-muted)]">
-                            {item.url}
-                          </span>
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium leading-tight text-[var(--p-ink)]">
+                          {resolveTitle(item.title, role)}
                         </span>
                         {badge && (
                           <span className="ml-auto rounded-[var(--r-sm)] border border-[var(--warn)]/40 px-1.5 py-0.5 font-mono text-[10px] text-[var(--warn)]">
@@ -158,7 +158,7 @@ export function MegaMenu({ groups, role, queueLength, integrity, clock, roleLabe
               </ul>
             </div>
 
-            <aside className="col-span-4 border-l border-[var(--p-line)] pl-6">
+            <aside className="col-span-5 border-l border-[var(--p-line)] pl-5">
               <p className="t-label text-[var(--p-muted)]">Sessão</p>
               <p className="mt-2 text-sm font-medium text-[var(--p-ink)]">{roleLabel}</p>
 

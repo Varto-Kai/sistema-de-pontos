@@ -4,7 +4,7 @@
 
 /*
  * Kairós — Cockpit Editorial (Papel & Selo)
- * software · split · palette papel-e-selo (brand override) · Urbanist + DM Mono
+ * software · split · palette papel-e-selo (brand override) · IBM Plex Sans + IBM Plex Mono
  * nav-mega · footer-columns · close-word · inverse-band · pill · initial
  * grounds bg-dots + bg-band · effect grain-gradient (entrada/público)
  * moments liquid-type (login) + giant-type-pass (admissão pública)
@@ -134,9 +134,9 @@
 }
 
 @theme inline {
-  --font-display: "Urbanist", sans-serif;
-  --font-sans: "Urbanist", sans-serif;
-  --font-mono: "DM Mono", ui-monospace, monospace;
+  --font-display: "IBM Plex Sans", sans-serif;
+  --font-sans: "IBM Plex Sans", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -200,9 +200,14 @@
     color: var(--p-ink);
     font-family: var(--font-sans);
     font-weight: 400;
-    letter-spacing: -0.01em;
+    line-height: 1.5;
+    text-wrap: pretty;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  .dark body {
+    letter-spacing: 0.005em;
   }
 
   ::selection {
@@ -221,57 +226,62 @@
   font-family: var(--font-display);
   font-size: clamp(2.5rem, 5vw, 4.5rem);
   line-height: 1.02;
-  font-weight: 500;
-  letter-spacing: -0.04em;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
 }
 
 .t-display-l {
   font-family: var(--font-display);
   font-size: clamp(2rem, 3.4vw, 3rem);
   line-height: 1.05;
-  font-weight: 500;
-  letter-spacing: -0.03em;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
 }
 
 .t-display-m {
   font-family: var(--font-display);
   font-size: 2rem;
   line-height: 1.1;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.02em;
+  text-wrap: balance;
 }
 
 .t-h3 {
   font-family: var(--font-display);
   font-size: 1.25rem;
   line-height: 1.4;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.01em;
+  text-wrap: balance;
 }
 
 .t-label {
   font-family: var(--font-mono);
   font-size: 0.75rem;
-  line-height: 1.33;
+  line-height: 1.35;
   font-weight: 500;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
 }
 
 .t-micro {
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  line-height: 1.27;
+  font-size: 0.75rem;
+  line-height: 1.35;
   font-weight: 400;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
 .t-stat {
   font-family: var(--font-display);
   font-size: clamp(2.25rem, 4vw, 3.5rem);
   line-height: 1;
-  font-weight: 500;
-  letter-spacing: -0.03em;
+  font-weight: 600;
+  letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -279,8 +289,8 @@
   font-family: var(--font-display);
   font-size: 2rem;
   line-height: 1;
-  font-weight: 500;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  letter-spacing: -0.015em;
   font-variant-numeric: tabular-nums;
 }
 

@@ -183,9 +183,6 @@ export function CommandPalette({
                       <span className="block truncate text-sm font-medium text-[var(--p-ink)]">
                         {action.label}
                       </span>
-                      <span className="block truncate font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--p-muted)]">
-                        {action.hint}
-                      </span>
                     </span>
                     <ArrowRight
                       className={cn(
