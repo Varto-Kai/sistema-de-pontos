@@ -152,8 +152,8 @@ def require_role(allowed_roles: List[str]):
     return role_checker
 
 
-from ..adapters.biometria import LocalBiometriaAdapter
-_biometria_adapter = LocalBiometriaAdapter()
+from ..adapters.biometria import DisabledBiometriaAdapter
+_biometria_adapter = DisabledBiometriaAdapter()
 
 def get_biometria_port() -> BiometriaFacialPort:
     return _biometria_adapter

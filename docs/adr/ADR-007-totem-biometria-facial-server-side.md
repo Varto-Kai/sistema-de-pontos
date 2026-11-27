@@ -1,6 +1,6 @@
 # ADR 007: Totem de Autoatendimento com Biometria Facial Server-Side e Fallback Conforme Portaria 671/2021
 
-**Status:** APROVADO  
+**Status:** PARCIALMENTE SUSPENSO (Biometria Facial desativada em 2026-11-27 até integração de motor real)  
 **Data:** 2026-11-17  
 **Decisores:** Victor Lacerda (@Varto-Kai) & Time de Arquitetura  
 **Contexto do Projeto:** Kairós Core - Terminal Coletivo de Ponto na Entrada da Empresa (REP-P / Portaria MTP 671/2021 & LGPD)
@@ -67,3 +67,13 @@ Decidiu-se pela arquitetura de **Totem Homologado com Matching Facial Server-Sid
 ### Consequências Negativas / Trade-offs Mitigados:
 - **Dependência de Latência de Rede no Modo Online:** Mitigada pelo Modo de Contingência Offline que assume automaticamente a coleta caso a requisição ao servidor expire.
 - **Calibração de Câmera e Iluminação:** Mitigada pela orientação visual de enquadramento na UI e pelo botão de fallback por PIN disponível a qualquer momento.
+
+---
+
+## 4. Adendo (2026-11-27) — Suspensão Temporária da Biometria Facial Simulada
+
+Por decisão de produto e compliance (TASK-150 / Issue #163), o adaptador simulado `LocalBiometriaAdapter` foi removido do servidor até a contratação e integração de um motor biométrico facial real com prova de vida certificada:
+
+- **Adapter Desativado (`DisabledBiometriaAdapter`):** Substitui `LocalBiometriaAdapter` na injeção de dependência de `BiometriaFacialPort`, levantando `ServiceUnavailableError` (HTTP `503`) nos métodos `extrair_embedding`, `calcular_similaridade` e `validar_liveness`, orientando o uso de Matrícula/CPF + PIN de Ponto.
+- **Preservação de Contrato e Schema:** A porta `BiometriaFacialPort`, a tabela `colaboradores_biometria_facial` e o marcador passivo `BIOMETRIA_FALLBACK_PIN` permanecem intactos para futura ativação sem migrações destrutivas.
+- **Operação do Totem:** O Totem de Autoatendimento opera diretamente via Matrícula/CPF + PIN, mantendo a câmera ativa exclusivamente para captura de foto simples de auditoria visual em cada marcação (online e offline).
