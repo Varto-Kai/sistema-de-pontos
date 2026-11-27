@@ -144,17 +144,16 @@ def find_free_port():
 
 
 @pytest.mark.skipif(sync_playwright is None, reason="playwright não instalado")
-def test_tc_atraso_005_e2e_exibicao_aviso_vermelho_e_popup_obrigatorio():
+def test_tc_atraso_005_e2e_coleta_livre_irrestrita_sem_bloqueio():
     """
-    TC-ATRASO-005 (E2E Playwright):
-    Reproduz o fluxo do usuário:
-    1. Acessa a aplicação e loga como colaborador às 08:00+ (horário atual fora do estipulado).
-    2. Valida exibição do aviso em vermelho:
-       'marcação de ponto em atraso. Por favor justifique para que seu gestor faça avaliação posterior'.
-    3. Clica para registrar ponto sem justificativa.
-    4. Valida se apareceu o pop-up modal '#modal-justificativa-atraso' com o aviso em vermelho.
-    5. Preenche a justificativa no pop-up e confirma.
-    6. Valida que o ponto foi gravado com sucesso e recibo fiscal gerado.
+    TC-ATRASO-005 (E2E Playwright — Portaria 671 Art. 74/80):
+    Valida a COLETA LIVRE E IRRESTRITA no cockpit Kairós:
+    1. Loga como colaborador (credenciais reais do backend).
+    2. Valida que NÃO há cartão de bloqueio pré-registro por atraso.
+    3. Registra ponto mesmo fora do horário estipulado -> HTTP 200 (sem 422).
+    4. Valida que o comprovante fiscal (NSR + hash SHA-256 + selo) é exibido.
+    5. Valida que a justificativa é voluntária e só aparece APÓS o registro
+       (observação pós-batida), nunca como pré-condição.
     """
     reset_ambiente()
     port = find_free_port()
@@ -181,43 +180,40 @@ def test_tc_atraso_005_e2e_exibicao_aviso_vermelho_e_popup_obrigatorio():
 
             page.goto(url)
 
-            # 1. Login como Colaborador
+            # 1. Login como Colaborador (credenciais reais do backend, digitadas manualmente)
             page.fill("#login-email", "colaborador@tangerino.com.br")
             page.fill("#login-senha", "colab123")
             page.click("#login-btn-submit")
 
             page.wait_for_selector("#aba-registro", state="visible", timeout=8000)
 
-            # 2. Como o horário atual é fora de 08:00 (ex: 10:xx), o aviso em vermelho deve estar visível
-            page.wait_for_selector("#card-justificativa-divergencia", state="visible", timeout=5000)
-            card_desc = page.locator("#justificativa-alerta-desc")
-            assert "marcação de ponto em atraso. Por favor justifique para que seu gestor faça avaliação posterior" in card_desc.inner_text()
+            # 2. Sem cartão de bloqueio pré-registro (coleta livre — sem 422, sem modal obrigatório)
+            assert page.locator("#card-justificativa-divergencia").count() == 0
+            assert page.locator("#modal-justificativa-atraso").count() == 0
 
-            # 3. Informa a senha e tenta registrar sem justificativa
+            # 3. Registra ponto mesmo fora do horário estipulado (atraso) -> aceito com 200
             page.fill("#registro-senha-usuario", "colab123")
             page.click("#btn-registrar-ponto")
 
-            # 4. Validar se apareceu o POP-UP
-            modal = page.locator("#modal-justificativa-atraso")
-            modal.wait_for(state="visible", timeout=5000)
-
-            # Validar texto no pop-up
-            aviso_popup = page.locator("#modal-justificativa-aviso-texto")
-            assert "marcação de ponto em atraso. Por favor justifique para que seu gestor faça avaliação posterior" in aviso_popup.inner_text()
-
-            # 5. Tenta confirmar sem preencher no pop-up
-            page.click("#btn-confirmar-justificativa-modal")
-            erro_modal = page.locator("#modal-justificativa-erro")
-            erro_modal.wait_for(state="visible", timeout=3000)
-
-            # 6. Preenche a justificativa no pop-up e confirma
-            page.fill("#modal-input-justificativa-atraso", "Atraso no trânsito da Avenida Paulista")
-            page.click("#btn-confirmar-justificativa-modal")
-
-            # 7. Validar que o registro é concluído e o recibo/feedback aparece
+            # Feedback de sucesso (registro concluído, não bloqueado)
             feedback = page.locator("#registro-feedback")
             feedback.wait_for(state="visible", timeout=8000)
-            assert "Marcação registrada" in feedback.inner_text()
+            assert "Marcação registrada com sucesso" in feedback.inner_text()
+
+            # 4. Comprovante fiscal exibido (NSR + hash SHA-256 + selo de verificação)
+            page.wait_for_selector('text=Selado', timeout=8000)
+            assert page.locator('text=Selado').count() == 1
+            assert page.locator('text=Hash SHA-256').count() == 1
+
+            # 5. Justificativa voluntária APÓS o registro (observação, não pré-condição)
+            # O formulário de observação já está visível com o comprovante.
+            page.wait_for_selector('text=Observação (opcional — Portaria 671)', timeout=5000)
+            page.fill('textarea', 'Atraso no trânsito — registro livre conforme Portaria 671.')
+            page.click('button:has-text("Salvar observação")')
+
+            feedback2 = page.locator("#registro-feedback")
+            feedback2.wait_for(state="visible", timeout=5000)
+            assert "Observação anotada" in feedback2.inner_text()
 
             browser.close()
     finally:

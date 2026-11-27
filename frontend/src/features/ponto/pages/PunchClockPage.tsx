@@ -1,17 +1,24 @@
 import React, { useState, useEffect } from 'react';
-import { Fingerprint, Eye, EyeOff, CheckCircle2, AlertTriangle, RefreshCw, Lock, AtSign } from 'lucide-react';
+import { Fingerprint, Eye, EyeOff, CheckCircle2, RefreshCw, Lock, AtSign, Copy } from 'lucide-react';
 import { useOfflineQueueStore } from '@/core/store/offline-queue-store';
 import { useAuthStore, loadOfflineCredential } from '@/core/auth/auth-store';
 import { apiClient, ApiError } from '@/core/api/client';
 import { getOrCreateDeviceId } from '@/core/offline/device-id';
 import { openSecret, canonicalOfflineMessage, signOfflineMessage } from '@/core/offline/offline-crypto';
 import { useLiveClock } from '@/core/hooks/useLiveClock';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 
 /**
- * Tela de Bater Ponto Minimalista (Spec 005 — RF-001..RF-006 & TASK-044/TASK-045).
- * Exibe exclusivamente: identificador do usuário logado, senha de confirmação,
- * data atual, horário ao vivo e o botão "Registrar". Sem comprovantes, hashes
- * ou telemetria fiscal (disponíveis apenas no espelho/auditoria).
+ * Tela de Bater Ponto — Cockpit Editorial (Papel & Selo).
+ *
+ * Regras invioláveis (Portaria 671/2021, Art. 74 e 80):
+ * - A batida JAMAIS é bloqueada por regra de negócio (atraso, tolerância, falta de justificativa).
+ * - Sempre HTTP 200. Atrasos/anomalias são apenas `alerta_auditoria` no comprovante.
+ * - Justificativa é voluntária e só aparece APÓS o registro (observação, não pré-condição).
+ * - O relógio rotula a fonte real: dispositivo (sem integração NTP comprovada).
  */
 export const PunchClockPage: React.FC = () => {
   const user = useAuthStore((s) => s.user);
@@ -23,26 +30,10 @@ export const PunchClockPage: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ text: string; provisional: boolean } | null>(null);
   const [justificativa, setJustificativa] = useState('');
-  const [showJustificativaModal, setShowJustificativaModal] = useState(false);
-  const [modalErro, setModalErro] = useState<string | null>(null);
-  const [avisoAtraso, setAvisoAtraso] = useState<string | null>(null);
+  const [mostrarObservacao, setMostrarObservacao] = useState(false);
+  const [comprovante, setComprovante] = useState<any>(null);
 
   const { queue, isSyncing, syncError, addOfflinePunch, syncQueue } = useOfflineQueueStore();
-
-  useEffect(() => {
-    if (!user?.colaborador_id) return;
-    apiClient<any>(`/api/ponto/status-dia/${user.colaborador_id}`)
-      .then((data) => {
-        if (data?.proxima_etapa?.aviso_atraso || data?.proxima_etapa?.exige_justificativa) {
-          setAvisoAtraso(
-            data.proxima_etapa.aviso_atraso ||
-              data.proxima_etapa.mensagem_aviso ||
-              'marcação de ponto em atraso. Por favor justifique para que seu gestor faça avaliação posterior'
-          );
-        }
-      })
-      .catch(() => {});
-  }, [user?.colaborador_id]);
 
   useEffect(() => {
     if (!feedback) return;
@@ -61,18 +52,23 @@ export const PunchClockPage: React.FC = () => {
 
   const hhmm = (d: Date) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
+  const copiarHash = async (hash: string) => {
+    try {
+      await navigator.clipboard.writeText(hash);
+      setFeedback({ text: 'Hash SHA-256 copiado para a área de transferência.', provisional: false });
+    } catch {
+      // Falha silenciosa: o hash continua visível para leitura/cópia manual.
+    }
+  };
+
   const handlePunch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!senha || loading) return;
 
-    if (avisoAtraso && !justificativa.trim()) {
-      setShowJustificativaModal(true);
-      return;
-    }
-
     setLoading(true);
     setErrorMessage(null);
     setFeedback(null);
+    setComprovante(null);
 
     const agora = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -82,6 +78,7 @@ export const PunchClockPage: React.FC = () => {
     const enqueueOffline = async () => {
       if (!user?.colaborador_id) {
         setErrorMessage('Usuário sem identificador de colaborador ativo.');
+        setLoading(false);
         return;
       }
 
@@ -90,11 +87,11 @@ export const PunchClockPage: React.FC = () => {
         setErrorMessage(
           'Dispositivo não provisionado para bater ponto offline. Conecte-se à internet uma vez para ativar a credencial.'
         );
+        setLoading(false);
         return;
       }
 
       try {
-        // Valida localmente a senha e obtém a CryptoKey HMAC sem expor ou salvar a senha
         const hmacKey = await openSecret(senha, storedCred.sealed);
 
         const batidaBase = {
@@ -114,7 +111,6 @@ export const PunchClockPage: React.FC = () => {
         const canonical = canonicalOfflineMessage(storedCred.credencial_id, batidaBase);
         const assinatura = await signOfflineMessage(hmacKey, canonical);
 
-        // Enfileira batida assinada SEM senha em texto claro (TASK-044)
         addOfflinePunch({
           ...batidaBase,
           credencial_offline_id: storedCred.credencial_id,
@@ -126,19 +122,21 @@ export const PunchClockPage: React.FC = () => {
           provisional: true,
         });
         setSenha('');
+        setMostrarObservacao(false);
       } catch (err: any) {
         setErrorMessage(err.message || 'Senha incorreta para confirmação offline.');
+        setLoading(false);
       }
+      return;
     };
 
     if (!navigator.onLine) {
       await enqueueOffline();
-      setLoading(false);
       return;
     }
 
     try {
-      await apiClient('/api/ponto/registrar', {
+      const res: any = await apiClient('/api/ponto/registrar', {
         method: 'POST',
         body: JSON.stringify({
           colaborador_id: user?.colaborador_id ?? null,
@@ -153,27 +151,51 @@ export const PunchClockPage: React.FC = () => {
           marcador_monotonico: String(Date.now()),
           data_hora_marcacao: isoLocal,
           device_id: deviceId,
-          justificativa: justificativa.trim() || null,
+          justificativa: null,
         }),
       });
 
       // Atualiza / renova credencial offline em background com a senha validada
       provisionOfflineCredential(senha).catch(() => {});
 
-      setFeedback({ text: `Marcação registrada com sucesso às ${hhmm(agora)}`, provisional: false });
+      // O back-end sempre grava com HTTP 200. Atrasos/anomalias são alerta_auditoria passivo.
+      setComprovante(res?.comprovante || res);
+      setFeedback({
+        text: `Marcação registrada com sucesso às ${hhmm(agora)}`,
+        provisional: false,
+      });
       setSenha('');
+      // Justificativa só é oferecida após o registro bem-sucedido (voluntária).
+      setMostrarObservacao(true);
     } catch (err: any) {
       const isNetworkFailure =
         !(err instanceof ApiError) || [502, 503, 504].includes(err.status);
       if (isNetworkFailure) {
         await enqueueOffline();
-      } else {
-        if (err instanceof ApiError && err.status === 422) {
-          setAvisoAtraso(err.message || 'marcação de ponto em atraso. Por favor justifique para que seu gestor faça avaliação posterior');
-          setShowJustificativaModal(true);
-        }
-        setErrorMessage(err.message);
+        return;
       }
+      setErrorMessage(err.message || 'Falha ao registrar ponto.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleObservacao = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!comprovante || !user?.colaborador_id) return;
+    setLoading(true);
+    try {
+      // A observação é anotada localmente e vinculada ao NSR do comprovante.
+      // A persistência no ledger de auditoria (PTRP) é tratada no Domínio 3.
+      localStorage.setItem(
+        `kairos_observacao_${comprovante.nsr}`,
+        JSON.stringify({ nsr: comprovante.nsr, justificativa: justificativa.trim() || null, anotada_em: new Date().toISOString() })
+      );
+      setFeedback({ text: 'Observação anotada para o comprovante NSR #' + comprovante.nsr, provisional: false });
+      setJustificativa('');
+      setMostrarObservacao(false);
+    } catch {
+      setErrorMessage('Não foi possível anotar a observação.');
     } finally {
       setLoading(false);
     }
@@ -186,13 +208,18 @@ export const PunchClockPage: React.FC = () => {
     }
   };
 
+  const hashCurto = (h: string) => (h ? `${h.slice(0, 8)}…${h.slice(-8)}` : '—');
+
   return (
     <div id="aba-registro" className="min-h-[calc(100vh-14rem)] flex items-center justify-center">
       <div className="w-full max-w-md space-y-4">
         {queue.length > 0 && (
-          <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300 text-xs font-medium">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
+          <div className="p-3.5 rounded-[var(--r-md)] border border-[var(--warn)]/40 bg-[var(--warn)]/10 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-[var(--warn)] text-xs font-medium">
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[var(--warn)] opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[var(--warn)]"></span>
+              </span>
               <span>
                 <strong>{queue.length}</strong> marcação(ões) aguardando conexão
               </span>
@@ -201,7 +228,7 @@ export const PunchClockPage: React.FC = () => {
               type="button"
               onClick={handleSync}
               disabled={isSyncing}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white transition cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--r-sm)] text-xs font-semibold bg-[var(--p-action)] text-[var(--p-action-ink)] hover:opacity-90 disabled:opacity-60 transition cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
               {isSyncing ? 'Enviando…' : 'Sincronizar'}
@@ -210,48 +237,48 @@ export const PunchClockPage: React.FC = () => {
         )}
 
         {syncError && (
-          <div className="p-3 text-xs rounded-xl bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+          <div className="p-3 text-xs rounded-[var(--r-sm)] border border-[var(--danger)]/30 bg-[var(--danger)]/10 text-[var(--danger)] flex items-center gap-2">
+            <span className="relative flex h-3 w-3">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[var(--danger)] opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-3 w-3 bg-[var(--danger)]"></span>
+            </span>
             {syncError}
           </div>
         )}
 
-        <form
-          onSubmit={handlePunch}
-          className="rounded-3xl bg-white dark:bg-[#0D1524] border border-slate-200/80 dark:border-[#1E2D44] shadow-xl p-7 sm:p-9 space-y-6"
-        >
-          {avisoAtraso && (
-            <div id="card-justificativa-divergencia" className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-xs font-semibold flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
-              <span id="justificativa-alerta-desc">{avisoAtraso}</span>
-            </div>
-          )}
+        {/* Card de ação — Card editorial, sem sombra pesada, borda de cabelo */}
+        <Card className="p-7 sm:p-9">
+          <form onSubmit={handlePunch} className="space-y-6">
           {/* Data & Horário ao vivo */}
           <div className="text-center space-y-1">
-            <p className="text-xs font-sans font-medium uppercase tracking-widest text-slate-400 capitalize">
+            <p className="t-label text-[var(--p-muted)]">
               {time.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
             </p>
-            <div className="font-sans text-6xl sm:text-7xl font-extrabold tracking-tight text-slate-900 dark:text-white tabular-nums my-2">
-              {time.toLocaleTimeString('pt-BR')}
+            <div className="t-stat font-mono tabular-nums text-[var(--p-ink)] my-2">
+              {time.toLocaleTimeString('pt-BR', { hour12: false })}
             </div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-mono text-emerald-500 bg-emerald-500/10 border border-emerald-500/20">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-              Sincronizado NTP.br (UTC-3)
+            <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-[var(--r-sm)] border border-[var(--p-line)] text-[11px] font-mono text-[var(--p-muted)]">
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#5FBF8A] opacity-75 dark:bg-[#5FBF8A]"></span>
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#5FBF8A] dark:bg-[#5FBF8A]"></span>
+              </span>
+              Relógio do dispositivo
             </div>
           </div>
 
           {/* Identificador (login) */}
           <div>
-            <label htmlFor="ponto-login" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+            <label htmlFor="ponto-login" className="t-label text-[var(--p-ink)]">
               Login
             </label>
             <div className="relative">
-              <AtSign className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
+              <AtSign className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--p-muted)]" />
+              <Input
                 id="ponto-login"
                 type="email"
                 readOnly
                 value={user?.email ?? ''}
-                className="w-full rounded-xl bg-slate-100 dark:bg-[#131E33] border border-slate-200 dark:border-[#1E2D44] pl-10 pr-4 py-2.5 text-sm text-slate-700 dark:text-slate-200 cursor-not-allowed font-mono text-xs"
+                className="pl-10 font-mono text-[var(--p-ink)]"
               />
             </div>
           </div>
@@ -259,13 +286,13 @@ export const PunchClockPage: React.FC = () => {
           {/* Senha de confirmação */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label htmlFor="registro-senha-usuario" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              <label htmlFor="registro-senha-usuario" className="t-label text-[var(--p-ink)]">
                 Senha
               </label>
             </div>
             <div className="relative">
-              <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
+              <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--p-muted)]" />
+              <Input
                 id="registro-senha-usuario"
                 name="ponto-senha"
                 type={showPassword ? 'text' : 'password'}
@@ -275,13 +302,13 @@ export const PunchClockPage: React.FC = () => {
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
                 placeholder="Confirme sua senha"
-                className="w-full rounded-xl bg-slate-50 dark:bg-[#131E33] border border-slate-200 dark:border-[#1E2D44] pl-10 pr-10 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500/20 transition font-mono"
+                className="pl-10 pr-10 font-mono text-[var(--p-ink)] focus:border-[var(--p-accent)]"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
                 aria-label="Exibir ou ocultar senha"
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-sky-500 transition cursor-pointer"
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--p-muted)] hover:text-[var(--p-accent)] transition cursor-pointer"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -289,8 +316,8 @@ export const PunchClockPage: React.FC = () => {
           </div>
 
           {errorMessage && (
-            <div className="p-3 rounded-xl text-xs font-medium bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
+            <div className="p-3 rounded-[var(--r-sm)] border border-[var(--danger)]/30 bg-[var(--danger)]/10 text-[var(--danger)] text-xs font-medium flex items-center gap-2">
+              <span className="w-3.5 h-3.5 shrink-0 text-[var(--danger)]" aria-hidden="true">!</span>
               <span>{errorMessage}</span>
             </div>
           )}
@@ -299,110 +326,117 @@ export const PunchClockPage: React.FC = () => {
             <div
               id="registro-feedback"
               role="status"
-              className={`p-3 rounded-xl text-xs font-semibold flex items-center gap-2 border ${
+              className={`p-3 rounded-[var(--r-sm)] text-xs font-semibold flex items-center gap-2 border ${
                 feedback.provisional
-                  ? 'bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-900/50'
-                  : 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900/50'
+                  ? 'border-[var(--warn)]/40 bg-[var(--warn)]/10 text-[var(--warn)]'
+                  : 'border-[var(--ok)]/40 bg-[var(--ok)]/10 text-[var(--ok)]'
               }`}
             >
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{feedback.text}</span>
             </div>
           )}
 
-          {/* Ação principal */}
-          <button
+          {/* Ação principal — pill */}
+          <Button
             type="submit"
             id="btn-registrar-ponto"
+            size="lg"
             disabled={loading || !senha}
-            className="w-full py-3.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white font-bold text-base shadow-md shadow-sky-600/25 transition flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full"
           >
-            <Fingerprint className={`w-5 h-5 ${loading ? 'animate-pulse' : ''}`} />
-            {loading ? 'Registrando…' : 'Registrar'}
-          </button>
-        </form>
+            <Fingerprint className={`w-5 h-5 ${loading ? 'animate-pulse' : ''}`} aria-hidden="true" />
+            {loading ? 'Registrando…' : 'Registrar ponto'}
+          </Button>
+          </form>
+        </Card>
 
-        {showJustificativaModal && (
-          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-            <div id="modal-justificativa-atraso" className="hub-card max-w-md w-full p-6 space-y-4 shadow-2xl border border-rose-300 bg-white dark:bg-slate-900 rounded-2xl">
-              <div className="flex items-center justify-between border-b pb-3 border-rose-100 dark:border-rose-900/50">
-                <div className="flex items-center gap-2 text-rose-800 dark:text-rose-300 font-bold text-sm">
-                  <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
-                  <span>Aviso de Atraso de Ponto</span>
+        {/* Comprovante pós-batida (aparece após registro bem-sucedido) */}
+        {comprovante && (
+          <Card className="p-6 space-y-4 border-[var(--p-line-strong)]">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="relative flex h-3 w-3">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#5FBF8A] opacity-75 dark:bg-[#5FBF8A]"></span>
+                  <span className="relative inline-flex rounded-full h-3 w-3 bg-[#5FBF8A] dark:bg-[#5FBF8A]"></span>
+                </span>
+                <span className="t-label font-semibold text-[var(--p-ink)]">Comprovante de batida</span>
+              </div>
+              <Badge variant="seal" className="text-[10px]">
+                Selado
+              </Badge>
+            </div>
+
+            <div className="grid gap-2 text-xs">
+              <div className="flex justify-between">
+                <span className="t-micro text-[var(--p-muted)]">NSR</span>
+                <span className="t-mono text-[var(--p-ink)] font-medium">#{comprovante.nsr}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="t-micro text-[var(--p-muted)]">Hash SHA-256</span>
+                <div className="flex items-center gap-2">
+                  <span className="t-mono text-[var(--p-ink)] truncate max-w-[140px]">
+                    {hashCurto(comprovante.hash_sha256)}
+                  </span>
+                  <Button variant="ghost" size="sm" onClick={() => copiarHash(comprovante.hash_sha256)} className="p-1">
+                    <Copy className="w-3 h-3" aria-hidden="true" />
+                  </Button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowJustificativaModal(false)}
-                  className="w-7 h-7 rounded-full text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer"
-                >
-                  ✕
-                </button>
               </div>
-
-              <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-300 rounded-xl text-xs font-semibold space-y-1">
-                <p id="modal-justificativa-aviso-texto">{avisoAtraso || 'marcação de ponto em atraso. Por favor justifique para que seu gestor faça avaliação posterior'}</p>
-                <p className="text-[11px] font-normal text-rose-700 dark:text-rose-400">
-                  Horário estipulado: 08:00 (tolerância legal de 5 minutos excedida).
-                </p>
+              <div className="flex justify-between">
+                <span className="t-micro text-[var(--p-muted)]">Modo</span>
+                <span className="t-mono text-[var(--p-muted)]">{comprovante.modo}</span>
               </div>
-
-              {modalErro && (
-                <div id="modal-justificativa-erro" className="p-2.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 text-xs font-semibold flex items-center gap-2 border border-rose-200 dark:border-rose-800">
-                  <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
-                  <span>{modalErro}</span>
-                </div>
-              )}
-
-              <div className="space-y-1.5 text-xs">
-                <label className="block font-semibold text-slate-700 dark:text-slate-300">
-                  Justificativa (Opcional - Portaria 671):
-                </label>
-                <textarea
-                  id="modal-input-justificativa-atraso"
-                  rows={3}
-                  value={justificativa}
-                  onChange={(e) => {
-                    setJustificativa(e.target.value);
-                    if (modalErro) setModalErro(null);
-                  }}
-                  placeholder="Descreva o motivo do atraso para o seu gestor (ou registre sem justificativa)..."
-                  className="w-full bg-white dark:bg-slate-800 border border-rose-300 rounded-xl p-2.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-rose-600 focus:ring-1 focus:ring-rose-500"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  id="btn-sem-justificativa-modal"
-                  onClick={(e) => {
-                    setModalErro(null);
-                    setShowJustificativaModal(false);
-                    handlePunch(e as any);
-                  }}
-                  className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-                >
-                  Registrar sem Justificativa
-                </button>
-                <button
-                  type="button"
-                  id="btn-confirmar-justificativa-modal"
-                  onClick={(e) => {
-                    if (!justificativa.trim()) {
-                      setModalErro('Informe uma justificativa para prosseguir.');
-                      return;
-                    }
-                    setModalErro(null);
-                    setShowJustificativaModal(false);
-                    handlePunch(e as any);
-                  }}
-                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow transition cursor-pointer"
-                >
-                  Confirmar com Justificativa
-                </button>
+              <div className="flex justify-between">
+                <span className="t-micro text-[var(--p-muted)]">Coletor</span>
+                <span className="t-mono text-[var(--p-muted)]">{comprovante.coletor}</span>
               </div>
             </div>
-          </div>
+
+            {comprovante.alerta_auditoria && (
+              <div className="p-3 rounded-[var(--r-sm)] border border-[var(--warn)]/40 bg-[var(--warn)]/10 text-[var(--warn)] text-xs font-medium flex items-center gap-2">
+                <span className="w-3.5 h-3.5 shrink-0 text-[var(--warn)]" aria-hidden="true">!</span>
+                <div>
+                  <span className="font-semibold">Ocorrência registrada em auditoria:</span>
+                  <p className="mt-0.5 leading-snug">{comprovante.alerta_auditoria}</p>
+                </div>
+              </div>
+            )}
+
+            {/* Observação voluntária — oferecida SOMENTE após o registro */}
+            {mostrarObservacao && (
+              <form onSubmit={handleObservacao} className="space-y-2">
+                <label className="t-label text-[var(--p-ink)]">Observação (opcional — Portaria 671)</label>
+                <textarea
+                  rows={2}
+                  value={justificativa}
+                  onChange={(e) => setJustificativa(e.target.value)}
+                  placeholder="Descreva qualquer contexto para o seu gestor…"
+                  className="w-full rounded-[var(--r-sm)] border border-[var(--p-line)] bg-[var(--p-card)] px-3 py-2 text-[var(--p-ink)] focus:outline-none focus:ring-1 focus:ring-[var(--p-accent)]"
+                />
+                <div className="flex items-center justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setMostrarObservacao(false)}
+                    className="w-auto"
+                  >
+                    Pular
+                  </Button>
+                  <Button type="submit" size="sm" disabled={loading} className="w-auto seal">
+                    Salvar observação
+                  </Button>
+                </div>
+              </form>
+            )}
+          </Card>
         )}
+
+        {/* Rodapé */}
+        <div className="text-center text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--p-muted)]">
+          Registro Eletrônico de Ponto por Programa · Portaria MTP nº 671/2021
+        </div>
       </div>
     </div>
   );

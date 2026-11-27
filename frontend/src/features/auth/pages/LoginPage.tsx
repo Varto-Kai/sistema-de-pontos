@@ -1,8 +1,26 @@
+/// <reference types="vite/client" />
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mail, Lock, Eye, EyeOff, ArrowRight, AlertTriangle, RotateCcw } from 'lucide-react';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useAuthStore } from '@/core/auth/auth-store';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card } from '@/components/ui/card';
+
+/**
+ * Tela de Login — Cockpit Editorial (Papel & Selo).
+ * O bloco de demonstração só aparece atrás do flag VITE_DEMO_MODE e nunca
+ * exibe credenciais de marca concorrente (tangerino foi removido).
+ */
+const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true';
+
+const DEMO_CREDS = {
+  diretor: { email: 'roberto.mendes@kairos.local', pass: 'kairos123', papel: 'Diretor de Operações' },
+  gestor: { email: 'mariana.costa@kairos.local', pass: 'kairos123', papel: 'Gerente de RH' },
+  colaborador: { email: 'lucas.silva@kairos.local', pass: 'kairos123', papel: 'Motorista 12x36' },
+  admin: { email: 'auditor@kairos.local', pass: 'kairos123', papel: 'Admin Master' },
+};
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -29,14 +47,9 @@ export const LoginPage: React.FC = () => {
     return () => clearInterval(timer);
   }, [rateLimitSeconds]);
 
-  const preencherDemo = (perfil: 'diretor' | 'gestor' | 'colaborador' | 'admin') => {
-    const creds = {
-      diretor: { email: 'colaborador@tangerino.com.br', pass: 'colab123' },
-      gestor: { email: 'gestor@tangerino.com.br', pass: 'gestor123' },
-      colaborador: { email: 'lucas.silva@vanguardalog.com.br', pass: 'demo123' },
-      admin: { email: 'admin@tangerino.com.br', pass: 'admin123' },
-    };
-    const chosen = creds[perfil];
+  const preencherDemo = (perfil: keyof typeof DEMO_CREDS) => {
+    if (!DEMO_MODE) return;
+    const chosen = DEMO_CREDS[perfil];
     setEmail(chosen.email);
     setSenha(chosen.pass);
     setErrorMsg(null);
@@ -67,6 +80,7 @@ export const LoginPage: React.FC = () => {
 
       if (!res.ok) {
         setErrorMsg(data.detail || 'Credenciais inválidas: e-mail ou senha incorretos.');
+        setLoading(false);
         return;
       }
 
@@ -91,7 +105,7 @@ export const LoginPage: React.FC = () => {
   return (
     <div
       id="view-login"
-      className="min-h-screen w-full flex flex-col items-center justify-center p-4 sm:p-6 relative bg-[#F8FAFC] dark:bg-[#0A101D] text-slate-900 dark:text-slate-100 transition-colors duration-200"
+      className="min-h-screen w-full flex flex-col items-center justify-center p-4 sm:p-6 relative bg-[var(--p-bg)] text-[var(--p-ink)] transition-colors duration-200"
     >
       {/* Botão de Alternância de Tema no Canto Superior */}
       <div className="fixed top-5 right-5 z-20">
@@ -102,26 +116,26 @@ export const LoginPage: React.FC = () => {
       <div className="w-full max-w-md">
         {/* Cabeçalho da Marca */}
         <div className="text-center mb-8 space-y-2">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400 font-display font-extrabold text-2xl shadow-xs mb-1">
+          <div className="inline-flex items-center justify-center w-12 h-12 rounded-[var(--r-md)] border border-[var(--p-line)] bg-[var(--p-surface)] text-sm font-semibold text-[var(--p-accent)] shadow-[var(--shadow-float)]">
             K
           </div>
-          <h1 className="font-display font-bold text-3xl tracking-tight text-slate-900 dark:text-white">
+          <h1 className="t-display-m font-semibold tracking-[-0.02em] text-[var(--p-ink)]">
             Kairós
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 font-sans font-medium tracking-wide">
-            Gestão Inteligente de Ponto & Jornada
+          <p className="t-micro text-[var(--p-muted)]">
+            Registrador Eletrônico de Ponto & Jornada
           </p>
         </div>
 
         {/* Card Principal */}
-        <div className="card-taste rounded-2xl bg-white dark:bg-[#0D1524] p-7 sm:p-8 border border-slate-200/90 dark:border-[#1E2D44] shadow-sm space-y-6">
+        <Card className="p-7 sm:p-8 space-y-6">
           {/* Alerta de Bloqueio por Tentativas (Rate Limit) */}
           {rateLimitSeconds > 0 && (
             <div
               id="login-alerta"
-              className="p-3.5 rounded-xl text-xs font-medium border bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-900/60 flex items-center space-x-2.5"
+              className="p-3.5 rounded-[var(--r-sm)] border border-[var(--warn)]/40 bg-[var(--warn)]/10 text-[var(--warn)] text-xs font-medium flex items-center space-x-2.5"
             >
-              <RotateCcw className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 animate-spin" />
+              <RotateCcw className="w-4 h-4 text-[var(--warn)] shrink-0 animate-spin" />
               <span>
                 Muitas tentativas. Aguarde <strong className="font-mono font-bold">{rateLimitSeconds}s</strong>.
               </span>
@@ -132,9 +146,9 @@ export const LoginPage: React.FC = () => {
           {errorMsg && rateLimitSeconds === 0 && (
             <div
               id="login-alerta"
-              className="p-3.5 rounded-xl text-xs font-medium border bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-900/60 flex items-center space-x-2.5"
+              className="p-3.5 rounded-[var(--r-sm)] border border-[var(--danger)]/30 bg-[var(--danger)]/10 text-[var(--danger)] text-xs font-medium flex items-center space-x-2.5"
             >
-              <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+              <AlertTriangle className="w-4 h-4 text-[var(--danger)] shrink-0" />
               <span>{errorMsg}</span>
             </div>
           )}
@@ -142,134 +156,91 @@ export const LoginPage: React.FC = () => {
           {/* Formulário */}
           <form id="form-login" onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label
-                htmlFor="login-email"
-                className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
-              >
+              <label htmlFor="login-email" className="t-label text-[var(--p-ink)]">
                 E-mail corporativo
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
+                <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--p-muted)]" />
+                <Input
                   type="email"
                   id="login-email"
                   required
                   autoFocus
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="usuario@vanguardalog.com.br"
-                  className="w-full rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 pl-10 pr-4 py-2.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:outline-hidden focus:border-sky-500 focus:ring-1 focus:ring-sky-500/20 transition"
+                  placeholder="usuario@kairos.local"
+                  className="pl-10 font-mono text-[var(--p-ink)]"
                 />
               </div>
             </div>
 
             <div>
-              <label
-                htmlFor="login-senha"
-                className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
-              >
+              <label htmlFor="login-senha" className="t-label text-[var(--p-ink)]">
                 Senha
               </label>
               <div className="relative">
-                <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
+                <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--p-muted)]" />
+                <Input
                   type={showPassword ? 'text' : 'password'}
                   id="login-senha"
                   required
                   value={senha}
                   onChange={(e) => setSenha(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 pl-10 pr-10 py-2.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:outline-hidden focus:border-sky-500 focus:ring-1 focus:ring-sky-500/20 transition font-mono"
+                  className="pl-10 pr-10 font-mono text-[var(--p-ink)] focus:border-[var(--p-accent)]"
                 />
                 <button
                   type="button"
                   id="btn-ver-senha"
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label="Exibir ou ocultar senha"
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-sky-500 focus:outline-hidden transition cursor-pointer"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--p-muted)] hover:text-[var(--p-accent)] transition cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
             </div>
 
-            <button
+            <Button
               type="submit"
               id="login-btn-submit"
               disabled={loading || rateLimitSeconds > 0}
-              className="w-full py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs rounded-xl shadow-xs shadow-sky-600/20 transition flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50 mt-1"
+              size="lg"
+              className="w-full"
             >
-              <span>{loading ? 'Entrando...' : 'Entrar na Plataforma'}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+              {loading ? 'Entrando...' : 'Entrar na Plataforma'}
+              <ArrowRight className="w-3.5 h-3.5 ml-1" />
+            </Button>
           </form>
 
-          {/* Perfis Rápidos de Demonstração */}
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800/80 space-y-2.5">
-            <div className="flex items-center justify-between text-[11px] text-slate-400 font-mono">
-              <span>Perfis para Demonstração</span>
-              <span className="text-[10px] text-slate-400">Vanguarda Logística</span>
+          {/* Perfis Rápidos de Demonstração (apenas em modo demonstração) */}
+          {DEMO_MODE && (
+            <div className="pt-4 border-t border-[var(--p-line)] space-y-2.5">
+              <div className="flex items-center justify-between text-[11px] text-[var(--p-muted)] font-mono">
+                <span>Ambiente de demonstração</span>
+                <span className="text-[10px] text-[var(--p-muted)]">Tenant Kairós</span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                {Object.entries(DEMO_CREDS).map(([perfil, cred]) => (
+                  <button
+                    key={perfil}
+                    type="button"
+                    onClick={() => preencherDemo(perfil as keyof typeof DEMO_CREDS)}
+                    className="p-2 rounded-[var(--r-sm)] border border-[var(--p-line)] bg-[var(--p-surface)] text-[var(--p-ink)] text-left transition hover:border-[var(--p-line-strong)] cursor-pointer"
+                  >
+                    <div className="font-semibold text-[var(--p-ink)] text-xs">{cred.email.split('@')[0].replace('.', ' ')}</div>
+                    <div className="text-[10px] font-mono text-[var(--p-muted)]">{cred.papel}</div>
+                  </button>
+                ))}
+              </div>
             </div>
-
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <button
-                type="button"
-                onClick={() => preencherDemo('diretor')}
-                className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-sky-500/50 hover:bg-sky-50/50 dark:hover:bg-sky-950/20 bg-slate-50/50 dark:bg-slate-900/50 text-left transition cursor-pointer"
-              >
-                <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs">
-                  Roberto Mendes
-                </div>
-                <div className="text-[10px] text-slate-400 font-mono">
-                  Diretor de Operações
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => preencherDemo('gestor')}
-                className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-sky-500/50 hover:bg-sky-50/50 dark:hover:bg-sky-950/20 bg-slate-50/50 dark:bg-slate-900/50 text-left transition cursor-pointer"
-              >
-                <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs">
-                  Mariana Costa
-                </div>
-                <div className="text-[10px] text-slate-400 font-mono">
-                  Gerente de RH
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => preencherDemo('colaborador')}
-                className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-sky-500/50 hover:bg-sky-50/50 dark:hover:bg-sky-950/20 bg-slate-50/50 dark:bg-slate-900/50 text-left transition cursor-pointer"
-              >
-                <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs">
-                  Lucas Silva
-                </div>
-                <div className="text-[10px] text-slate-400 font-mono">
-                  Motorista 12x36
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => preencherDemo('admin')}
-                className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-sky-500/50 hover:bg-sky-50/50 dark:hover:bg-sky-950/20 bg-slate-50/50 dark:bg-slate-900/50 text-left transition cursor-pointer"
-              >
-                <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs">
-                  Auditor Fiscal
-                </div>
-                <div className="text-[10px] text-slate-400 font-mono">
-                  Admin Master
-                </div>
-              </button>
-            </div>
-          </div>
-        </div>
+          )}
+        </Card>
 
         {/* Rodapé do Login */}
-        <div className="text-center mt-6 text-xs text-slate-400">
-          Vanguarda Operações & Soluções Logísticas S/A
+        <div className="text-center mt-6 text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--p-muted)]">
+          Kairós Operações & Soluções Logísticas S/A
         </div>
       </div>
     </div>

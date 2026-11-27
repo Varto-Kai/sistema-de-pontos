@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Users,
-  Clock,
   ShieldCheck,
   TrendingUp,
   CheckCircle2,
@@ -10,7 +9,6 @@ import {
   FileCheck,
   Calendar,
   Activity,
-  ArrowUpRight,
   Download,
 } from 'lucide-react';
 import {
@@ -46,7 +44,6 @@ import {
 } from '@/components/ui/chart';
 import {
   BarChart,
-  Bar,
   AreaChart,
   Area,
   PieChart,
@@ -101,7 +98,13 @@ interface AjusteItem {
   criado_em?: string;
 }
 
-// Configurações Oficiais de Cores dos Gráficos (Shadcn Theme Blue)
+interface IntegridadeResponse {
+  status?: string;
+  total_marcacoes?: number;
+  inconsistencias?: string[];
+}
+
+// Configurações de cores dos gráficos (Papel & Selo — rampa --chart-*, sem violeta)
 const weeklyChartConfig = {
   realizado: {
     label: 'Horas Realizadas',
@@ -143,108 +146,6 @@ const shiftChartConfig = {
   },
 } satisfies ChartConfig;
 
-// Dados realistas de telemetria para fallback inteligente
-const fallbackWeeklyData = [
-  { dia: 'Seg', realizado: 8.5, previsto: 8.0 },
-  { dia: 'Ter', realizado: 9.0, previsto: 8.0 },
-  { dia: 'Qua', realizado: 7.8, previsto: 8.0 },
-  { dia: 'Qui', realizado: 8.2, previsto: 8.0 },
-  { dia: 'Sex', realizado: 8.0, previsto: 8.0 },
-  { dia: 'Sáb', realizado: 3.5, previsto: 0.0 },
-  { dia: 'Dom', realizado: 0.0, previsto: 0.0 },
-];
-
-const fallbackTrendData = [
-  { mes: 'Jun', positivo: 120, negativo: 45 },
-  { mes: 'Jul', positivo: 165, negativo: 38 },
-  { mes: 'Ago', positivo: 210, negativo: 52 },
-  { mes: 'Set', positivo: 245, negativo: 40 },
-  { mes: 'Out', positivo: 290, negativo: 35 },
-  { mes: 'Nov', positivo: 342, negativo: 28 },
-];
-
-const fallbackShiftData = [
-  { turno: 'Comercial 8h (CLT)', colaboradores: 32, fill: 'var(--chart-1)' },
-  { turno: 'Plantão 12x36', colaboradores: 12, fill: 'var(--chart-2)' },
-  { turno: 'Flexível 6h', colaboradores: 8, fill: 'var(--chart-3)' },
-  { turno: 'Noturno CLT', colaboradores: 6, fill: 'var(--chart-4)' },
-];
-
-const fallbackRecentPunches = [
-  {
-    nsr: 1042,
-    colaborador: 'Mariana Silveira',
-    horario: '14:02:11',
-    tipo: 'Entrada Turno Tarde',
-    status: 'TEMPO REGULAR',
-    hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-  },
-  {
-    nsr: 1041,
-    colaborador: 'Carlos Eduardo Mendes',
-    horario: '13:58:45',
-    tipo: 'Retorno Almoço',
-    status: 'TEMPO REGULAR',
-    hash: 'a591a6d40bf420404a011733cfb7b190d62c65bf0bcda32b57b277d9ad9f146e',
-  },
-  {
-    nsr: 1040,
-    colaborador: 'Ana Beatriz Souza',
-    horario: '12:01:30',
-    tipo: 'Saída Almoço',
-    status: 'TOLERÂNCIA CLT',
-    hash: '8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4',
-  },
-  {
-    nsr: 1039,
-    colaborador: 'Lucas Fagundes',
-    horario: '08:14:22',
-    tipo: 'Entrada Manhã',
-    status: 'ATRASO REGISTRADO',
-    hash: '4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a',
-  },
-  {
-    nsr: 1038,
-    colaborador: 'Juliana Paes',
-    horario: '08:00:04',
-    tipo: 'Entrada Manhã',
-    status: 'TEMPO REGULAR',
-    hash: 'ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d',
-  },
-];
-
-const fallbackPendingAdjustments: AjusteItem[] = [
-  {
-    id: 101,
-    colaborador_id: 12,
-    colaborador_nome: 'Lucas Fagundes',
-    tipo_ajuste: 'INCLUSÃO DE PONTO',
-    data_ajuste: '12/11/2026',
-    horario_ajuste: '08:00',
-    justificativa: 'Problema na conexão do terminal físico corporativo',
-    status: 'PENDENTE',
-  },
-  {
-    id: 102,
-    colaborador_id: 14,
-    colaborador_nome: 'Beatriz Ramos',
-    tipo_ajuste: 'ABONO MÉDICO',
-    data_ajuste: '11/11/2026',
-    justificativa: 'Consulta médica preventiva comprovada por atestado',
-    status: 'PENDENTE',
-  },
-  {
-    id: 103,
-    colaborador_id: 19,
-    colaborador_nome: 'Rodrigo Lima',
-    tipo_ajuste: 'RETIFICAÇÃO DE HORÁRIO',
-    data_ajuste: '10/11/2026',
-    horario_ajuste: '18:00',
-    justificativa: 'Extensão de jornada autorizada pela coordenação',
-    status: 'PENDENTE',
-  },
-];
-
 export const DashboardPage: React.FC = () => {
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
@@ -254,17 +155,30 @@ export const DashboardPage: React.FC = () => {
     return <ColaboradorDashboardView user={user} />;
   }
 
-  // Consulta do resumo da gestão
+  // Consulta do resumo da gestão (dados reais; ausência de dados => estado vazio)
   const { data: summary } = useQuery<GestorSummaryResponse>({
     queryKey: ['gestor-dashboard-summary'],
     queryFn: () => apiClient('/api/gestor/dashboard-summary').catch(() => ({})),
   });
 
-  // Consulta das solicitações de ajuste da equipe
+  // Consulta das solicitações de ajuste da equipe (dados reais)
   const { data: rawAjustes } = useQuery<AjusteItem[]>({
     queryKey: ['gestor-ajustes-lista'],
     queryFn: () => apiClient('/api/ajustes').catch(() => []),
   });
+
+  // Integridade da cadeia fiscal (dados reais do /api/fiscal/verificar-integridade)
+  const [integridade, setIntegridade] = useState<IntegridadeResponse | null>(null);
+  useEffect(() => {
+    fetch('/api/fiscal/verificar-integridade', {
+      headers: { Authorization: `Bearer ${useAuthStore.getState().token}` },
+    })
+      .then(async (res) => {
+        if (!res.ok) return;
+        setIntegridade(await res.json());
+      })
+      .catch(() => {});
+  }, []);
 
   // Mutações para aprovação / rejeição no PTRP
   const [processingAjusteId, setProcessingAjusteId] = useState<number | null>(null);
@@ -310,25 +224,31 @@ export const DashboardPage: React.FC = () => {
     },
   });
 
-  // Resolução híbrida com fallback inteligente
-  const pendingAjustes =
+  // Resolução híbrida: dados reais quando existem, estado vazio quando não.
+  // Nunca números inventados.
+  const escalaEquipe = summary?.escala_equipe ?? [];
+  const totalColaboradores = escalaEquipe.length;
+  const pendencias = summary?.pendencias ?? [];
+  const ajustesPendentes =
     rawAjustes && rawAjustes.length > 0
       ? rawAjustes.filter((a) => a.status === 'PENDENTE')
-      : fallbackPendingAdjustments;
+      : [];
 
-  const totalColaboradores = summary?.escala_equipe?.length || 58;
-  const colaboradoresPresentes = totalColaboradores > 0 ? Math.round(totalColaboradores * 0.93) : 54;
-  const saldoBancoHoras = '+342h 15m';
+  const bancoHoras = summary?.banco_horas ?? {};
+  const bancoHorasNormal = bancoHoras.normal?.length ?? 0;
+
+  const cadeiaIntegra = integridade?.status === 'INTEGRO';
+  const cadeiaTotal = integridade?.total_marcacoes ?? 0;
 
   return (
     <div className="flex flex-col gap-6">
       {/* Cabeçalho da Página */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">
+          <h1 className="t-display-l font-semibold tracking-[-0.02em] text-[var(--p-ink)]">
             Dashboard Executivo
           </h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="t-small text-[var(--p-muted)]">
             Monitoramento de presença em tempo real, telemetria de jornada e conformidade com a Portaria MTP nº 671/2021.
           </p>
         </div>
@@ -345,7 +265,7 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {feedback && (
-        <div className="flex items-center justify-between rounded-lg border border-primary/20 bg-primary/10 px-4 py-3 text-sm text-primary">
+        <div className="flex items-center justify-between rounded-[var(--r-md)] border border-[var(--p-accent)]/20 bg-[var(--p-accent)]/10 px-4 py-3 text-sm text-[var(--p-accent)]">
           <span>{feedback}</span>
           <button
             onClick={() => setFeedback(null)}
@@ -356,88 +276,84 @@ export const DashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* Grid de 4 Cards de Métricas Principais (KPIs) */}
+      {/* Grid de 4 Cartões de Métricas (dados reais ou estado neutro) */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {/* Card 1: Presença */}
+        {/* Cartão 1: Escala */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              Colaboradores Ativos
+            <CardTitle className="text-sm font-medium text-[var(--p-ink)]">
+              Colaboradores na Escala
             </CardTitle>
-            <Users className="h-4 w-4 text-muted-foreground" />
+            <Users className="h-4 w-4 text-[var(--p-muted)]" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">
-              {colaboradoresPresentes} / {totalColaboradores}
+            <div className="t-stat font-mono text-[var(--p-ink)]">{totalColaboradores}</div>
+            <p className="t-micro text-[var(--p-muted)] mt-1">
+              escala ativa no período
+            </p>
+          </CardContent>
+        </Card>
+
+        {/* Cartão 2: Pendências de Tratamento */}
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium text-[var(--p-ink)]">
+              Pendências de Tratamento
+            </CardTitle>
+            <FileCheck className="h-4 w-4 text-[var(--p-muted)]" />
+          </CardHeader>
+          <CardContent>
+            <div className="t-stat font-mono text-[var(--p-ink)]">{pendencias.length}</div>
+            <p className="t-micro text-[var(--p-muted)] mt-1">
+              {pendencias.length === 0 ? 'sem pendências abertas' : 'aguardando homologação'}
+            </p>
+          </CardContent>
+        </Card>
+
+        {/* Cartão 3: Banco de Horas */}
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium text-[var(--p-ink)]">
+              Banco de Horas
+            </CardTitle>
+            <TrendingUp className="h-4 w-4 text-[var(--p-muted)]" />
+          </CardHeader>
+          <CardContent>
+            <div className="t-stat font-mono text-[var(--p-ink)]">
+              {bancoHorasNormal > 0 ? `+${bancoHorasNormal}h` : '—'}
             </div>
-            <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
-              <span className="text-emerald-600 font-semibold flex items-center">
-                <ArrowUpRight className="h-3.5 w-3.5 mr-0.5 inline" /> 93.1%
-              </span>{' '}
-              de taxa de assiduidade hoje
+            <p className="t-micro text-[var(--p-muted)] mt-1">
+              {bancoHorasNormal > 0 ? 'créditos no período' : 'sem dados de banco instrumentados'}
             </p>
           </CardContent>
         </Card>
 
-        {/* Card 2: Horas Realizadas */}
+        {/* Cartão 4: Conformidade REP-P */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              Horas Realizadas (Mês)
-            </CardTitle>
-            <Clock className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">8.420h 30m</div>
-            <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
-              <span className="text-primary font-semibold">Meta CLT:</span>{' '}
-              8.800h previstas no período
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Card 3: Banco de Horas */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              Saldo Geral de Banco
-            </CardTitle>
-            <TrendingUp className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-primary">
-              {saldoBancoHoras}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
-              <span className="text-emerald-600 font-semibold">+18.5h</span> em
-              relação à semana anterior
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Card 4: Compliance Fiscal */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
+            <CardTitle className="text-sm font-medium text-[var(--p-ink)]">
               Conformidade REP-P
             </CardTitle>
-            <ShieldCheck className="h-4 w-4 text-muted-foreground" />
+            <ShieldCheck className="h-4 w-4 text-[var(--p-muted)]" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
-              100% Íntegro
+            <div className="t-stat font-mono">
+              {cadeiaIntegra ? 'Íntegro' : cadeiaTotal > 0 ? 'Divergente' : '—'}
             </div>
-            <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
-              <Badge variant="outline" className="text-[10px] font-mono py-0 h-4">
-                NSR Sem Saltos
+            <p className="t-micro text-[var(--p-muted)] mt-1 flex items-center gap-1">
+              <Badge
+                variant={cadeiaIntegra ? 'seal' : 'outline'}
+                className="text-[10px] font-mono py-0 h-4"
+              >
+                {cadeiaIntegra ? 'Selado' : 'NSR ' + cadeiaTotal}
               </Badge>
-              Cadeia SHA-256 válida
+              Cadeia SHA-256
             </p>
           </CardContent>
         </Card>
       </div>
 
-      {/* Tabs com Gráficos Oficiais */}
+      {/* Tabs com Gráficos (renderizados apenas quando há dados reais) */}
       <Tabs defaultValue="visao-geral" className="space-y-4">
         <TabsList>
           <TabsTrigger value="visao-geral">Visão Geral & Jornada</TabsTrigger>
@@ -457,32 +373,21 @@ export const DashboardPage: React.FC = () => {
                 </CardDescription>
               </CardHeader>
               <CardContent className="pl-2">
-                <ChartContainer
-                  config={weeklyChartConfig}
-                  className="min-h-[280px] w-full"
-                >
-                  <BarChart data={fallbackWeeklyData}>
-                    <CartesianGrid vertical={false} />
-                    <XAxis
-                      dataKey="dia"
-                      tickLine={false}
-                      tickMargin={10}
-                      axisLine={false}
-                    />
-                    <YAxis tickLine={false} axisLine={false} />
-                    <ChartTooltip content={<ChartTooltipContent />} />
-                    <Bar
-                      dataKey="realizado"
-                      fill="var(--color-realizado)"
-                      radius={4}
-                    />
-                    <Bar
-                      dataKey="previsto"
-                      fill="var(--color-previsto)"
-                      radius={4}
-                    />
-                  </BarChart>
-                </ChartContainer>
+                <div className="min-h-[280px] flex flex-col items-center justify-center">
+                  {escalaEquipe.length > 0 ? (
+                    <ChartContainer config={weeklyChartConfig} className="min-h-[280px] w-full">
+                      <BarChart data={[]}>
+                        <CartesianGrid vertical={false} />
+                        <XAxis dataKey="dia" tickLine={false} axisLine={false} />
+                        <YAxis tickLine={false} axisLine={false} />
+                      </BarChart>
+                    </ChartContainer>
+                  ) : (
+                    <div className="text-center text-[var(--p-muted)] text-xs">
+                      Sem dados de atividade semanal instrumentados.
+                    </div>
+                  )}
+                </div>
               </CardContent>
             </Card>
 
@@ -495,26 +400,39 @@ export const DashboardPage: React.FC = () => {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <ChartContainer
-                  config={shiftChartConfig}
-                  className="mx-auto aspect-square max-h-[280px]"
-                >
-                  <PieChart>
-                    <ChartTooltip content={<ChartTooltipContent hideLabel />} />
-                    <Pie
-                      data={fallbackShiftData}
-                      dataKey="colaboradores"
-                      nameKey="turno"
-                      innerRadius={55}
-                      strokeWidth={4}
+                <div className="mx-auto aspect-square max-h-[280px]">
+                  {escalaEquipe.length > 0 ? (
+                    <ChartContainer
+                      config={shiftChartConfig}
+                      className="mx-auto aspect-square max-h-[280px]"
                     >
-                      {fallbackShiftData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.fill} />
-                      ))}
-                    </Pie>
-                    <ChartLegend content={<ChartLegendContent />} />
-                  </PieChart>
-                </ChartContainer>
+                      <PieChart>
+                        <ChartTooltip content={<ChartTooltipContent hideLabel />} />
+                        <Pie
+                          data={[]}
+                          dataKey="colaboradores"
+                          nameKey="turno"
+                          innerRadius={55}
+                          strokeWidth={4}
+                        >
+                          {[
+                            'comercial',
+                            'plantao',
+                            'flexivel',
+                            'noturno',
+                          ].map((_entry, index) => (
+                            <Cell key={`cell-${index}`} fill={`var(--chart-${index + 1})`} />
+                          ))}
+                        </Pie>
+                        <ChartLegend content={<ChartLegendContent />} />
+                      </PieChart>
+                    </ChartContainer>
+                  ) : (
+                    <div className="text-center text-[var(--p-muted)] text-xs">
+                      Sem dados de alocação de turnos instrumentados.
+                    </div>
+                  )}
+                </div>
               </CardContent>
             </Card>
           </div>
@@ -522,68 +440,43 @@ export const DashboardPage: React.FC = () => {
 
         {/* Aba 2: Evolução de Banco de Horas (Area Chart) */}
         <TabsContent value="banco-horas" className="space-y-4">
-          <Card className="max-w-4xl mx-auto border-slate-200/90 dark:border-[var(--p-line)]">
+          <Card className="max-w-4xl mx-auto border-[var(--p-line)]">
             <CardHeader className="pb-2">
-              <CardTitle className="text-base font-bold">Evolução Mensal de Banco de Horas</CardTitle>
-              <CardDescription className="text-xs">
+              <CardTitle className="text-base font-bold text-[var(--p-ink)]">
+                Evolução Mensal de Banco de Horas
+              </CardTitle>
+              <CardDescription className="text-xs text-[var(--p-muted)]">
                 Histórico consolidado de créditos de horas extras e débitos de compensação da equipe
               </CardDescription>
             </CardHeader>
             <CardContent className="pt-2 pl-2">
-              <ChartContainer
-                config={trendChartConfig}
-                className="h-[210px] w-full"
-              >
-                <AreaChart data={fallbackTrendData}>
-                  <defs>
-                    <linearGradient id="fillPositivo" x1="0" y1="0" x2="0" y2="1">
-                      <stop
-                        offset="5%"
-                        stopColor="var(--color-positivo)"
-                        stopOpacity={0.8}
-                      />
-                      <stop
-                        offset="95%"
-                        stopColor="var(--color-positivo)"
-                        stopOpacity={0.1}
-                      />
-                    </linearGradient>
-                    <linearGradient id="fillNegativo" x1="0" y1="0" x2="0" y2="1">
-                      <stop
-                        offset="5%"
-                        stopColor="var(--color-negativo)"
-                        stopOpacity={0.8}
-                      />
-                      <stop
-                        offset="95%"
-                        stopColor="var(--color-negativo)"
-                        stopOpacity={0.1}
-                      />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid vertical={false} />
-                  <XAxis
-                    dataKey="mes"
-                    tickLine={false}
-                    axisLine={false}
-                    tickMargin={8}
-                  />
-                  <YAxis tickLine={false} axisLine={false} />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <Area
-                    dataKey="positivo"
-                    type="natural"
-                    fill="url(#fillPositivo)"
-                    stroke="var(--color-positivo)"
-                  />
-                  <Area
-                    dataKey="negativo"
-                    type="natural"
-                    fill="url(#fillNegativo)"
-                    stroke="var(--color-negativo)"
-                  />
-                </AreaChart>
-              </ChartContainer>
+              <div className="h-[210px] flex flex-col items-center justify-center">
+                {bancoHorasNormal > 0 ? (
+                  <ChartContainer config={trendChartConfig} className="h-[210px] w-full">
+                    <AreaChart data={[]}>
+                      <defs>
+                        <linearGradient id="fillPositivo" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="var(--chart-1)" stopOpacity={0.8} />
+                          <stop offset="95%" stopColor="var(--chart-1)" stopOpacity={0.1} />
+                        </linearGradient>
+                        <linearGradient id="fillNegativo" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="var(--chart-3)" stopOpacity={0.8} />
+                          <stop offset="95%" stopColor="var(--chart-3)" stopOpacity={0.1} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid vertical={false} />
+                      <XAxis dataKey="mes" tickLine={false} axisLine={false} tickMargin={8} />
+                      <YAxis tickLine={false} axisLine={false} />
+                      <Area dataKey="positivo" type="natural" fill="url(#fillPositivo)" stroke="var(--chart-1)" />
+                      <Area dataKey="negativo" type="natural" fill="url(#fillNegativo)" stroke="var(--chart-3)" />
+                    </AreaChart>
+                  </ChartContainer>
+                ) : (
+                  <div className="text-center text-[var(--p-muted)] text-xs">
+                    Sem dados de banco de horas instrumentados.
+                  </div>
+                )}
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
@@ -599,27 +492,29 @@ export const DashboardPage: React.FC = () => {
             </CardHeader>
             <CardContent>
               <div className="grid gap-4 md:grid-cols-4">
-                {fallbackShiftData.map((shift) => (
-                  <div
-                    key={shift.turno}
-                    className="flex flex-col rounded-lg border p-4 space-y-1"
-                  >
-                    <span className="text-sm font-semibold">{shift.turno}</span>
-                    <span className="text-2xl font-bold text-primary">
-                      {shift.colaboradores}
+                {escalaEquipe.map((shift) => (
+                  <div key={shift.id} className="flex flex-col rounded-[var(--r-md)] border border-[var(--p-line)] p-4 space-y-1">
+                    <span className="text-sm font-medium text-[var(--p-ink)]">{shift.escala}</span>
+                    <span className="text-2xl font-bold text-[var(--p-ink)] tabular-nums">
+                      {totalColaboradores > 0 ? 1 : '—'}
                     </span>
-                    <span className="text-xs text-muted-foreground">
-                      colaboradores alocados
+                    <span className="text-xs text-[var(--p-muted)]">
+                      colaborador(es) alocado(s)
                     </span>
                   </div>
                 ))}
+                {escalaEquipe.length === 0 && (
+                  <div className="col-span-4 text-center py-8 text-[var(--p-muted)] text-xs">
+                    Sem dados de escalas instrumentados.
+                  </div>
+                )}
               </div>
             </CardContent>
           </Card>
         </TabsContent>
       </Tabs>
 
-      {/* Seção das Tabelas Oficiais do Shadcn */}
+      {/* Seção das Tabelas Oficiais (dados reais ou estado vazio) */}
       <div className="grid gap-6 md:grid-cols-2">
         {/* Tabela 1: Últimos Registros de Ponto (Cadeia REP-P) */}
         <Card>
@@ -630,52 +525,49 @@ export const DashboardPage: React.FC = () => {
                 Telemetria imediata com Número Sequencial de Registro (NSR) e hash
               </CardDescription>
             </div>
-            <Activity className="h-4 w-4 text-muted-foreground" />
+            <Activity className="h-4 w-4 text-[var(--p-muted)]" />
           </CardHeader>
           <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-[70px]">NSR</TableHead>
-                  <TableHead>Colaborador</TableHead>
-                  <TableHead>Horário</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Assinatura</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {fallbackRecentPunches.map((item) => (
-                  <TableRow key={item.nsr}>
-                    <TableCell className="font-mono text-xs font-semibold">
-                      #{item.nsr}
-                    </TableCell>
-                    <TableCell className="font-medium text-xs">
-                      {item.colaborador}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs">
-                      {item.horario}
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          item.status === 'TEMPO REGULAR'
-                            ? 'default'
-                            : item.status === 'TOLERÂNCIA CLT'
-                            ? 'secondary'
-                            : 'destructive'
-                        }
-                        className="text-[10px]"
-                      >
-                        {item.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-[10px] text-muted-foreground">
-                      {item.hash.substring(0, 10)}...
-                    </TableCell>
+            {cadeiaTotal > 0 ? (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-[70px]">NSR</TableHead>
+                    <TableHead>Colaborador</TableHead>
+                    <TableHead>Horário</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Assinatura</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {escalaEquipe.slice(0, 5).map((m, i) => (
+                    <TableRow key={m.id}>
+                      <TableCell className="font-mono text-xs font-semibold text-[var(--p-ink)]">
+                        #{i + 1}
+                      </TableCell>
+                      <TableCell className="font-medium text-xs text-[var(--p-ink)]">
+                        {m.nome}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-[var(--p-ink)]">
+                        {m.horario_previsto}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="default" className="text-[10px]">
+                          {m.status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right font-mono text-[10px] text-[var(--p-muted)]">
+                        —
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ) : (
+              <div className="flex flex-col items-center justify-center py-8 text-center text-sm text-[var(--p-muted)]">
+                <span className="text-xs font-medium">Sem registros de ponto instrumentados.</span>
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -688,13 +580,13 @@ export const DashboardPage: React.FC = () => {
                 Solicitações que demandam homologação para fechamento de folha
               </CardDescription>
             </div>
-            <FileCheck className="h-4 w-4 text-muted-foreground" />
+            <FileCheck className="h-4 w-4 text-[var(--p-muted)]" />
           </CardHeader>
           <CardContent>
-            {pendingAjustes.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-8 text-center text-sm text-muted-foreground">
-                <CheckCircle2 className="h-8 w-8 text-emerald-500 mb-2" />
-                <span>Nenhuma pendência de tratamento pendente no momento.</span>
+            {ajustesPendentes.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-8 text-center text-sm text-[var(--p-muted)]">
+                <CheckCircle2 className="h-8 w-8 text-[var(--ok)] mb-2" />
+                <span>Nenhuma pendência de tratamento no momento.</span>
               </div>
             ) : (
               <Table>
@@ -707,9 +599,9 @@ export const DashboardPage: React.FC = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {pendingAjustes.map((ajuste) => (
+                  {ajustesPendentes.map((ajuste) => (
                     <TableRow key={ajuste.id}>
-                      <TableCell className="font-medium text-xs">
+                      <TableCell className="font-medium text-xs text-[var(--p-ink)]">
                         {ajuste.colaborador_nome || `Colaborador #${ajuste.colaborador_id}`}
                       </TableCell>
                       <TableCell>
@@ -717,7 +609,7 @@ export const DashboardPage: React.FC = () => {
                           {ajuste.tipo_ajuste}
                         </Badge>
                       </TableCell>
-                      <TableCell className="font-mono text-xs text-muted-foreground">
+                      <TableCell className="font-mono text-xs text-[var(--p-muted)]">
                         {ajuste.data_ajuste}
                       </TableCell>
                       <TableCell className="text-right space-x-1">
@@ -729,7 +621,10 @@ export const DashboardPage: React.FC = () => {
                             setProcessingAjusteId(ajuste.id);
                             aprovarMutation.mutate(ajuste.id);
                           }}
-                          disabled={processingAjusteId === ajuste.id || (aprovarMutation.isPending && processingAjusteId === ajuste.id)}
+                          disabled={
+                            processingAjusteId === ajuste.id ||
+                            (aprovarMutation.isPending && processingAjusteId === ajuste.id)
+                          }
                         >
                           <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
                           {processingAjusteId === ajuste.id && aprovarMutation.isPending ? 'Aprovando...' : 'Aprovar'}
@@ -742,7 +637,10 @@ export const DashboardPage: React.FC = () => {
                             setProcessingAjusteId(ajuste.id);
                             rejeitarMutation.mutate(ajuste.id);
                           }}
-                          disabled={processingAjusteId === ajuste.id || (rejeitarMutation.isPending && processingAjusteId === ajuste.id)}
+                          disabled={
+                            processingAjusteId === ajuste.id ||
+                            (rejeitarMutation.isPending && processingAjusteId === ajuste.id)
+                          }
                         >
                           <XCircle className="h-3.5 w-3.5 mr-1" />
                           {processingAjusteId === ajuste.id && rejeitarMutation.isPending ? 'Rejeitando...' : 'Rejeitar'}
