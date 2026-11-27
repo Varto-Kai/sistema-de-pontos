@@ -54,8 +54,19 @@ python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
 ### Passo 2: Subir o Ambiente Completo
-Execute o comando de inicialização com orquestração automática e healthchecks:
+Execute o script de inicialização automática de 1 clique (que garante a existência do `.env` e auto-gera uma `KAIROS_SECRET_KEY` criptográfica forte caso você não tenha preenchido):
 ```bash
+# No Windows:
+.\docker-start.bat
+
+# No Linux/macOS:
+chmod +x docker-start.sh
+./docker-start.sh
+```
+
+Ou, se preferir o comando nativo direto do Docker:
+```bash
+python tools/ensure_secret_key.py
 docker compose up -d --build
 ```
 

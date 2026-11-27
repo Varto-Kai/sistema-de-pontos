@@ -51,9 +51,19 @@ O Kairós adota uma arquitetura de **Monólito Modular** com **Clean Architectur
 ## 3. Como Iniciar o Sistema
 
 ### Opção A: Via Docker Compose (Recomendado)
-Sobe automaticamente **PostgreSQL 16**, **Backend FastAPI** e **Frontend Nginx/React**:
+Sobe automaticamente **PostgreSQL 16**, **Backend FastAPI** e **Frontend Nginx/React**. Para subir com 1 clique (e auto-geração segura de chave):
 
 ```bash
+# Windows
+.\docker-start.bat
+
+# Linux / macOS
+./docker-start.sh
+```
+
+Ou pelo comando direto:
+```bash
+python tools/ensure_secret_key.py
 docker compose up -d --build
 ```
 
