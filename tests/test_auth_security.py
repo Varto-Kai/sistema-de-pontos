@@ -25,7 +25,7 @@ def run_tests():
     print("=== TESTES DE AUTENTICAÇÃO, RATE LIMITING & SESSÃO (OWASP) ===")
 
     # Teste 1: Login Válido como Gestor
-    status, res, _ = do_request("/api/auth/login", method="POST", data={"email": "gestor@tangerino.com.br", "senha": "gestor123"})
+    status, res, _ = do_request("/api/auth/login", method="POST", data={"email": "gestor@kairos.com.br", "senha": "gestor123"})
     assert status == 200, f"Falha no login válido: {res}"
     assert "access_token" in res, "Ausência de access_token"
     assert res["usuario"]["role"] == "gestor", f"Role incorreta: {res}"
@@ -33,10 +33,10 @@ def run_tests():
     print("[PASS] Teste 1: Autenticação válida retorna JWT 200 com claims corretas.")
 
     # Teste 2: Anti-Enumeração de Contas (E-mail inexistente vs Senha errada)
-    status_err_pwd, res_err_pwd, _ = do_request("/api/auth/login", method="POST", data={"email": "gestor@tangerino.com.br", "senha": "senha_totalmente_errada"})
+    status_err_pwd, res_err_pwd, _ = do_request("/api/auth/login", method="POST", data={"email": "gestor@kairos.com.br", "senha": "senha_totalmente_errada"})
     assert status_err_pwd == 401, f"Deveria ser 401: {status_err_pwd}"
 
-    status_err_user, res_err_user, _ = do_request("/api/auth/login", method="POST", data={"email": "inexistente_xyz_99@tangerino.com.br", "senha": "qualquer_senha"})
+    status_err_user, res_err_user, _ = do_request("/api/auth/login", method="POST", data={"email": "inexistente_xyz_99@kairos.com.br", "senha": "qualquer_senha"})
     assert status_err_user == 401, f"Deveria ser 401: {status_err_user}"
 
     # As mensagens devem ser exatamente iguais para impedir enumeração
@@ -44,7 +44,7 @@ def run_tests():
     print(f"[PASS] Teste 2: Mensagens genéricas idênticas contra enumeração ('{res_err_pwd['detail']}').")
 
     # Teste 3: Rate Limiting & Proteção Anti-Força Bruta (5 falhas consecutivas)
-    email_alvo = "brute_force_test@tangerino.com.br"
+    email_alvo = "brute_force_test@kairos.com.br"
     print("Testando 5 tentativas consecutivas de erro para acionar Rate Limiting...")
     bloqueado = False
     retry_after = 0
@@ -61,7 +61,7 @@ def run_tests():
     # Teste 4: Endpoint /api/auth/me
     status_me, res_me, _ = do_request("/api/auth/me", method="GET", token=gestor_token)
     assert status_me == 200, f"Falha no /me: {res_me}"
-    assert res_me["email"] == "gestor@tangerino.com.br", "E-mail incorreto no /me"
+    assert res_me["email"] == "gestor@kairos.com.br", "E-mail incorreto no /me"
     print("[PASS] Teste 4: Endpoint /api/auth/me validou a sessão ativa.")
 
     # Teste 5: Endpoint /api/auth/logout

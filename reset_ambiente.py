@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 Utilitário de Reset para Estado Limpo de Fábrica (Pristine Test State)
-Kairós / Tangerino Core — Conformidade Portaria MTP nº 671/2021 & LGPD (PostgreSQL 16 + SQLAlchemy / SQLite)
+Kairós Core — Conformidade Portaria MTP nº 671/2021 & LGPD (PostgreSQL 16 + SQLAlchemy / SQLite)
 """
 
 from datetime import datetime
@@ -74,7 +74,7 @@ def reset_ambiente():
             """
             UPDATE usuarios
             SET termo_lgpd_aceito = 1, termo_lgpd_data = ?
-            WHERE email IN ('admin@tangerino.com.br', 'gestor@tangerino.com.br', 'colaborador@tangerino.com.br', 'lucas.silva@vanguardalog.com.br');
+            WHERE email IN ('admin@kairos.com.br', 'gestor@kairos.com.br', 'colaborador@kairos.com.br', 'lucas.silva@vanguardalog.com.br');
             """,
             (now_iso,),
         )
@@ -82,7 +82,7 @@ def reset_ambiente():
             """
             UPDATE usuarios
             SET termo_lgpd_aceito = 0, termo_lgpd_data = NULL
-            WHERE email = 'carlos@tangerino.com.br';
+            WHERE email = 'carlos@kairos.com.br';
             """
         )
         uow.commit()

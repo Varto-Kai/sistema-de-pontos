@@ -27,20 +27,20 @@ def do_request(endpoint, method="GET", data=None, token=None):
 def run_tests():
     print("=== TESTES DE BLOQUEIO DE ACESSO CRUZADO & CONFIRMAÇÃO DE SENHA (FEATURE 005) ===")
 
-    # 1. Login como Colaborador 1 (Victor Lacerda: colaborador@tangerino.com.br / colab123)
-    s, r = do_request("/api/auth/login", method="POST", data={"email": "colaborador@tangerino.com.br", "senha": "colab123"})
+    # 1. Login como Colaborador 1 (Victor Lacerda: colaborador@kairos.com.br / colab123)
+    s, r = do_request("/api/auth/login", method="POST", data={"email": "colaborador@kairos.com.br", "senha": "colab123"})
     assert s == 200, f"Falha no login do colaborador 1: {r}"
     token_colab1 = r["access_token"]
     assert r["usuario"]["colaborador_id"] == 1
 
-    # 2. Login como Gestora (Mariana Costa: gestor@tangerino.com.br / gestor123)
-    s, r = do_request("/api/auth/login", method="POST", data={"email": "gestor@tangerino.com.br", "senha": "gestor123"})
+    # 2. Login como Gestora (Mariana Costa: gestor@kairos.com.br / gestor123)
+    s, r = do_request("/api/auth/login", method="POST", data={"email": "gestor@kairos.com.br", "senha": "gestor123"})
     assert s == 200, f"Falha no login da gestora: {r}"
     token_gestor = r["access_token"]
     assert r["usuario"]["colaborador_id"] == 2
 
-    # 3. Login como Admin sem colaborador vinculado (admin@tangerino.com.br / admin123)
-    s, r = do_request("/api/auth/login", method="POST", data={"email": "admin@tangerino.com.br", "senha": "admin123"})
+    # 3. Login como Admin sem colaborador vinculado (admin@kairos.com.br / admin123)
+    s, r = do_request("/api/auth/login", method="POST", data={"email": "admin@kairos.com.br", "senha": "admin123"})
     assert s == 200, f"Falha no login do admin: {r}"
     token_admin = r["access_token"]
     assert r["usuario"]["colaborador_id"] is None

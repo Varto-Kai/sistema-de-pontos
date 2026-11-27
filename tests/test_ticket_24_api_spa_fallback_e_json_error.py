@@ -16,7 +16,7 @@ def client():
 
 @pytest.fixture
 def colab_headers(client):
-    res = client.post("/api/auth/login", json={"email": "colaborador@tangerino.com.br", "senha": "colab123"})
+    res = client.post("/api/auth/login", json={"email": "colaborador@kairos.com.br", "senha": "colab123"})
     assert res.status_code == 200, f"Falha no login colab: {res.text}"
     token = res.json()["access_token"]
     return {"Authorization": f"Bearer {token}"}

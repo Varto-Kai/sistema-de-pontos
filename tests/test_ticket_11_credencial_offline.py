@@ -14,19 +14,19 @@ def client():
 
 @pytest.fixture
 def colab_token(client):
-    res = client.post("/api/auth/login", json={"email": "colaborador@tangerino.com.br", "senha": "colab123"})
+    res = client.post("/api/auth/login", json={"email": "colaborador@kairos.com.br", "senha": "colab123"})
     assert res.status_code == 200
     return res.json()["access_token"]
 
 @pytest.fixture
 def gestor_token(client):
-    res = client.post("/api/auth/login", json={"email": "gestor@tangerino.com.br", "senha": "gestor123"})
+    res = client.post("/api/auth/login", json={"email": "gestor@kairos.com.br", "senha": "gestor123"})
     assert res.status_code == 200
     return res.json()["access_token"]
 
 @pytest.fixture
 def admin_token(client):
-    res = client.post("/api/auth/login", json={"email": "admin@tangerino.com.br", "senha": "admin123"})
+    res = client.post("/api/auth/login", json={"email": "admin@kairos.com.br", "senha": "admin123"})
     assert res.status_code == 200
     return res.json()["access_token"]
 

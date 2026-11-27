@@ -21,7 +21,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copia código da aplicação
 COPY backend/ ./backend/
 COPY reset_ambiente.py .
-COPY storage/ ./storage/
 
 # Cria usuário de serviço sem privilégios de root (segurança)
 RUN useradd -m -u 1001 kairosuser && \

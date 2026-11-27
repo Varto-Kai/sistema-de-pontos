@@ -1,6 +1,6 @@
-# Plano de Implementação Técnico (SDD): Tangerino Core
+# Plano de Implementação Técnico (SDD): Kairós Core
 
-**Branch**: `001-tangerino-core-rep-p`  
+**Branch**: `001-kairos-core-rep-p`  
 **Referência de Especificação**: `.specify/spec.md`  
 **Padrão Arquitetural**: Modular Monolith com Seam Testável Desacoplado
 

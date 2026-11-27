@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Router de Demonstração Executiva & Telemetria de Integridade
-Kairós / Tangerino Core — Conformidade Portaria MTP nº 671/2021 & LGPD
+Kairós Core — Conformidade Portaria MTP nº 671/2021 & LGPD
 """
 
 import json
@@ -9,14 +9,23 @@ import os
 import subprocess
 import time
 from datetime import datetime
-from fastapi import APIRouter, HTTPException, BackgroundTasks
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel
 
 from backend.seeds.seed_demo_executivo import executar_seed_demo
+from .dependencies import require_role
 
 router = APIRouter(prefix="/api/demo", tags=["Demonstração Executiva"])
 
 MANIFEST_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "tests_manifest.json")
+
+
+def _garantir_ambiente_desenvolvimento() -> None:
+    if os.getenv("ENVIRONMENT", "").strip().lower() != "development":
+        raise HTTPException(
+            status_code=403,
+            detail="Operação permitida apenas em ambiente de desenvolvimento.",
+        )
 
 
 class ResetDemoResponse(BaseModel):
@@ -58,13 +67,9 @@ async def get_health_manifest():
 
 
 @router.post("/reset", response_model=ResetDemoResponse)
-async def reset_demo_scenario():
+def reset_demo_scenario(user: dict = Depends(require_role(["admin"]))):
     """Restaura instantaneamente o cenário corporativo limpo da Vanguarda Logística."""
-    if os.getenv("ENVIRONMENT") == "production":
-        raise HTTPException(
-            status_code=403,
-            detail="Operação desabilitada em ambiente de produção."
-        )
+    _garantir_ambiente_desenvolvimento()
     inicio = time.perf_counter()
     try:
         resultado = executar_seed_demo()
@@ -120,13 +125,12 @@ def _executar_suite_testes_background():
 
 
 @router.post("/run-tests")
-async def trigger_tests_execution(background_tasks: BackgroundTasks):
+async def trigger_tests_execution(
+    background_tasks: BackgroundTasks,
+    user: dict = Depends(require_role(["admin"])),
+):
     """Dispara a reexecução da suíte completa de testes automatizados em background."""
-    if os.getenv("ENVIRONMENT") == "production":
-        raise HTTPException(
-            status_code=403,
-            detail="Operação desabilitada em ambiente de produção."
-        )
+    _garantir_ambiente_desenvolvimento()
     background_tasks.add_task(_executar_suite_testes_background)
     return {
         "status": "queued",

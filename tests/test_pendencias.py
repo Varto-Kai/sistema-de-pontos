@@ -18,9 +18,9 @@ def test_central_pendencias_bff_rbacs_e_lote(tmp_path, monkeypatch):
     init_db()
     client = TestClient(app)
 
-    colab_hdrs = {"Authorization": f"Bearer {_login(client, 'colaborador@tangerino.com.br', 'colab123')}"}
-    gestor_hdrs = {"Authorization": f"Bearer {_login(client, 'gestor@tangerino.com.br', 'gestor123')}"}
-    admin_hdrs = {"Authorization": f"Bearer {_login(client, 'admin@tangerino.com.br', 'admin123')}"}
+    colab_hdrs = {"Authorization": f"Bearer {_login(client, 'colaborador@kairos.com.br', 'colab123')}"}
+    gestor_hdrs = {"Authorization": f"Bearer {_login(client, 'gestor@kairos.com.br', 'gestor123')}"}
+    admin_hdrs = {"Authorization": f"Bearer {_login(client, 'admin@kairos.com.br', 'admin123')}"}
 
     # 1. Colaborador cria um ajuste comum (PENDENTE)
     r_aj = client.post(

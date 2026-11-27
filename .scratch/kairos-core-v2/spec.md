@@ -1,4 +1,4 @@
-# Especificação Tangerino Core v2
+# Especificação Kairós Core v2
 
 Esta funcionalidade implementa a especificação completa localizada em:
 - [`.specify/spec.md`](../../.specify/spec.md)

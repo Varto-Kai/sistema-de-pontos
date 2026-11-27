@@ -26,21 +26,21 @@ def seed_dados_base(cursor: Any, is_postgres: bool = False) -> None:
     if cursor.fetchone()["count"] == 0:
         cursor.execute("""
         INSERT INTO empresas (razao_social, cnpj, cnae, local_trabalho, lat_sede, lng_sede, raio_tolerancia_metros)
-        VALUES ('TANGERINO INOVAÇÃO E TECNOLOGIA LTDA', '12.345.678/0001-90', '6202-3/00', 'Sede Principal - Av. Paulista, 1000', -23.561414, -46.655881, 300.0)
+        VALUES ('KAIRÓS INOVAÇÃO E TECNOLOGIA LTDA', '12.345.678/0001-90', '6202-3/00', 'Sede Principal - Av. Paulista, 1000', -23.561414, -46.655881, 300.0)
         """)
 
         cursor.execute("""
         INSERT INTO colaboradores (empresa_id, gestor_id, nome, cpf, pis, matricula, email, cargo, departamento, escala_tipo, jornada_diaria_minutos, horario_entrada, horario_saida_intervalo, horario_retorno_intervalo, horario_saida, banco_horas_ativo, saldo_banco_minutos)
         VALUES 
-        (1, 2, 'Victor Lacerda', '12345678901', '12345678901', 'MAT-1001', 'colaborador@tangerino.com.br', 'Engenheiro de Software Sênior', 'Engenharia', '5x2', 480, '08:00', '12:00', '13:00', '17:00', 1, 0),
-        (1, NULL, 'Mariana Costa', '23456789012', '23456789012', 'MAT-1002', 'gestor@tangerino.com.br', 'Gestora de RH / DP', 'Recursos Humanos', '5x2', 480, '09:00', '12:30', '13:30', '18:00', 1, 0),
-        (1, 2, 'Carlos Eduardo Rocha', '34567890123', '34567890123', 'MAT-1003', 'carlos@tangerino.com.br', 'Operador de Suporte / Plantonista', 'Suporte Noturno', '12x36', 720, '19:00', '00:00', '01:00', '07:00', 0, 0),
+        (1, 2, 'Victor Lacerda', '12345678901', '12345678901', 'MAT-1001', 'colaborador@kairos.com.br', 'Engenheiro de Software Sênior', 'Engenharia', '5x2', 480, '08:00', '12:00', '13:00', '17:00', 1, 0),
+        (1, NULL, 'Mariana Costa', '23456789012', '23456789012', 'MAT-1002', 'gestor@kairos.com.br', 'Gestora de RH / DP', 'Recursos Humanos', '5x2', 480, '09:00', '12:30', '13:30', '18:00', 1, 0),
+        (1, 2, 'Carlos Eduardo Rocha', '34567890123', '34567890123', 'MAT-1003', 'carlos@kairos.com.br', 'Operador de Suporte / Plantonista', 'Suporte Noturno', '12x36', 720, '19:00', '00:00', '01:00', '07:00', 0, 0),
         (1, 2, 'Lucas Silva', '45678901234', '45678901234', 'MAT-2001', 'lucas.silva@vanguardalog.com.br', 'Motorista Rodoviário Sênior', 'Operações de Frota', '12x36', 720, '07:00', '12:00', '13:00', '19:00', 1, 0)
         """)
     else:
-        cursor.execute("UPDATE colaboradores SET email = 'colaborador@tangerino.com.br' WHERE id = 1 AND email IS NULL")
-        cursor.execute("UPDATE colaboradores SET email = 'gestor@tangerino.com.br' WHERE id = 2 AND email IS NULL")
-        cursor.execute("UPDATE colaboradores SET email = 'carlos@tangerino.com.br' WHERE id = 3 AND email IS NULL")
+        cursor.execute("UPDATE colaboradores SET email = 'colaborador@kairos.com.br' WHERE id = 1 AND email IS NULL")
+        cursor.execute("UPDATE colaboradores SET email = 'gestor@kairos.com.br' WHERE id = 2 AND email IS NULL")
+        cursor.execute("UPDATE colaboradores SET email = 'carlos@kairos.com.br' WHERE id = 3 AND email IS NULL")
         cursor.execute("UPDATE colaboradores SET email = 'lucas.silva@vanguardalog.com.br' WHERE id = 4 AND email IS NULL")
 
     # 2. Usuários Iniciais
@@ -49,22 +49,22 @@ def seed_dados_base(cursor: Any, is_postgres: bool = False) -> None:
         now_iso = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         cursor.execute("""
         INSERT INTO usuarios (colaborador_id, email, senha_hash, role, termo_lgpd_aceito, termo_lgpd_data, criado_em)
-        VALUES (NULL, 'admin@tangerino.com.br', ?, 'admin', 1, ?, ?)
+        VALUES (NULL, 'admin@kairos.com.br', ?, 'admin', 1, ?, ?)
         """, (SecurityEngine.hash_password("admin123"), now_iso, now_iso))
 
         cursor.execute("""
         INSERT INTO usuarios (colaborador_id, email, senha_hash, role, termo_lgpd_aceito, termo_lgpd_data, criado_em)
-        VALUES (2, 'gestor@tangerino.com.br', ?, 'gestor', 1, ?, ?)
+        VALUES (2, 'gestor@kairos.com.br', ?, 'gestor', 1, ?, ?)
         """, (SecurityEngine.hash_password("gestor123"), now_iso, now_iso))
 
         cursor.execute("""
         INSERT INTO usuarios (colaborador_id, email, senha_hash, role, termo_lgpd_aceito, termo_lgpd_data, criado_em)
-        VALUES (1, 'colaborador@tangerino.com.br', ?, 'colaborador', 1, ?, ?)
+        VALUES (1, 'colaborador@kairos.com.br', ?, 'colaborador', 1, ?, ?)
         """, (SecurityEngine.hash_password("colab123"), now_iso, now_iso))
 
         cursor.execute("""
         INSERT INTO usuarios (colaborador_id, email, senha_hash, role, termo_lgpd_aceito, termo_lgpd_data, criado_em)
-        VALUES (3, 'carlos@tangerino.com.br', ?, 'colaborador', 0, NULL, ?)
+        VALUES (3, 'carlos@kairos.com.br', ?, 'colaborador', 0, NULL, ?)
         """, (SecurityEngine.hash_password("carlos123"), now_iso))
 
         cursor.execute("""

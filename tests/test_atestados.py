@@ -29,9 +29,9 @@ def test_submissao_atestado_sigilo_lgpd_event_sourcing_e_abono_multidia(tmp_path
     init_db()
     client = TestClient(app)
 
-    colab_hdrs = {"Authorization": f"Bearer {_login(client, 'colaborador@tangerino.com.br', 'colab123')}"}
-    gestor_hdrs = {"Authorization": f"Bearer {_login(client, 'gestor@tangerino.com.br', 'gestor123')}"}
-    admin_hdrs = {"Authorization": f"Bearer {_login(client, 'admin@tangerino.com.br', 'admin123')}"}
+    colab_hdrs = {"Authorization": f"Bearer {_login(client, 'colaborador@kairos.com.br', 'colab123')}"}
+    gestor_hdrs = {"Authorization": f"Bearer {_login(client, 'gestor@kairos.com.br', 'gestor123')}"}
+    admin_hdrs = {"Authorization": f"Bearer {_login(client, 'admin@kairos.com.br', 'admin123')}"}
 
     pdf_bytes = b"%PDF-1.4\n%Mock Atestado Medico Kairos\n%%EOF"
     r_sub = client.post(

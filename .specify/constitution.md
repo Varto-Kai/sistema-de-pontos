@@ -1,4 +1,4 @@
-# Constituição do Sistema de Ponto Eletrônico (Tangerino Core)
+# Constituição do Sistema de Ponto Eletrônico (Kairós Core)
 <!-- Baseado no github.com/github/spec-kit e mattpocock/skills -->
 
 ## Princípios Fundamentais (Invioláveis)

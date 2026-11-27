@@ -25,19 +25,19 @@ def run_tests():
     print("=== INICIANDO SUÍTE DE TESTES SDD: SEGURANÇA, LGPD & RBAC ===")
 
     # 1. Login como Admin
-    status, res = do_request("/api/auth/login", method="POST", data={"email": "admin@tangerino.com.br", "senha": "admin123"})
+    status, res = do_request("/api/auth/login", method="POST", data={"email": "admin@kairos.com.br", "senha": "admin123"})
     assert status == 200, f"Falha login admin: {res}"
     admin_token = res["access_token"]
     print("[PASS] Teste 1: Autenticação JWT Admin realizada com sucesso.")
 
     # 2. Login como Gestor (Mariana)
-    status, res = do_request("/api/auth/login", method="POST", data={"email": "gestor@tangerino.com.br", "senha": "gestor123"})
+    status, res = do_request("/api/auth/login", method="POST", data={"email": "gestor@kairos.com.br", "senha": "gestor123"})
     assert status == 200, f"Falha login gestor: {res}"
     gestor_token = res["access_token"]
     print("[PASS] Teste 2: Autenticação JWT Gestor realizada com sucesso.")
 
     # 3. Login como Colaborador (Victor)
-    status, res = do_request("/api/auth/login", method="POST", data={"email": "colaborador@tangerino.com.br", "senha": "colab123"})
+    status, res = do_request("/api/auth/login", method="POST", data={"email": "colaborador@kairos.com.br", "senha": "colab123"})
     assert status == 200, f"Falha login colab: {res}"
     colab_token = res["access_token"]
     print("[PASS] Teste 3: Autenticação JWT Colaborador realizada com sucesso.")
@@ -72,7 +72,7 @@ def run_tests():
     print("[PASS] Teste 7: LGPD e Sigilo Médico de CID verificados para Gestor.")
 
     # 8. LGPD: Termo de Consentimento para novo colaborador (Carlos)
-    status, res = do_request("/api/auth/login", method="POST", data={"email": "carlos@tangerino.com.br", "senha": "carlos123"})
+    status, res = do_request("/api/auth/login", method="POST", data={"email": "carlos@kairos.com.br", "senha": "carlos123"})
     assert status == 200
     carlos_token = res["access_token"]
 

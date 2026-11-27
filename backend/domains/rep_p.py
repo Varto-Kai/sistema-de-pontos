@@ -108,7 +108,7 @@ class ComandoRegistroMarcacao(BaseModel):
 
 
 COLETOR_NOMES = {
-    "01": "Aplicativo Mobile Tangerino (Android/iOS)",
+    "01": "Aplicativo Mobile Kairós (Android/iOS)",
     "02": "Navegador Web / Computador",
     "03": "Aplicativo Desktop",
     "04": "Relógio de Ponto Físico (REP)",
