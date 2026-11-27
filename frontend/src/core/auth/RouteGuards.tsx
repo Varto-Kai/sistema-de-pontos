@@ -36,7 +36,7 @@ export const RequireAuth: React.FC = () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+  }, []);
 
   if (!token || !user) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;

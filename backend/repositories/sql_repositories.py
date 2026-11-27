@@ -673,6 +673,43 @@ class SqlIdentidadeRepository(SqlRepositoryBase):
             if should_close:
                 conn.close()
 
+    def consumir_token_e_atualizar_senha(
+        self, token_id: int, user_id: int, senha_hash: str, usado_em: str
+    ) -> Optional[int]:
+        with _sqlite_user_lock:
+            conn, should_close = self._acquire_conn()
+            try:
+                c = conn.cursor()
+                c.execute(
+                    """
+                    UPDATE tokens_recuperacao_senha
+                    SET usado_em = ?
+                    WHERE id = ? AND usuario_id = ? AND usado_em IS NULL AND revogado = 0
+                    """,
+                    (usado_em, token_id, user_id),
+                )
+                if int(c.rowcount or 0) != 1:
+                    if should_close:
+                        conn.rollback()
+                    return None
+
+                c.execute(
+                    "UPDATE usuarios SET senha_hash = ?, token_version = COALESCE(token_version, 1) + 1 WHERE id = ?",
+                    (senha_hash, user_id),
+                )
+                c.execute("SELECT token_version FROM usuarios WHERE id = ?", (user_id,))
+                row = c.fetchone()
+                if should_close:
+                    conn.commit()
+                return int(row["token_version"]) if row else 0
+            except Exception:
+                if should_close:
+                    conn.rollback()
+                raise
+            finally:
+                if should_close:
+                    conn.close()
+
 
 class SqlRepPRepository(SqlRepositoryBase):
     """Implementação SQL concreta de `RepPRepositoryPort`."""

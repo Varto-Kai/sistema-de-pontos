@@ -167,6 +167,11 @@ setAuthRefreshHooks({
     if (currentUser) {
       useAuthStore.getState().setSession(token, currentUser);
     } else {
+      try {
+        localStorage.setItem(TOKEN_KEY, token);
+      } catch {
+        // Ignore storage errors
+      }
       useAuthStore.setState({ token });
     }
   },

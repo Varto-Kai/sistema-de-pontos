@@ -4,6 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Lock, Eye, EyeOff, ArrowRight, ArrowLeft, AlertTriangle, RefreshCw } from 'lucide-react';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { apiClient, ApiError } from '@/core/api/client';
+import { useAuthStore } from '@/core/auth/auth-store';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
@@ -60,6 +61,7 @@ export const ResetPasswordPage: React.FC = () => {
         }),
       }),
     onSuccess: () => {
+      useAuthStore.getState().clearLocalSession();
       navigate('/login', { replace: true, state: { resetSuccess: true } });
     },
   });

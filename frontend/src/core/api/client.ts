@@ -31,7 +31,9 @@ function shouldAttemptRefresh(endpoint: string): boolean {
     path === '/api/auth/forgot-password' ||
     path === '/api/auth/reset-password' ||
     path.startsWith('/api/auth/reset-password/') ||
-    path.startsWith('/api/auth/invites')
+    path === '/api/auth/invites/validate' ||
+    path === '/api/auth/invites/complete' ||
+    path === '/api/auth/invites/resend-self'
   );
 }
 
@@ -47,15 +49,18 @@ async function refreshAccessToken(): Promise<string | null> {
         const data = await res.json().catch(() => null);
         if (!data?.access_token) return null;
 
-        try {
-          localStorage.setItem('access_token', data.access_token);
-          if (data.usuario) {
-            localStorage.setItem('kairos_auth_user', JSON.stringify(data.usuario));
+        if (authRefreshHooks.onTokenRefreshed) {
+          authRefreshHooks.onTokenRefreshed(data.access_token, data.usuario);
+        } else {
+          try {
+            localStorage.setItem('access_token', data.access_token);
+            if (data.usuario) {
+              localStorage.setItem('kairos_auth_user', JSON.stringify(data.usuario));
+            }
+          } catch {
+            // Ignore storage errors
           }
-        } catch {
-          // Ignore storage errors
         }
-        authRefreshHooks.onTokenRefreshed?.(data.access_token, data.usuario);
         return data.access_token as string;
       } catch {
         return null;
@@ -106,6 +111,23 @@ async function fetchWithAuthRetry(
   return response;
 }
 
+async function throwApiError(response: Response): Promise<never> {
+  let errorMessage = `Erro HTTP ${response.status}`;
+  let rawDetail: any = undefined;
+  try {
+    const errorJson = await response.json();
+    rawDetail = errorJson.detail;
+    if (typeof rawDetail === 'string') {
+      errorMessage = rawDetail;
+    } else if (rawDetail && typeof rawDetail === 'object' && rawDetail.mensagem) {
+      errorMessage = rawDetail.mensagem;
+    }
+  } catch {
+    // Ignora erro de parse de erro
+  }
+  throw new ApiError(errorMessage, response.status, rawDetail);
+}
+
 export async function apiClient<T = any>(
   endpoint: string,
   options: RequestInit = {}
@@ -113,20 +135,7 @@ export async function apiClient<T = any>(
   const response = await fetchWithAuthRetry(endpoint, options, true);
 
   if (!response.ok) {
-    let errorMessage = `Erro HTTP ${response.status}`;
-    let rawDetail: any = undefined;
-    try {
-      const errorJson = await response.json();
-      rawDetail = errorJson.detail;
-      if (typeof rawDetail === 'string') {
-        errorMessage = rawDetail;
-      } else if (rawDetail && typeof rawDetail === 'object' && rawDetail.mensagem) {
-        errorMessage = rawDetail.mensagem;
-      }
-    } catch {
-      // Ignora erro de parse de erro
-    }
-    throw new ApiError(errorMessage, response.status, rawDetail);
+    await throwApiError(response);
   }
 
   if (response.status === 204) {
@@ -167,20 +176,7 @@ export async function downloadBlob(
   const response = await fetchWithAuthRetry(endpoint, options, false);
 
   if (!response.ok) {
-    let errorMessage = `Erro HTTP ${response.status}`;
-    let rawDetail: any = undefined;
-    try {
-      const errorJson = await response.json();
-      rawDetail = errorJson.detail;
-      if (typeof rawDetail === 'string') {
-        errorMessage = rawDetail;
-      } else if (rawDetail && typeof rawDetail === 'object' && rawDetail.mensagem) {
-        errorMessage = rawDetail.mensagem;
-      }
-    } catch {
-      // Ignora erro de parse de erro
-    }
-    throw new ApiError(errorMessage, response.status, rawDetail);
+    await throwApiError(response);
   }
 
   const blob = await response.blob();

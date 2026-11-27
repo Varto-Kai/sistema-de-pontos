@@ -5,7 +5,9 @@ Testes de Integração — Ciclo Completo de Sessão e Recuperação de Senha:
 3. Rota `/api/auth/logout` incrementando `token_version` no servidor (revogação real).
 4. Fluxo completo de recuperação e redefinição de senha via token de uso único.
 """
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+import logging
 from urllib.parse import urlparse, parse_qs
 import pytest
 from fastapi.testclient import TestClient
@@ -334,3 +336,124 @@ def test_expired_password_reset_token_returns_410(client):
         },
     )
     assert res_reset.status_code == 410
+
+
+def test_password_reset_token_atomic_single_use_under_concurrency(client):
+    from backend.repositories.sql_repositories import SqlIdentidadeRepository
+
+    email_alvo = "gestor@tangerino.com.br"
+    res_forgot = client.post("/api/auth/forgot-password", json={"email": email_alvo})
+    assert res_forgot.status_code == 200
+    token = _extract_reset_token_from_emails()
+
+    payload = {
+        "token": token,
+        "senha": "NovaSenhaConcorrente2026",
+        "confirmacao_senha": "NovaSenhaConcorrente2026",
+    }
+
+    def _call_reset():
+        local_client = TestClient(app)
+        return local_client.post("/api/auth/reset-password", json=payload).status_code
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f1 = pool.submit(_call_reset)
+            f2 = pool.submit(_call_reset)
+            statuses = sorted([f1.result(), f2.result()])
+        assert statuses == [200, 400]
+    finally:
+        repo = SqlIdentidadeRepository()
+        user = repo.buscar_usuario_por_email(email_alvo)
+        if user:
+            repo.atualizar_senha_e_revogar_sessoes(
+                user["id"], SecurityEngine.hash_password("gestor123")
+            )
+
+
+def test_logout_logs_database_error_instead_of_swallowing(caplog):
+    from backend.domains.identidade import encerrar_sessao_usuario
+
+    class FailingLogoutRepo:
+        def buscar_usuario_por_id(self, user_id: int):
+            return {"id": user_id, "ativo": 1, "token_version": 1}
+
+        def incrementar_token_version(self, user_id: int) -> int:
+            raise RuntimeError("db down")
+
+    access_token = SecurityEngine.create_access_token(
+        {"sub": "2", "email": "gestor@tangerino.com.br", "role": "gestor", "tv": 1}
+    )
+
+    with caplog.at_level(logging.ERROR, logger="kairos.identidade"):
+        res = encerrar_sessao_usuario(
+            access_token=access_token,
+            refresh_token=None,
+            repo=FailingLogoutRepo(),  # type: ignore[arg-type]
+        )
+
+    assert res["sucesso"] is True
+    assert any("db down" in rec.message for rec in caplog.records)
+
+
+def test_inactive_user_blocked_on_refresh_and_password_reset(client):
+    from backend.database import get_connection
+    from backend.repositories.sql_repositories import SqlIdentidadeRepository
+
+    email_alvo = "colaborador@tangerino.com.br"
+    res_login = client.post(
+        "/api/auth/login",
+        json={"email": email_alvo, "senha": "colab123"},
+    )
+    assert res_login.status_code == 200
+    refresh_cookie = client.cookies.get("refresh_token")
+    assert refresh_cookie
+
+    assert client.post("/api/auth/forgot-password", json={"email": email_alvo}).status_code == 200
+    pending_token = _extract_reset_token_from_emails()
+    _default_console_sender.sent_emails.clear()
+
+    repo = SqlIdentidadeRepository()
+    user = repo.buscar_usuario_por_email(email_alvo)
+    assert user is not None
+
+    try:
+        repo.inativar_usuario(user["id"])
+
+        # Refresh deve falhar com 401
+        refresh_client = TestClient(app)
+        refresh_client.cookies.set("refresh_token", refresh_cookie, path="/api/auth")
+        assert refresh_client.post("/api/auth/refresh").status_code == 401
+
+        # Token de recuperação pendente deve ser rejeitado na validação e na redefinição
+        assert (
+            client.get(f"/api/auth/reset-password/validate?token={pending_token}").status_code
+            == 400
+        )
+        assert (
+            client.post(
+                "/api/auth/reset-password",
+                json={
+                    "token": pending_token,
+                    "senha": "NovaSenhaInativa2026",
+                    "confirmacao_senha": "NovaSenhaInativa2026",
+                },
+            ).status_code
+            == 400
+        )
+
+        # Solicitação de recuperação para conta inativa mantém blind response 200 e não envia e-mail
+        res_forgot_inactive = client.post(
+            "/api/auth/forgot-password",
+            json={"email": email_alvo},
+        )
+        assert res_forgot_inactive.status_code == 200
+        assert len(_default_console_sender.sent_emails) == 0
+    finally:
+        conn = get_connection()
+        try:
+            c = conn.cursor()
+            c.execute("UPDATE usuarios SET ativo = 1 WHERE id = ?", (user["id"],))
+            conn.commit()
+        finally:
+            conn.close()

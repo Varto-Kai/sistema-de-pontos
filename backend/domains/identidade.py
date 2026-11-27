@@ -221,31 +221,31 @@ def autenticar_usuario(
 
     RateLimiter.reset(identificador)
 
-    user_dict = dict(user)
+    return _emitir_pacote_sessao(dict(user))
+
+
+def _emitir_pacote_sessao(user_dict: dict) -> dict:
+    user_tv = int(user_dict.get("token_version") or 1)
     token_data = {
         "sub": str(user_dict["id"]),
         "email": user_dict["email"],
         "role": user_dict["role"],
-        "colaborador_id": user_dict["colaborador_id"],
-        "tv": int(user_dict.get("token_version") or 1),
+        "colaborador_id": user_dict.get("colaborador_id"),
+        "tv": user_tv,
     }
-
-    access_token = SecurityEngine.create_access_token(token_data)
-    refresh_token = SecurityEngine.create_refresh_token(token_data)
-
     return {
-        "access_token": access_token,
-        "refresh_token": refresh_token,
+        "access_token": SecurityEngine.create_access_token(token_data),
+        "refresh_token": SecurityEngine.create_refresh_token(token_data),
         "token_type": "bearer",
         "expires_in_minutes": ACCESS_TOKEN_EXPIRE_MINUTES,
         "usuario": {
             "id": user_dict["id"],
             "email": user_dict["email"],
             "role": user_dict["role"],
-            "colaborador_id": user_dict["colaborador_id"],
+            "colaborador_id": user_dict.get("colaborador_id"),
             "colaborador_nome": user_dict.get("colaborador_nome"),
-            "termo_lgpd_aceito": bool(user_dict.get("termo_lgpd_aceito"))
-        }
+            "termo_lgpd_aceito": bool(user_dict.get("termo_lgpd_aceito")),
+        },
     }
 
 
@@ -282,32 +282,7 @@ def renovar_sessao_token(
     if token_tv is None or int(token_tv) != user_tv:
         raise UnauthorizedError("Sessão revogada. Realize login novamente.")
 
-    user_dict = dict(user)
-    token_data = {
-        "sub": str(user_dict["id"]),
-        "email": user_dict["email"],
-        "role": user_dict["role"],
-        "colaborador_id": user_dict.get("colaborador_id"),
-        "tv": user_tv,
-    }
-
-    access_token = SecurityEngine.create_access_token(token_data)
-    novo_refresh_token = SecurityEngine.create_refresh_token(token_data)
-
-    return {
-        "access_token": access_token,
-        "refresh_token": novo_refresh_token,
-        "token_type": "bearer",
-        "expires_in_minutes": ACCESS_TOKEN_EXPIRE_MINUTES,
-        "usuario": {
-            "id": user_dict["id"],
-            "email": user_dict["email"],
-            "role": user_dict["role"],
-            "colaborador_id": user_dict.get("colaborador_id"),
-            "colaborador_nome": user_dict.get("colaborador_nome"),
-            "termo_lgpd_aceito": bool(user_dict.get("termo_lgpd_aceito"))
-        }
-    }
+    return _emitir_pacote_sessao(dict(user))
 
 
 def encerrar_sessao_usuario(
@@ -333,24 +308,30 @@ def encerrar_sessao_usuario(
             continue
 
     if payload_valido:
+        user_id: Optional[int] = None
         try:
             user_id = int(payload_valido["sub"])
-            user = repo.buscar_usuario_por_id(user_id)
-            if user:
-                token_tv = payload_valido.get("tv")
-                user_tv = int(user.get("token_version") or 1)
-                if token_tv is None or int(token_tv) == user_tv:
-                    nova_tv = repo.incrementar_token_version(user_id)
-                    repo.registrar_auditoria_lgpd(
-                        usuario_id=user_id,
-                        acao="LOGOUT_SESSAO",
-                        tipo_recurso="usuarios",
-                        recurso_id=str(user_id),
-                        detalhes=json.dumps({"token_version": nova_tv}),
-                        ip_origem=client_ip,
-                    )
-        except Exception:
-            pass
+        except (ValueError, TypeError):
+            user_id = None
+
+        if user_id is not None:
+            try:
+                user = repo.buscar_usuario_por_id(user_id)
+                if user:
+                    token_tv = payload_valido.get("tv")
+                    user_tv = int(user.get("token_version") or 1)
+                    if token_tv is None or int(token_tv) == user_tv:
+                        nova_tv = repo.incrementar_token_version(user_id)
+                        repo.registrar_auditoria_lgpd(
+                            usuario_id=user_id,
+                            acao="LOGOUT_SESSAO",
+                            tipo_recurso="usuarios",
+                            recurso_id=str(user_id),
+                            detalhes=json.dumps({"token_version": nova_tv}),
+                            ip_origem=client_ip,
+                        )
+            except Exception as exc:
+                logger.error("Falha ao revogar sessao no logout para usuario %s: %s", user_id, exc)
 
     return {"sucesso": True, "mensagem": "Sessão encerrada com sucesso."}
 
@@ -492,10 +473,16 @@ def redefinir_senha_com_token(
     validar_forca_senha(req.senha, req.confirmacao_senha)
 
     senha_hash = SecurityEngine.hash_password(req.senha)
-    nova_tv = repo.atualizar_senha_e_revogar_sessoes(dados["usuario_id"], senha_hash)
-
     now_utc_str = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    repo.marcar_token_recuperacao_usado(dados["token_id"], usado_em=now_utc_str)
+    nova_tv = repo.consumir_token_e_atualizar_senha(
+        token_id=dados["token_id"],
+        user_id=dados["usuario_id"],
+        senha_hash=senha_hash,
+        usado_em=now_utc_str,
+    )
+    if nova_tv is None:
+        raise ConviteInvalidoError("Este link de redefinição já foi utilizado ou revogado.")
+
     RateLimiter.reset(f"{client_ip}:{dados['email'].lower().strip()}")
 
     repo.registrar_auditoria_lgpd(

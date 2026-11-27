@@ -305,6 +305,20 @@ class InMemoryIdentidadeRepository:
             if t["id"] == token_id:
                 t["usado_em"] = usado_em or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
+    def consumir_token_e_atualizar_senha(
+        self, token_id: int, user_id: int, senha_hash: str, usado_em: str
+    ) -> Optional[int]:
+        for t in self.reset_tokens:
+            if (
+                t["id"] == token_id
+                and t["usuario_id"] == user_id
+                and not t.get("usado_em")
+                and t.get("revogado", 0) == 0
+            ):
+                t["usado_em"] = usado_em
+                return self.atualizar_senha_e_revogar_sessoes(user_id, senha_hash)
+        return None
+
     def registrar_auditoria_lgpd(
         self,
         usuario_id: Optional[int],
