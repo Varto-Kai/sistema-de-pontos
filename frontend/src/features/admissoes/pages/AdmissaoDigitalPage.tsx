@@ -70,7 +70,9 @@ export const AdmissaoDigitalPage: React.FC = () => {
         }),
       }),
     onSuccess: (res) => {
-      const fullUrl = `${window.location.origin}${res.link_candidato}`;
+      const fullUrl = /^https?:\/\//i.test(res.link_candidato)
+        ? res.link_candidato
+        : `${window.location.origin}${res.link_candidato}`;
       setLinkGerado(fullUrl);
       setIsModalOpen(false);
       setNome('');

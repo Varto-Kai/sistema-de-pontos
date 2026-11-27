@@ -19,7 +19,7 @@ from ..core.ports import AdmissoesRepositoryPort, EmailSenderPort, IdentidadeRep
 from ..core.storage import save_file
 from ..security import RateLimiter, SecurityEngine
 from .colaboradores import VALID_CONTRACT_TYPES, validar_e_normalizar_cpf
-from .identidade import CriarConviteRequest, VALID_ROLES, solicitar_criacao_convite
+from .identidade import CriarConviteRequest, VALID_ROLES, obter_url_base_frontend, solicitar_criacao_convite
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -119,7 +119,7 @@ def criar_admissao_dominio(
         "criado_em": criado_em,
     })
 
-    link = f"/admissao/{raw_token}"
+    link = f"{obter_url_base_frontend()}/admissao/{raw_token}"
     if email_sender is not None:
         try:
             email_sender.enviar_email_convite(

@@ -14,6 +14,7 @@ def _login(client: TestClient, email: str, senha: str) -> dict:
 
 def test_admissao_digital_token_single_use_upload_e_efetivacao_acid(tmp_path, monkeypatch):
     monkeypatch.setenv("STORAGE_PATH", str(tmp_path))
+    monkeypatch.setenv("FRONTEND_BASE_URL", "https://ponto.empresa.com.br")
     reset_ambiente()
     init_db()
     client = TestClient(app)
@@ -56,7 +57,7 @@ def test_admissao_digital_token_single_use_upload_e_efetivacao_acid(tmp_path, mo
     proc = r_cria.json()
     raw_token = proc["token"]
     proc_id = proc["id"]
-    assert proc["link_candidato"] == f"/admissao/{raw_token}"
+    assert proc["link_candidato"] == f"https://ponto.empresa.com.br/admissao/{raw_token}"
 
     # Token em texto puro não deve ser salvo no banco
     conn = get_connection()

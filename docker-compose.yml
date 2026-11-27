@@ -42,6 +42,13 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-kairos_ponto}
       KAIROS_SECRET_KEY: ${KAIROS_SECRET_KEY:?Defina KAIROS_SECRET_KEY no ambiente ou no arquivo .env}
       INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:-admin@kairos.com.br}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:?Defina FRONTEND_BASE_URL no ambiente ou no arquivo .env}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-noreply@kairos.com.br}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
       STORAGE_PATH: /app/storage
       ALLOWED_ORIGINS: "http://localhost,http://localhost:80,http://localhost:3000,http://localhost:5173"
       TZ: America/Sao_Paulo

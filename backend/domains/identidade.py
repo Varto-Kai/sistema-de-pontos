@@ -27,7 +27,7 @@ from ..core.exceptions import (
     MultiAdminViolationError,
 )
 from ..core.ports import IdentidadeRepositoryPort, EmailSenderPort
-from ..security import SecurityEngine, RateLimiter, ACCESS_TOKEN_EXPIRE_MINUTES
+from ..security import SecurityEngine, RateLimiter, ACCESS_TOKEN_EXPIRE_MINUTES, is_production_env
 
 logger = logging.getLogger("kairos.identidade")
 
@@ -100,7 +100,14 @@ class RedefinirSenhaRequest(BaseModel):
 # Utilitários Puros de Criptografia e Senha
 # ==========================================
 def obter_url_base_frontend() -> str:
-    return os.getenv("FRONTEND_BASE_URL", "http://localhost:5173").rstrip("/")
+    url = (os.getenv("FRONTEND_BASE_URL") or "").strip().rstrip("/")
+    if url:
+        return url
+    if is_production_env():
+        raise RuntimeError(
+            "Configuração crítica ausente: defina FRONTEND_BASE_URL no ambiente de produção."
+        )
+    return "http://localhost:5173"
 
 
 def gerar_par_token_convite() -> Tuple[str, str]:
