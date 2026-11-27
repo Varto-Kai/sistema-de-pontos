@@ -15,11 +15,20 @@ _KNOWN_WEAK_SECRETS = {
     "kairos_jwt_super_secret_key_2026_change_in_prod",
     "troque-por-uma-chave-segura-gerada-com-secrets-token-hex-32",
 }
+_KNOWN_WEAK_SECRET_SHA256 = {
+    "e1b200e40176c69cee7c679ce071ea7a4bf319af4dd40b7dbb0fbb7132ebf197",
+}
 
 _raw_secret = (os.getenv("KAIROS_SECRET_KEY") or "").strip()
 
 if ENVIRONMENT not in ("development", "test"):
-    if not _raw_secret or _raw_secret in _KNOWN_WEAK_SECRETS or len(_raw_secret) < 32:
+    _secret_sha256 = hashlib.sha256(_raw_secret.encode("utf-8")).hexdigest() if _raw_secret else ""
+    if (
+        not _raw_secret
+        or _raw_secret in _KNOWN_WEAK_SECRETS
+        or _secret_sha256 in _KNOWN_WEAK_SECRET_SHA256
+        or len(_raw_secret) < 32
+    ):
         raise RuntimeError(
             "Configuracao Critica de Seguranca: KAIROS_SECRET_KEY deve ser definida com valor seguro (>= 32 caracteres) e nao padrao em ambiente de producao."
         )

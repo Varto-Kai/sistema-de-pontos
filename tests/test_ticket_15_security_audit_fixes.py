@@ -41,57 +41,68 @@ def test_secret_key_production_enforcement():
     import subprocess
     import sys
 
-    # 1. Sem KAIROS_SECRET_KEY em produção -> falha
-    cmd_missing = [
-        sys.executable, "-c",
-        "import os; os.environ['ENVIRONMENT'] = 'production'; "
-        "os.environ.pop('KAIROS_SECRET_KEY', None); "
-        "import importlib, backend.security; importlib.reload(backend.security)"
-    ]
-    proc_missing = subprocess.run(cmd_missing, capture_output=True, text=True)
-    assert proc_missing.returncode != 0
-    assert "Configuracao Critica de Seguranca" in proc_missing.stderr and "KAIROS_SECRET_KEY" in proc_missing.stderr
+    def _run_import(secret_value):
+        env = os.environ.copy()
+        env["ENVIRONMENT"] = "production"
+        if secret_value is None:
+            env.pop("KAIROS_SECRET_KEY", None)
+        else:
+            env["KAIROS_SECRET_KEY"] = secret_value
+        return subprocess.run(
+            [sys.executable, "-c", "import backend.security"],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
 
-    # 2. Chaves conhecidas/fracas ou curtas em produção -> falham
+    # 1. Sem KAIROS_SECRET_KEY em produção -> falha com erro explícito
+    proc_missing = _run_import(None)
+    assert proc_missing.returncode != 0
+    assert "Configuracao Critica de Seguranca" in proc_missing.stderr
+    assert "KAIROS_SECRET_KEY" in proc_missing.stderr
+
+    # 2. Chaves conhecidas/fracas, curtas ou chave pública antiga do histórico -> falham
+    legacy_public_secret = bytes.fromhex(
+        "74616e676572696e6f2d636f72652d73757065722d7365637265742d6b65792d6d74702d3637312d32303236"
+    ).decode("ascii")
     for weak_secret in [
         "kairos-dev-only-secret-key-not-for-production",
         "troque-por-uma-chave-segura-gerada-com-secrets-token-hex-32",
         "chave-curta-123",
+        legacy_public_secret,
     ]:
-        cmd_weak = [
-            sys.executable, "-c",
-            "import os, importlib, backend.security; "
-            f"os.environ['ENVIRONMENT'] = 'production'; "
-            f"os.environ['KAIROS_SECRET_KEY'] = {weak_secret!r}; "
-            "importlib.reload(backend.security)"
-        ]
-        proc_weak = subprocess.run(cmd_weak, capture_output=True, text=True)
+        proc_weak = _run_import(weak_secret)
         assert proc_weak.returncode != 0, f"Chave fraca deveria ter sido rejeitada: {weak_secret}"
+        assert "Configuracao Critica de Seguranca" in proc_weak.stderr
 
     # 3. Chave forte em produção -> sucesso
     strong_secret = "a1b2c3d4e5f60718293a4b5c6d7e8f901234567890abcdef"
-    cmd_ok = [
-        sys.executable, "-c",
-        "import os, importlib, backend.security; "
-        "os.environ['ENVIRONMENT'] = 'production'; "
-        f"os.environ['KAIROS_SECRET_KEY'] = {strong_secret!r}; "
-        "importlib.reload(backend.security); "
-        "assert backend.security.SECRET_KEY == os.environ['KAIROS_SECRET_KEY']"
-    ]
-    proc_ok = subprocess.run(cmd_ok, capture_output=True, text=True)
+    env_ok = os.environ.copy()
+    env_ok["ENVIRONMENT"] = "production"
+    env_ok["KAIROS_SECRET_KEY"] = strong_secret
+    proc_ok = subprocess.run(
+        [sys.executable, "-c", "import os, backend.security; assert backend.security.SECRET_KEY == os.environ['KAIROS_SECRET_KEY']"],
+        env=env_ok,
+        capture_output=True,
+        text=True,
+    )
     assert proc_ok.returncode == 0, proc_ok.stderr
 
 
 def test_docker_compose_production_secret_config():
-    """Garante que docker-compose.yml define ENVIRONMENT=production e exige KAIROS_SECRET_KEY sem fallback."""
+    """Garante que docker-compose.yml define ENVIRONMENT=production, exige KAIROS_SECRET_KEY e não mantém variáveis mortas."""
     from pathlib import Path
-    compose_path = Path(__file__).resolve().parent.parent / "docker-compose.yml"
-    content = compose_path.read_text(encoding="utf-8")
+    root = Path(__file__).resolve().parent.parent
+    compose_content = (root / "docker-compose.yml").read_text(encoding="utf-8")
+    env_example_content = (root / ".env.example").read_text(encoding="utf-8")
 
-    assert "ENVIRONMENT: production" in content
-    assert "KAIROS_SECRET_KEY: ${KAIROS_SECRET_KEY:?" in content
-    assert "JWT_SECRET" not in content
-    assert "tangerino" not in content.lower()
+    assert "ENVIRONMENT: production" in compose_content
+    assert "KAIROS_SECRET_KEY: ${KAIROS_SECRET_KEY:?" in compose_content
+    assert "JWT_SECRET" not in compose_content
+    assert "INITIAL_ADMIN_PASSWORD" not in compose_content
+    assert "INITIAL_ADMIN_PASSWORD" not in env_example_content
+    assert "\nKAIROS_SECRET_KEY=\n" in env_example_content.replace("\r\n", "\n")
+    assert "tangerino" not in compose_content.lower()
 
 
 def test_ptrp_cross_team_idor_blocked(client):
