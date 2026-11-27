@@ -28,7 +28,6 @@ ALL_ROUTERS = (
     documentos.router,
     admissoes.router,
     fiscal.router,
-    demo.router,
     escalas.router,
     infraestrutura.router,
 )

@@ -38,6 +38,7 @@ services:
       db:
         condition: service_healthy
     environment:
+      ENVIRONMENT: ${ENVIRONMENT:-production}
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-kairos_ponto}
       JWT_SECRET: ${JWT_SECRET:-kairos_jwt_super_secret_key_2026_change_in_prod}
       INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:-admin@tangerino.com.br}
