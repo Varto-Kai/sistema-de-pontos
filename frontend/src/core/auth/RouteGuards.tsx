@@ -1,42 +1,42 @@
 import React, { useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
-import { useAuthStore, type UserRole } from './auth-store';
+import { apiClient, ApiError } from '@/core/api/client';
+import { useAuthStore, type AuthUser, type UserRole } from './auth-store';
 import { homeFor } from './rbac';
 
 /**
  * Exige sessão autenticada. Na montagem, valida o token contra `/api/auth/me`
- * (token expirado/revogado => logout e retorno à tela de login).
+ * (com renovação automática em 401; se revogado/expirado, limpa sessão local).
  */
 export const RequireAuth: React.FC = () => {
-  const { token, user, setSession, logout } = useAuthStore();
+  const { token, user, setSession, clearLocalSession } = useAuthStore();
   const location = useLocation();
   const [validated, setValidated] = useState(false);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || validated) return;
     let cancelled = false;
-    fetch('/api/auth/me', { headers: { Authorization: `Bearer ${token}` } })
-      .then(async (res) => {
+    apiClient<AuthUser>('/api/auth/me')
+      .then((me) => {
         if (cancelled) return;
-        if (res.status === 401 || res.status === 403) {
-          await logout();
-          return;
-        }
-        if (res.ok) {
-          const me = await res.json();
-          setSession(token, me);
-        }
+        const activeToken = useAuthStore.getState().token || token;
+        setSession(activeToken, me);
         setValidated(true);
       })
-      .catch(() => {
+      .catch((err) => {
+        if (cancelled) return;
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          clearLocalSession();
+          return;
+        }
         // Sem rede: mantém a sessão local (contingência offline REP-P)
-        if (!cancelled) setValidated(true);
+        setValidated(true);
       });
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+  }, []);
 
   if (!token || !user) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { apiClient } from '@/core/api/client';
 
 export interface OfflinePunchPayload {
   colaborador_id: number | null;
@@ -139,15 +140,12 @@ export const useOfflineQueueStore = create<OfflineQueueState>((set, get) => {
       set({ isSyncing: true, syncError: null });
 
       try {
-        const headers: Record<string, string> = {
-          'Content-Type': 'application/json',
-        };
-        const authToken = token || localStorage.getItem('access_token');
-        if (authToken) {
-          headers['Authorization'] = `Bearer ${authToken}`;
+        const headers: Record<string, string> = {};
+        if (token) {
+          headers['Authorization'] = `Bearer ${token}`;
         }
 
-        const res = await fetch('/api/ponto/sincronizar', {
+        const data = await apiClient<any>('/api/ponto/sincronizar', {
           method: 'POST',
           headers,
           body: JSON.stringify({
@@ -159,14 +157,6 @@ export const useOfflineQueueStore = create<OfflineQueueState>((set, get) => {
           }),
         });
 
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          const msg = errData.detail || `Erro HTTP ${res.status} ao sincronizar fila offline.`;
-          set({ isSyncing: false, syncError: msg });
-          return { success: false, synced: 0, error: msg };
-        }
-
-        const data = await res.json();
         const syncedCount = data.total_sincronizado ?? data.processados ?? currentQueue.length;
 
         persistQueue(colabId, []);

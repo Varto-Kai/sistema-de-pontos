@@ -19,6 +19,9 @@ _KNOWN_WEAK_SECRET_SHA256 = {
     "e1b200e40176c69cee7c679ce071ea7a4bf319af4dd40b7dbb0fbb7132ebf197",
 }
 
+def is_production_env() -> bool:
+    return os.getenv("ENVIRONMENT", "development").lower() not in ("development", "test")
+
 _raw_secret = (os.getenv("KAIROS_SECRET_KEY") or "").strip()
 
 if ENVIRONMENT not in ("development", "test"):
@@ -89,10 +92,10 @@ class SecurityEngine:
         return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
     @staticmethod
-    def create_refresh_token(data: Dict[str, Any]) -> str:
+    def create_refresh_token(data: Dict[str, Any], expires_delta: Optional[timedelta] = None) -> str:
         to_encode = data.copy()
         now = datetime.now(timezone.utc)
-        expire = now + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+        expire = now + (expires_delta if expires_delta else timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS))
         to_encode.update({
             "exp": expire,
             "iat": now,

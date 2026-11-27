@@ -39,6 +39,7 @@ def reset_ambiente():
         "auditoria_lgpd",
         "termos_consentimento_lgpd",
         "credenciais_offline",
+        "tokens_recuperacao_senha",
         "convites_usuario",
         "configuracoes_sistema",
         "lotes_convite",

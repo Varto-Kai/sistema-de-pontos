@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { apiClient } from '@/core/api/client';
+import { apiClient, setAuthRefreshHooks } from '@/core/api/client';
 import { getOrCreateDeviceId } from '@/core/offline/device-id';
 import { sealSecret, type StoredOfflineCredential } from '@/core/offline/offline-crypto';
 import { useOfflineQueueStore } from '@/core/store/offline-queue-store';
@@ -19,6 +19,7 @@ interface AuthState {
   token: string | null;
   user: AuthUser | null;
   setSession: (token: string, user: AuthUser) => void;
+  clearLocalSession: () => void;
   provisionOfflineCredential: (senha: string) => Promise<StoredOfflineCredential | null>;
   acceptLgpd: () => Promise<void>;
   logout: () => Promise<void>;
@@ -91,6 +92,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
+        credentials: 'include',
         body: JSON.stringify({ senha, device_id: deviceId }),
       });
 
@@ -133,20 +135,47 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  logout: async () => {
-    try {
-      await fetch('/api/auth/logout', { method: 'POST' });
-    } catch {
-      // Ignore network errors on logout
-    }
+  clearLocalSession: () => {
     try {
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(USER_KEY);
     } catch {
       // Ignore
     }
-    // Desvincula usuário na fila sem apagar batidas pendentes dele
     useOfflineQueueStore.getState().bindUser(null);
     set({ token: null, user: null });
   },
+
+  logout: async () => {
+    const token = get().token || loadStoredToken();
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        credentials: 'include',
+      });
+    } catch {
+      // Ignore network errors on logout
+    }
+    get().clearLocalSession();
+  },
 }));
+
+setAuthRefreshHooks({
+  onTokenRefreshed: (token, usuario) => {
+    const currentUser = usuario ?? useAuthStore.getState().user;
+    if (currentUser) {
+      useAuthStore.getState().setSession(token, currentUser);
+    } else {
+      try {
+        localStorage.setItem(TOKEN_KEY, token);
+      } catch {
+        // Ignore storage errors
+      }
+      useAuthStore.setState({ token });
+    }
+  },
+  onAuthFailure: () => {
+    useAuthStore.getState().clearLocalSession();
+  },
+});

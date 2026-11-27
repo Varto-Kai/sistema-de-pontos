@@ -1,6 +1,7 @@
 from typing import Optional
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Request, Response
 from ..core.ports import IdentidadeRepositoryPort, EmailSenderPort
+from ..security import REFRESH_TOKEN_EXPIRE_DAYS, is_production_env
 from ..domains.identidade import (
     LoginRequest,
     ConsentimentoLGPDRequest,
@@ -9,7 +10,14 @@ from ..domains.identidade import (
     AutosservicoReenvioRequest,
     ConvitesLoteRequest,
     AlterarRoleRequest,
+    SolicitarRecuperacaoSenhaRequest,
+    RedefinirSenhaRequest,
     autenticar_usuario,
+    renovar_sessao_token,
+    encerrar_sessao_usuario,
+    solicitar_recuperacao_senha,
+    validar_token_recuperacao_senha,
+    redefinir_senha_com_token,
     salvar_consentimento_lgpd,
     consultar_trilha_auditoria_lgpd,
     obter_status_sistema,
@@ -37,6 +45,28 @@ from .dependencies import (
 router = APIRouter()
 
 
+def _set_refresh_cookie(response: Response, refresh_token: str) -> None:
+    response.set_cookie(
+        key="refresh_token",
+        value=refresh_token,
+        httponly=True,
+        max_age=REFRESH_TOKEN_EXPIRE_DAYS * 24 * 3600,
+        samesite="lax",
+        secure=is_production_env(),
+        path="/api/auth",
+    )
+
+
+def _clear_refresh_cookie(response: Response) -> None:
+    response.delete_cookie(
+        key="refresh_token",
+        path="/api/auth",
+        httponly=True,
+        samesite="lax",
+        secure=is_production_env(),
+    )
+
+
 @router.post("/api/auth/login")
 def login(
     req: LoginRequest,
@@ -51,14 +81,21 @@ def login(
     )
     refresh_token = resultado.pop("refresh_token", None)
     if refresh_token:
-        response.set_cookie(
-            key="refresh_token",
-            value=refresh_token,
-            httponly=True,
-            max_age=7 * 24 * 3600,
-            samesite="lax",
-            secure=False
-        )
+        _set_refresh_cookie(response, refresh_token)
+    return resultado
+
+
+@router.post("/api/auth/refresh")
+def refresh_session(
+    request: Request,
+    response: Response,
+    repo: IdentidadeRepositoryPort = Depends(get_identidade_repo)
+):
+    refresh_token = request.cookies.get("refresh_token")
+    resultado = renovar_sessao_token(refresh_token=refresh_token, repo=repo)
+    novo_refresh = resultado.pop("refresh_token", None)
+    if novo_refresh:
+        _set_refresh_cookie(response, novo_refresh)
     return resultado
 
 
@@ -75,9 +112,73 @@ def get_me(user: dict = Depends(get_current_user)):
 
 
 @router.post("/api/auth/logout")
-def logout(response: Response):
-    response.delete_cookie(key="refresh_token")
-    return {"sucesso": True, "mensagem": "Sessão encerrada com sucesso."}
+def logout(
+    request: Request,
+    response: Response,
+    authorization: Optional[str] = Header(None),
+    repo: IdentidadeRepositoryPort = Depends(get_identidade_repo)
+):
+    access_token = None
+    if authorization and authorization.startswith("Bearer "):
+        access_token = authorization.split(" ", 1)[1].strip()
+    elif "access_token" in request.cookies:
+        access_token = request.cookies.get("access_token")
+    refresh_token = request.cookies.get("refresh_token")
+
+    resultado = encerrar_sessao_usuario(
+        access_token=access_token,
+        refresh_token=refresh_token,
+        repo=repo,
+        client_ip=extract_client_ip(request),
+    )
+    _clear_refresh_cookie(response)
+    return resultado
+
+
+@router.post("/api/auth/forgot-password")
+def forgot_password(
+    req: SolicitarRecuperacaoSenhaRequest,
+    request: Request,
+    repo: IdentidadeRepositoryPort = Depends(get_identidade_repo),
+    email_sender: EmailSenderPort = Depends(get_email_sender)
+):
+    return solicitar_recuperacao_senha(
+        email=req.email,
+        repo=repo,
+        email_sender=email_sender,
+        client_ip=extract_client_ip(request),
+    )
+
+
+@router.get("/api/auth/reset-password/validate")
+def validate_reset_password_token(
+    request: Request,
+    token: str = Query(""),
+    repo: IdentidadeRepositoryPort = Depends(get_identidade_repo)
+):
+    dados = validar_token_recuperacao_senha(
+        raw_token=token,
+        repo=repo,
+        client_ip=extract_client_ip(request),
+    )
+    return {
+        "valido": True,
+        "email": dados["email"],
+        "expira_em": dados["expira_em"],
+    }
+
+
+@router.post("/api/auth/reset-password")
+def reset_password(
+    req: RedefinirSenhaRequest,
+    request: Request,
+    repo: IdentidadeRepositoryPort = Depends(get_identidade_repo)
+):
+    return redefinir_senha_com_token(
+        req=req,
+        repo=repo,
+        client_ip=extract_client_ip(request),
+    )
 
 
 @router.post("/api/lgpd/consentimento")
@@ -143,14 +244,7 @@ def complete_onboarding(
     )
     refresh_token = resultado.pop("refresh_token", None)
     if refresh_token:
-        response.set_cookie(
-            key="refresh_token",
-            value=refresh_token,
-            httponly=True,
-            max_age=7 * 24 * 3600,
-            samesite="lax",
-            secure=False
-        )
+        _set_refresh_cookie(response, refresh_token)
     return resultado
 
 

@@ -40,6 +40,7 @@ INVITE_TTL_HOURS = {
     "colaborador": 168,  # 7 dias
 }
 RESEND_COOLDOWN_SECONDS = 15 * 60  # 15 minutos
+PASSWORD_RESET_TTL_MINUTES = 60
 VALID_ROLES = ("admin", "gestor", "colaborador")
 
 
@@ -83,6 +84,16 @@ class AlterarRoleRequest(BaseModel):
     @property
     def target_role(self) -> str:
         return (self.nova_role or self.role or "").strip()
+
+
+class SolicitarRecuperacaoSenhaRequest(BaseModel):
+    email: str
+
+
+class RedefinirSenhaRequest(BaseModel):
+    token: str
+    senha: str
+    confirmacao_senha: str
 
 
 # ==========================================
@@ -143,6 +154,8 @@ def validar_sessao_token(
 
     try:
         payload = SecurityEngine.decode_token(token)
+        if payload.get("type") != "access":
+            raise UnauthorizedError("Token inválido para acesso à API.")
         sub_val = payload.get("sub")
         if not sub_val:
             raise UnauthorizedError("Token inválido: ausência de identificador.")
@@ -208,31 +221,286 @@ def autenticar_usuario(
 
     RateLimiter.reset(identificador)
 
-    user_dict = dict(user)
+    return _emitir_pacote_sessao(dict(user))
+
+
+def _emitir_pacote_sessao(user_dict: dict) -> dict:
+    user_tv = int(user_dict.get("token_version") or 1)
     token_data = {
         "sub": str(user_dict["id"]),
         "email": user_dict["email"],
         "role": user_dict["role"],
-        "colaborador_id": user_dict["colaborador_id"],
-        "tv": int(user_dict.get("token_version") or 1),
+        "colaborador_id": user_dict.get("colaborador_id"),
+        "tv": user_tv,
     }
-
-    access_token = SecurityEngine.create_access_token(token_data)
-    refresh_token = SecurityEngine.create_refresh_token(token_data)
-
     return {
-        "access_token": access_token,
-        "refresh_token": refresh_token,
+        "access_token": SecurityEngine.create_access_token(token_data),
+        "refresh_token": SecurityEngine.create_refresh_token(token_data),
         "token_type": "bearer",
         "expires_in_minutes": ACCESS_TOKEN_EXPIRE_MINUTES,
         "usuario": {
             "id": user_dict["id"],
             "email": user_dict["email"],
             "role": user_dict["role"],
-            "colaborador_id": user_dict["colaborador_id"],
+            "colaborador_id": user_dict.get("colaborador_id"),
             "colaborador_nome": user_dict.get("colaborador_nome"),
-            "termo_lgpd_aceito": bool(user_dict.get("termo_lgpd_aceito"))
-        }
+            "termo_lgpd_aceito": bool(user_dict.get("termo_lgpd_aceito")),
+        },
+    }
+
+
+def renovar_sessao_token(
+    refresh_token: Optional[str],
+    repo: IdentidadeRepositoryPort
+) -> dict:
+    """
+    Valida o cookie `refresh_token`, verifica `token_version` no banco e emite
+    um novo par `access_token` + `refresh_token` rotacionado.
+    """
+    if not refresh_token:
+        raise UnauthorizedError("Sessão expirada ou ausente. Realize login novamente.")
+
+    try:
+        payload = SecurityEngine.decode_token(refresh_token)
+        if payload.get("type") != "refresh":
+            raise UnauthorizedError("Token de renovação inválido.")
+        sub_val = payload.get("sub")
+        if not sub_val:
+            raise UnauthorizedError("Token de renovação inválido: ausência de identificador.")
+        user_id = int(sub_val)
+    except UnauthorizedError:
+        raise
+    except Exception as e:
+        raise UnauthorizedError(f"Sessão expirada ou inválida: {str(e)}")
+
+    user = repo.buscar_usuario_por_id(user_id)
+    if not user or not user.get("ativo", 1):
+        raise UnauthorizedError("Usuário não encontrado ou inativo.")
+
+    token_tv = payload.get("tv")
+    user_tv = int(user.get("token_version") or 1)
+    if token_tv is None or int(token_tv) != user_tv:
+        raise UnauthorizedError("Sessão revogada. Realize login novamente.")
+
+    return _emitir_pacote_sessao(dict(user))
+
+
+def encerrar_sessao_usuario(
+    access_token: Optional[str],
+    refresh_token: Optional[str],
+    repo: IdentidadeRepositoryPort,
+    client_ip: str = "127.0.0.1"
+) -> dict:
+    """
+    Revoga todas as sessões ativas do usuário incrementando `token_version` no banco.
+    Mantém idempotência (retorna sucesso mesmo se chamado sem credenciais).
+    """
+    payload_valido = None
+    for candidate, expected_type in ((access_token, "access"), (refresh_token, "refresh")):
+        if not candidate:
+            continue
+        try:
+            decoded = SecurityEngine.decode_token(candidate)
+            if decoded.get("type") == expected_type and decoded.get("sub"):
+                payload_valido = decoded
+                break
+        except Exception:
+            continue
+
+    if payload_valido:
+        user_id: Optional[int] = None
+        try:
+            user_id = int(payload_valido["sub"])
+        except (ValueError, TypeError):
+            user_id = None
+
+        if user_id is not None:
+            try:
+                user = repo.buscar_usuario_por_id(user_id)
+                if user:
+                    token_tv = payload_valido.get("tv")
+                    user_tv = int(user.get("token_version") or 1)
+                    if token_tv is None or int(token_tv) == user_tv:
+                        nova_tv = repo.incrementar_token_version(user_id)
+                        repo.registrar_auditoria_lgpd(
+                            usuario_id=user_id,
+                            acao="LOGOUT_SESSAO",
+                            tipo_recurso="usuarios",
+                            recurso_id=str(user_id),
+                            detalhes=json.dumps({"token_version": nova_tv}),
+                            ip_origem=client_ip,
+                        )
+            except Exception as exc:
+                logger.error("Falha ao revogar sessao no logout para usuario %s: %s", user_id, exc)
+
+    return {"sucesso": True, "mensagem": "Sessão encerrada com sucesso."}
+
+
+def solicitar_recuperacao_senha(
+    email: str,
+    repo: IdentidadeRepositoryPort,
+    email_sender: EmailSenderPort,
+    client_ip: str = "127.0.0.1"
+) -> dict:
+    """
+    Emite token de uso único para redefinição de senha com resposta cega anti-enumeração.
+    """
+    identificador = f"pwd_reset_req:{client_ip}"
+    permitido, restantes = RateLimiter.check_rate_limit(identificador)
+    if not permitido:
+        raise RateLimitExceededError(
+            f"Limite de solicitações excedido. Aguarde {restantes} segundos.",
+            retry_after=restantes
+        )
+    RateLimiter.record_failure(identificador)
+
+    blind_msg = "Se o e-mail informado estiver cadastrado e ativo, enviaremos um link de redefinição de senha."
+    if not email or "@" not in email:
+        return {"sucesso": True, "mensagem": blind_msg}
+
+    email_norm = email.strip().lower()
+    user = repo.buscar_usuario_por_email(email_norm)
+    if not user or not user.get("ativo", 1):
+        return {"sucesso": True, "mensagem": blind_msg}
+
+    repo.revogar_tokens_recuperacao_usuario(user["id"])
+
+    raw_token, token_hash = gerar_par_token_convite()
+    now_utc = datetime.now(timezone.utc)
+    expira_utc = now_utc + timedelta(minutes=PASSWORD_RESET_TTL_MINUTES)
+
+    token_id = repo.criar_token_recuperacao_senha({
+        "usuario_id": user["id"],
+        "email": email_norm,
+        "token_hash": token_hash,
+        "criado_em": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "expira_em": expira_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "revogado": 0,
+        "ip_solicitacao": client_ip,
+    })
+
+    link = f"{obter_url_base_frontend()}/redefinir-senha?token={raw_token}"
+    nome = user.get("colaborador_nome") or email_norm.split("@")[0].title()
+    email_sender.enviar_notificacao(
+        destinatario=email_norm,
+        assunto="Kairós — Redefinição de Senha",
+        mensagem=(
+            f"Olá, {nome}. Acesse o link a seguir para redefinir sua senha "
+            f"(válido por {PASSWORD_RESET_TTL_MINUTES} minutos): {link}"
+        ),
+        dados_adicionais={
+            "tipo": "password_reset",
+            "link_redefinicao": link,
+            "token": raw_token,
+            "expira_em_minutos": PASSWORD_RESET_TTL_MINUTES,
+        },
+    )
+
+    repo.registrar_auditoria_lgpd(
+        usuario_id=user["id"],
+        acao="SOLICITACAO_RESET_SENHA",
+        tipo_recurso="tokens_recuperacao_senha",
+        recurso_id=str(token_id),
+        detalhes=json.dumps({"email": email_norm}),
+        ip_origem=client_ip,
+    )
+
+    return {"sucesso": True, "mensagem": blind_msg}
+
+
+def validar_token_recuperacao_senha(
+    raw_token: Optional[str],
+    repo: IdentidadeRepositoryPort,
+    client_ip: str = "127.0.0.1"
+) -> dict:
+    identificador = f"pwd_reset_val:{client_ip}"
+    permitido, restantes = RateLimiter.check_rate_limit(identificador)
+    if not permitido:
+        raise RateLimitExceededError(
+            f"Muitas tentativas de validação. Aguarde {restantes} segundos.",
+            retry_after=restantes
+        )
+
+    if not raw_token or not raw_token.strip():
+        RateLimiter.record_failure(identificador)
+        raise ConviteInvalidoError("Link de redefinição ausente ou inválido.")
+
+    token_hash = calcular_hash_token(raw_token)
+    rec = repo.buscar_token_recuperacao_por_hash(token_hash)
+
+    if not rec:
+        permit, segs = RateLimiter.record_failure(identificador)
+        if not permit:
+            raise RateLimitExceededError(
+                f"Limite de tentativas excedido. Aguarde {segs} segundos.",
+                retry_after=segs
+            )
+        raise ConviteInvalidoError("Link de redefinição inválido ou inexistente.")
+
+    if rec.get("usado_em"):
+        raise ConviteInvalidoError("Este link de redefinição já foi utilizado.")
+
+    if rec.get("revogado"):
+        raise ConviteInvalidoError("Este link foi substituído por uma solicitação mais recente.")
+
+    now_utc = datetime.now(timezone.utc)
+    expira_dt = _parse_iso_utc(rec["expira_em"])
+    if now_utc >= expira_dt:
+        raise ConviteExpiradoError(
+            email=rec["email"],
+            mensagem="Este link de redefinição expirou. Solicite um novo link."
+        )
+
+    user = repo.buscar_usuario_por_id(rec["usuario_id"])
+    if not user or not user.get("ativo", 1):
+        raise ConviteInvalidoError("Conta de usuário inativa ou indisponível.")
+
+    return {
+        "valido": True,
+        "token_id": rec["id"],
+        "usuario_id": rec["usuario_id"],
+        "email": rec["email"],
+        "expira_em": rec["expira_em"],
+    }
+
+
+def redefinir_senha_com_token(
+    req: RedefinirSenhaRequest,
+    repo: IdentidadeRepositoryPort,
+    client_ip: str = "127.0.0.1"
+) -> dict:
+    dados = validar_token_recuperacao_senha(req.token, repo, client_ip=client_ip)
+    validar_forca_senha(req.senha, req.confirmacao_senha)
+
+    senha_hash = SecurityEngine.hash_password(req.senha)
+    now_utc_str = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    nova_tv = repo.consumir_token_e_atualizar_senha(
+        token_id=dados["token_id"],
+        user_id=dados["usuario_id"],
+        senha_hash=senha_hash,
+        usado_em=now_utc_str,
+    )
+    if nova_tv is None:
+        raise ConviteInvalidoError("Este link de redefinição já foi utilizado ou revogado.")
+
+    RateLimiter.reset(f"{client_ip}:{dados['email'].lower().strip()}")
+
+    repo.registrar_auditoria_lgpd(
+        usuario_id=dados["usuario_id"],
+        acao="REDEFINICAO_SENHA_CONCLUIDA",
+        tipo_recurso="usuarios",
+        recurso_id=str(dados["usuario_id"]),
+        detalhes=json.dumps({
+            "token_id": dados["token_id"],
+            "email": dados["email"],
+            "token_version": nova_tv,
+        }),
+        ip_origem=client_ip,
+    )
+
+    return {
+        "sucesso": True,
+        "mensagem": "Senha redefinida com sucesso. Faça login com sua nova senha.",
     }
 
 

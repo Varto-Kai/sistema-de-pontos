@@ -170,13 +170,8 @@ export const DashboardPage: React.FC = () => {
   // Integridade da cadeia fiscal (dados reais do /api/fiscal/verificar-integridade)
   const [integridade, setIntegridade] = useState<IntegridadeResponse | null>(null);
   useEffect(() => {
-    fetch('/api/fiscal/verificar-integridade', {
-      headers: { Authorization: `Bearer ${useAuthStore.getState().token}` },
-    })
-      .then(async (res) => {
-        if (!res.ok) return;
-        setIntegridade(await res.json());
-      })
+    apiClient<IntegridadeResponse>('/api/fiscal/verificar-integridade')
+      .then(setIntegridade)
       .catch(() => {});
   }, []);
 
