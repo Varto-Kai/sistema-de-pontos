@@ -27,15 +27,15 @@ Conjunto de terminais de autoatendimento distribuídos entre matriz e filiais, g
 _Avoid_: Tablets avulsos, parque de relógios, dispositivos soltos
 
 **Biometria Facial**:
-Identificador biométrico unívoco baseado em características e vetores faciais do colaborador, utilizado para autenticação sem atrito na Marcação.
+Identificador biométrico unívoco baseado em características e vetores faciais do colaborador, utilizado para autenticação sem atrito na Marcação. *Status atual: uso ativo suspenso até integração de motor biométrico real.*
 _Avoid_: Foto de login, selfie de ponto, reconhecimento de imagem
 
 **Prova de Vida (Liveness)**:
-Mecanismo de verificação que atesta a presença física e humana do colaborador em tempo real no momento da captura facial, mitigando fraudes de apresentação.
+Mecanismo de verificação que atesta a presença física e humana do colaborador em tempo real no momento da captura facial, mitigando fraudes de apresentação. *Status atual: uso ativo suspenso até integração de motor biométrico real.*
 _Avoid_: Detecção de foto falsa, anti-spoofing genérico, verificação de vivacidade
 
 **PIN de Ponto**:
-Código numérico confidencial de 4 a 6 dígitos utilizado exclusivamente para autenticação de contingência rápida em terminais de autoatendimento.
+Código numérico confidencial de 4 a 6 dígitos utilizado como método principal atual de autenticação no Totem de Autoatendimento (além de contingência offline e fallback).
 _Avoid_: Senha de rede, código de ponto, token de acesso
 
 **Matching Facial Server-Side**:

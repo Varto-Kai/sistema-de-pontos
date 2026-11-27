@@ -87,4 +87,9 @@ class MultiAdminViolationError(DomainError):
     status_code = 403
 
 
+class ServiceUnavailableError(DomainError):
+    """Serviço ou recurso temporariamente indisponível (HTTP 503)."""
+    status_code = 503
+
+
 

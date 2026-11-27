@@ -33,12 +33,13 @@ def test_auditoria_visual_comprovante_digital_lgpd():
     colab2_auth = _login(client, "carlos@kairos.com.br", "carlos123")
     colab2_hdrs = {"Authorization": f"Bearer {colab2_auth['access_token']}"}
 
-    # 2. Cadastra biometria para Colaborador 1 e pareia Totem
-    client.post(
-        "/api/colaboradores/1/biometria",
+    # 2. Configura PIN para Colaborador 1 e pareia Totem
+    res_pin_cfg = client.post(
+        "/api/colaboradores/1/pin",
         headers=admin_hdrs,
-        json={"foto_base64": FOTO_VICTOR_PUNCH, "consentimento_lgpd": True}
+        json={"pin": "4321"}
     )
+    assert res_pin_cfg.status_code == 200
 
     res_totem = client.post(
         "/api/totem/parear",
@@ -48,11 +49,11 @@ def test_auditoria_visual_comprovante_digital_lgpd():
     totem_token = res_totem.json()["token"]
     totem_hdrs = {"X-Totem-Token": totem_token}
 
-    # 3. Registra ponto touchless no totem
+    # 3. Registra ponto por PIN no totem com foto de auditoria
     res_punch = client.post(
-        "/api/totem/reconhecer-e-registrar",
+        "/api/totem/fallback-pin",
         headers=totem_hdrs,
-        json={"foto_base64": FOTO_VICTOR_PUNCH}
+        json={"identificador": "MAT-1001", "pin": "4321", "foto_base64": FOTO_VICTOR_PUNCH}
     )
     assert res_punch.status_code == 200
     dados_punch = res_punch.json()
@@ -85,7 +86,7 @@ def test_auditoria_visual_comprovante_digital_lgpd():
     assert dados_visuais["tipo_coletor"] == "05"
     assert dados_visuais["coletor_nome"] == "Totem Compartilhado"
     assert dados_visuais["foto_base64"] == FOTO_VICTOR_PUNCH
-    assert dados_visuais["reconhecimento_facial_score"] >= 0.85
+    assert dados_visuais["reconhecimento_facial_score"] is None
     assert dados_visuais["hash_sha256"] is not None
 
     # 7. Admin/DP consulta o comprovante visual de auditoria -> 200 OK
@@ -102,21 +103,3 @@ def test_auditoria_visual_comprovante_digital_lgpd():
         headers=admin_hdrs
     )
     assert res_not_found.status_code == 404
-
-    # 9. Batida via PIN fallback com foto de auditoria não deve fabricar score facial
-    client.post("/api/colaboradores/1/pin", headers=admin_hdrs, json={"pin": "4321"})
-    res_pin = client.post(
-        "/api/totem/fallback-pin",
-        headers=totem_hdrs,
-        json={"identificador": "MAT-1001", "pin": "4321", "foto_base64": FOTO_VICTOR_PUNCH}
-    )
-    assert res_pin.status_code == 200
-    nsr_pin = res_pin.json()["nsr"]
-    res_list2 = client.get("/api/marcacoes?colaborador_id=1", headers=admin_hdrs)
-    marc_pin = next(m for m in res_list2.json() if m["nsr"] == nsr_pin)
-    res_pin_visual = client.get(
-        f"/api/marcacoes/{marc_pin['id']}/comprovante-visual",
-        headers=admin_hdrs
-    )
-    assert res_pin_visual.status_code == 200
-    assert res_pin_visual.json()["reconhecimento_facial_score"] is None
