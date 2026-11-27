@@ -7,6 +7,7 @@ Valida os 4 pilares:
 3. Snapshots periódicos e hidratação acelerada de agregados.
 4. Time Travel e Event Replay para auditoria (Portaria 671) e recálculo retroativo.
 """
+import json
 from dataclasses import FrozenInstanceError
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
@@ -284,3 +285,73 @@ def test_streams_independentes_entre_agregados():
     assert len(events_b) == 1
     assert events_a[0].stream_id == stream_a
     assert events_b[0].stream_id == stream_b
+
+
+def test_event_store_postgres_serializes_jsonb_params():
+    """Garante que append_to_stream e save_snapshot serializam JSON para texto no PostgreSQL (evita erro dict do psycopg2)."""
+    class _SpyPostgresCursor:
+        def __init__(self):
+            self.executed = []
+
+        def execute(self, sql, params=None):
+            if params is not None:
+                for p in params:
+                    if isinstance(p, dict):
+                        raise TypeError("can't adapt type 'dict'")
+            self.executed.append((sql, params))
+            return self
+
+        def fetchone(self):
+            return {"current_version": 0}
+
+    class _FakePostgresConn:
+        _is_postgres = True
+
+        def __init__(self):
+            self.cursor_obj = _SpyPostgresCursor()
+
+        def cursor(self):
+            return self.cursor_obj
+
+        def commit(self):
+            pass
+
+        def close(self):
+            pass
+
+    fake_conn = _FakePostgresConn()
+    repo = SqlEventStoreRepository(conn=fake_conn)
+    stream_id = "Ferias-999"
+    payload = {"motivo": "Férias aprovadas", "dias": 15}
+    metadata = {"origem": "RH"}
+    state_payload = {"status": "APROVADO", "observação": "Ok"}
+
+    event = DomainEvent(
+        stream_id=stream_id,
+        aggregate_type="Ferias",
+        aggregate_id="999",
+        version=1,
+        event_type="FeriasAprovadas",
+        payload=payload,
+        metadata=metadata,
+        ocorrido_em=datetime(2026, 11, 27, 14, 0, tzinfo=timezone.utc),
+    )
+    repo.append_to_stream(stream_id, [event], expected_version=0)
+    repo.save_snapshot(
+        AggregateSnapshot(
+            stream_id=stream_id,
+            version=1,
+            aggregate_type="Ferias",
+            state_payload=state_payload,
+        )
+    )
+
+    insert_event_params = fake_conn.cursor_obj.executed[1][1]
+    assert isinstance(insert_event_params[5], str)
+    assert isinstance(insert_event_params[6], str)
+    assert json.loads(insert_event_params[5]) == payload
+    assert json.loads(insert_event_params[6]) == metadata
+
+    insert_snapshot_params = fake_conn.cursor_obj.executed[2][1]
+    assert isinstance(insert_snapshot_params[3], str)
+    assert json.loads(insert_snapshot_params[3]) == state_payload

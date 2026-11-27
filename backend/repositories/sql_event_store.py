@@ -89,10 +89,9 @@ class SqlEventStoreRepository(SqlRepositoryBase, EventStorePort, SnapshotStorePo
                 )
 
             # 3. Insere sequencialmente os eventos
-            is_postgres = getattr(conn, "_is_postgres", False)
             for event in events:
-                payload_data = event.payload if is_postgres else json.dumps(event.payload, ensure_ascii=False)
-                metadata_data = event.metadata if is_postgres else json.dumps(event.metadata, ensure_ascii=False)
+                payload_data = json.dumps(event.payload, ensure_ascii=False)
+                metadata_data = json.dumps(event.metadata, ensure_ascii=False)
                 ocorrido_str = event.ocorrido_em.isoformat()
                 registrado_str = event.registrado_em.isoformat()
 
@@ -201,8 +200,7 @@ class SqlEventStoreRepository(SqlRepositoryBase, EventStorePort, SnapshotStorePo
         conn, should_close = self._acquire_conn()
         try:
             cursor = conn.cursor()
-            is_postgres = getattr(conn, "_is_postgres", False)
-            state_data = snapshot.state_payload if is_postgres else json.dumps(snapshot.state_payload, ensure_ascii=False)
+            state_data = json.dumps(snapshot.state_payload, ensure_ascii=False)
             criado_str = snapshot.criado_em.isoformat()
 
             cursor.execute(
