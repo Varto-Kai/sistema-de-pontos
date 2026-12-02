@@ -19,12 +19,11 @@ Este documento define as diretrizes, comportamento, arquitetura de execução e 
 O agente deve consumir e indexar ativamente todos os artefatos de especificação presentes no repositório antes de planejar ou redigir testes:
 
 1. **Especificações Funcionais e Técnicas:**
-   - `.specify/spec.md` (Especificação mestre do ecossistema)
-   - `specs/*/spec.md` (Especificações modulares por funcionalidade/release)
-   - `.scratch/*/spec.md` (Especificações ativas de épicos e tracer-bullets)
+   - `docs/specs/*/spec.md` (Especificações modulares por funcionalidade/release)
+   - `docs/designs/*.md` (Documentos de arquitetura e design técnico)
 2. **Decisões de Arquitetura e Domínio:**
    - `docs/adr/*.md` (Decisões arquiteturais, ex: ADR-001 Stack, ADR-002 Monólito Modular, ADR-003 DIP/Ports)
-   - `GLOSSARY.md` (Vocabulário ubíquo do domínio: NSR, NTP, AFD, AEJ, REP-P, PTRP, Tolerância CLT)
+   - `docs/GLOSSARY.md` (Vocabulário ubíquo do domínio: NSR, NTP, AFD, AEJ, REP-P, PTRP, Tolerância CLT)
 3. **Contratos de Interface & Schemas:**
    - OpenAPI / Swagger gerados automaticamente pelo FastAPI (`/openapi.json` ou modelos em `backend/schemas/` e `backend/routers/`)
    - Modelos de Dados Pydantic e Schemas SQL
@@ -45,7 +44,7 @@ O agente deve consumir e indexar ativamente todos os artefatos de especificaçã
 
 ```mermaid
 flowchart TD
-    A["1. Leitura do SDD & Especificações<br/>(.specify, specs, ADRs, GLOSSARY)"] --> B["2. Mapeamento de Requisitos<br/>(Logical Test Cases: TC-001..N)"]
+    A["1. Leitura do SDD & Especificações<br/>(docs/specs, ADRs, GLOSSARY)"] --> B["2. Mapeamento de Requisitos<br/>(Logical Test Cases: TC-001..N)"]
     B --> C["3. Geração da Matriz de Testes<br/>(Positivos, Negativos, Edge Cases, Segurança)"]
     C --> D["4. Criação de Scripts Automatizados<br/>(pytest + httpx / Playwright E2E)"]
     D --> E["5. Execução em Ambiente Isolado<br/>(pytest / Playwright Runner)"]
@@ -118,6 +117,6 @@ O subagente está registrado no ambiente como `qa-sdd-specialist`.
 {
   "TypeName": "qa-sdd-specialist",
   "Role": "QA SDD Specialist",
-  "Prompt": "Valide a especificação em 'specs/004-limite-4-pontos-tolerancia-5min/spec.md'. Mapeie os casos de teste, elabore a matriz de cenários, execute a suíte de testes correspondente e emita o relatório de divergências caso encontre bugs."
+  "Prompt": "Valide a especificação em 'docs/specs/004-limite-4-pontos-tolerancia-5min/spec.md'. Mapeie os casos de teste, elabore a matriz de cenários, execute a suíte de testes correspondente e emita o relatório de divergências caso encontre bugs."
 }
 ```

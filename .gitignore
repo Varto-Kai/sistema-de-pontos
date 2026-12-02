@@ -45,6 +45,7 @@ $RECYCLE.BIN/
 # Auditorias & Scratch temporários
 *report.md
 melhorias.txt
+.scratch/
 
 # Storage local de arquivos
 storage/

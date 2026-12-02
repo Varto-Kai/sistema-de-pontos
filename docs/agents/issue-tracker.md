@@ -12,21 +12,21 @@ For every implementation, feature, or bugfix executed in this repository:
 
 ### Official CLI Tool for GitHub Governance (TASK-056)
 
-For automated and consistent interactions with GitHub issues without relying on the external `gh` binary, use `tools/gh_issues.py` (which authenticates automatically via Git Credential Helper or `GITHUB_TOKEN`):
+For automated and consistent interactions with GitHub issues without relying on the external `gh` binary, use `scripts/gh_issues.py` (which authenticates automatically via Git Credential Helper or `GITHUB_TOKEN`):
 
 ```bash
 # 1. Create issue before starting implementation
-python tools/gh_issues.py create --title "TASK-0XX: <Title>" --body "## Contexto..."
+python scripts/gh_issues.py create --title "TASK-0XX: <Title>" --body "## Contexto..."
 
 # 2. Check issue details or status
-python tools/gh_issues.py status <issue_number>
-python tools/gh_issues.py status <issue_number> --json
+python scripts/gh_issues.py status <issue_number>
+python scripts/gh_issues.py status <issue_number> --json
 
 # 3. List recent repository issues
-python tools/gh_issues.py list --state open --limit 10
+python scripts/gh_issues.py list --state open --limit 10
 
 # 4. Close issue after commit and push
-python tools/gh_issues.py close <issue_number>
+python scripts/gh_issues.py close <issue_number>
 ```
 
 ### Enforced by hook (TASK-052)

@@ -21,7 +21,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copia código da aplicação e migrações Alembic
 COPY alembic.ini .
 COPY alembic/ ./alembic/
-COPY entrypoint.sh /app/entrypoint.sh
+COPY scripts/entrypoint.sh /app/entrypoint.sh
 COPY backend/ ./backend/
 COPY reset_ambiente.py .
 

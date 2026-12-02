@@ -3,7 +3,7 @@ Testes automatizados para o utilitário de auto-geração defensiva de KAIROS_SE
 Garante que a inicialização do Docker nunca falhe por esquecimento de preenchimento de chave.
 """
 from pathlib import Path
-from tools.ensure_secret_key import ensure_kairos_secret_key
+from scripts.ensure_secret_key import ensure_kairos_secret_key
 
 
 def test_ensure_secret_key_creates_env_if_missing(tmp_path):

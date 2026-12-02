@@ -57,22 +57,22 @@ python -c "import secrets; print(secrets.token_hex(32))"
 Execute o script de inicialização automática de 1 clique (que garante a existência do `.env` e auto-gera uma `KAIROS_SECRET_KEY` criptográfica forte caso você não tenha preenchido):
 ```bash
 # No Windows:
-.\docker-start.bat
+.\scripts\docker-start.bat
 
 # No Linux/macOS:
-chmod +x docker-start.sh
-./docker-start.sh
+chmod +x scripts/docker-start.sh
+./scripts/docker-start.sh
 ```
 
 Ou, se preferir o comando nativo direto do Docker:
 ```bash
-python tools/ensure_secret_key.py
+python scripts/ensure_secret_key.py
 docker compose up -d --build
 ```
 
 O Docker Compose cuidará da ordem correta:
 1. Sobe o container `kairos-postgres-16` e aguarda o healthcheck (`pg_isready`).
-2. Constrói e inicializa o `kairos-backend`: o `entrypoint.sh` executa `alembic upgrade head` (com parada imediata em caso de falha) antes de subir os workers da aplicação, e o servidor executa o provisionamento Day-Zero (`INITIAL_ADMIN_EMAIL`). Em produção (`AUTO_MIGRATE=false`), a aplicação nunca altera o schema por conta própria.
+2. Constrói e inicializa o `kairos-backend`: o `scripts/entrypoint.sh` executa `alembic upgrade head` (com parada imediata em caso de falha) antes de subir os workers da aplicação, e o servidor executa o provisionamento Day-Zero (`INITIAL_ADMIN_EMAIL`). Em produção (`AUTO_MIGRATE=false`), a aplicação nunca altera o schema por conta própria.
 3. Constrói o bundle estático do frontend no Node 20 e inicia o `kairos-frontend` servindo em Nginx na porta `3000`.
 
 ### Migração de Banco Preexistente (Baseline)
