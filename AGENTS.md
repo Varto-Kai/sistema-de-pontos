@@ -53,7 +53,7 @@
 
 ## 4. Cláusula Pétrea de Compliance Trabalhista (Portaria MTP nº 671/2021)
 
-> **REGRA INVIOLÁVEL DE COLETA LIVRE E IRRESTRITA (Art. 74 e 80 da Portaria 671/2021 & .specify/spec.md):**
+> **REGRA INVIOLÁVEL DE COLETA LIVRE E IRRESTRITA (Art. 74 e 80 da Portaria 671/2021 & docs/specs/):**
 > 1. **Coleta Livre e Irrestrita:** O Registrador Eletrônico de Ponto por Programa (REP-P) **JAMAIS** pode bloquear, restringir, recusar ou condicionar a marcação de ponto do trabalhador (seja por horário, escala, atraso, excesso de batidas ou ausência de justificativa).
 > 2. **Tratamento Diferenciado:** Atrasos, divergências de jornada e marcações anômalas devem ser **sempre gravados com sucesso (HTTP 200)** e sinalizados como ocorrências passivas (`alerta_auditoria` ou pendência no espelho/PTRP).
 > 3. **Proibição de HTTP 4xx na Coleta por Regra de Negócio de Horário:** Nenhuma validação de tolerância ou atraso pode disparar `HTTP 422` ou `HTTP 400` que impeça o registro do ponto. Justificativas oferecidas pelo colaborador no ato da batida são voluntárias e tratadas no Domínio 3 (PTRP).
@@ -74,7 +74,7 @@
 
 ### Issue tracker
 
-Hybrid GitHub Issues (`Varto-Kai/sistema-de-pontos`) + Local markdown files in `.scratch/`. See `docs/agents/issue-tracker.md`.
+GitHub Issues (`Varto-Kai/sistema-de-pontos`). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

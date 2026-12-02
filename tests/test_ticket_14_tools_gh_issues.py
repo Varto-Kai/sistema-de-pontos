@@ -16,7 +16,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 import pytest
 
-from tools import gh_issues
+from scripts import gh_issues
 
 
 def test_get_token_prioriza_ambiente(monkeypatch):

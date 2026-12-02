@@ -4,7 +4,7 @@ How the engineering skills should consume this repo's domain documentation when 
 
 ## Before exploring, read these
 
-- **`GLOSSARY.md`** at the repo root, or
+- **`docs/GLOSSARY.md`**, or
 - **`GLOSSARY-MAP.md`** at the repo root if it exists: it points at one `GLOSSARY.md` per context. Read each one relevant to the topic.
 - **`docs/adr/`**: read ADRs that touch the area you're about to work in. In multi-context repos, also check `src/<context>/docs/adr/` for context-scoped decisions.
 
@@ -16,17 +16,18 @@ Single-context repo (most repos):
 
 ```
 /
-├── GLOSSARY.md
-├── docs/adr/
-│   ├── ADR-001-stack-tecnologica.md
-│   ├── ADR-002-arquitetura-monolito-modular.md
-│   └── ADR-003-clean-architecture-dip-ports.md
+├── docs/
+│   ├── GLOSSARY.md
+│   └── adr/
+│       ├── ADR-001-stack-tecnologica.md
+│       ├── ADR-002-arquitetura-monolito-modular.md
+│       └── ADR-003-clean-architecture-dip-ports.md
 └── backend/
 ```
 
 ## Use the glossary's vocabulary
 
-When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a test name), use the term as defined in `GLOSSARY.md` and `.specify/spec.md`. Don't drift to synonyms the glossary explicitly avoids.
+When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a test name), use the term as defined in `docs/GLOSSARY.md` and `docs/specs/`. Don't drift to synonyms the glossary explicitly avoids.
 
 If the concept you need isn't in the glossary yet, that's a signal: either you're inventing language the project doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`).
 
